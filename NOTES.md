@@ -1258,7 +1258,7 @@ per-section-file era and many items in them are now done).
 Croix, 29 Nov, 9:38 pm, with `Tally_Audit_Fixes_for_Claude.md`: *"Here's some more. Remember don't be afraid to push
 back if you need to."* The audit was written without running the code; every item was checked against `afd9e58`, and
 every fix has a check that fails on main's code (`tests/audit-nov29-zip.js`, `-data.js`, `-ui.js`). **The branch is not
-merged: the mrshaffer.org download still serves main.** The item-by-item table is in `review/audit-nov29/REPORT.md` when the lead session adds it.
+merged: the mrshaffer.org download still serves main.** The item-by-item table is in `review/audit-nov29/REPORT.md`.
 
 **Changed:**
 - **Damaged .xlsx (item 1).** It never hung; it was worse: a damaged export could import as *different data* with no
