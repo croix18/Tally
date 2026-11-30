@@ -1,10 +1,19 @@
 // ---- Tally parser: zip + inflate + xlsx/csv -> IXL score grid ----
 // Dependency-free so the tool works on locked-down school networks.
 
-function inflateRaw(src) {
+// A damaged or cut-short .xlsx ends here, in one sentence the import already shows ("<file>: <message>"). Outside audit,
+// 29 Nov 2026: the inflater used to pad, skip or zero-fill what it could not read and the zip reader never checked the
+// result, so a corrupt export could come through as different data. Now every fault throws, and readZip compares each
+// entry's size and CRC-32 with the zip's own directory, which catches whatever the inflater's own checks cannot.
+const ZIP_DAMAGED = 'This file is damaged or incomplete (it may not have finished downloading): export it again and import the new copy.';
+class ZipDamaged extends Error {}
+// `limit`: the size the zip's directory gives the entry; inflating past it stops at once instead of filling memory.
+function inflateRaw(src, limit) {
+  const bad = why => { const e = new ZipDamaged(ZIP_DAMAGED); e.why = 'inflate: ' + why; return e; };
   let pos = 0, bitBuf = 0, bitCnt = 0;
-  let out = new Uint8Array(Math.max(1024, src.length * 4)), outLen = 0;
+  let out = new Uint8Array(Math.max(1024, Math.min(src.length * 4, limit == null ? Infinity : limit))), outLen = 0;
   function ensure(n) {
+    if (limit != null && outLen + n > limit) throw bad('more data than the file says it holds');
     if (outLen + n > out.length) {
       let nb = new Uint8Array(Math.max(out.length * 2, outLen + n));
       nb.set(out.subarray(0, outLen)); out = nb;
@@ -12,7 +21,7 @@ function inflateRaw(src) {
   }
   function bit() {
     if (bitCnt === 0) {
-      if (pos >= src.length) throw new Error('inflate: unexpected end of data');
+      if (pos >= src.length) throw bad('unexpected end of data');
       bitBuf = src[pos++]; bitCnt = 8;
     }
     const b = bitBuf & 1; bitBuf >>>= 1; bitCnt--; return b;
@@ -22,6 +31,7 @@ function inflateRaw(src) {
     const counts = new Uint16Array(16), symbols = new Uint16Array(n);
     for (let i = 0; i < n; i++) counts[lengths[i]]++;
     counts[0] = 0;
+    for (let len = 1, left = 1; len < 16; len++) { left = 2 * left - counts[len]; if (left < 0) throw bad('over-subscribed code lengths'); }
     const offs = new Uint16Array(16);
     for (let i = 1; i < 16; i++) offs[i] = offs[i - 1] + counts[i - 1];
     for (let i = 0; i < n; i++) if (lengths[i]) symbols[offs[lengths[i]]++] = i;
@@ -29,7 +39,7 @@ function inflateRaw(src) {
   }
   function decodeSym(t) {
     let sum = 0, cur = 0, len = 0;
-    do { cur = 2 * cur + bit(); len++; sum += t.counts[len]; cur -= t.counts[len]; } while (cur >= 0);
+    do { if (++len > 15) throw bad('a code longer than 15 bits'); cur = 2 * cur + bit(); sum += t.counts[len]; cur -= t.counts[len]; } while (cur >= 0);
     return t.symbols[sum + cur];
   }
   const LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
@@ -58,9 +68,12 @@ function inflateRaw(src) {
       else if (sym === 256) return;
       else {
         const li = sym - 257;
+        if (li > 28) throw bad('length code ' + sym);
         const len = LBASE[li] + bits(LEXT[li]);
         const di = decodeSym(dist);
+        if (di > 29) throw bad('distance code ' + di);
         const d = DBASE[di] + bits(DEXT[di]);
+        if (d > outLen) throw bad('a copy from before the start');
         ensure(len);
         for (let i = 0; i < len; i++) { out[outLen] = out[outLen - d]; outLen++; }
       }
@@ -72,7 +85,10 @@ function inflateRaw(src) {
     const type = bits(2);
     if (type === 0) {
       bitBuf = 0; bitCnt = 0;
-      const len = src[pos] | (src[pos + 1] << 8); pos += 4;
+      if (pos + 4 > src.length) throw bad('unexpected end of data');
+      const len = src[pos] | (src[pos + 1] << 8), nlen = src[pos + 2] | (src[pos + 3] << 8); pos += 4;
+      if ((len ^ 0xFFFF) !== nlen) throw bad('stored block length check');
+      if (pos + len > src.length) throw bad('unexpected end of data');
       ensure(len); out.set(src.subarray(pos, pos + len), outLen); outLen += len; pos += len;
     } else if (type === 1) {
       const [l, d] = fixedTrees(); inflateBlock(l, d);
@@ -82,52 +98,68 @@ function inflateRaw(src) {
       for (let i = 0; i < hclen; i++) cl[CLORDER[i]] = bits(3);
       const clt = buildTree(cl, 19);
       const lengths = new Uint8Array(hlit + hdist);
+      if (hlit > 286 || hdist > 30) throw bad('too many codes');
       for (let i = 0; i < hlit + hdist;) {
         const sym = decodeSym(clt);
-        if (sym < 16) lengths[i++] = sym;
-        else if (sym === 16) { const prev = lengths[i - 1]; let r = 3 + bits(2); while (r--) lengths[i++] = prev; }
-        else if (sym === 17) { let r = 3 + bits(3); while (r--) lengths[i++] = 0; }
-        else { let r = 11 + bits(7); while (r--) lengths[i++] = 0; }
+        let r, v = 0;
+        if (sym < 16) { lengths[i++] = sym; continue; }
+        if (sym === 16) { if (!i) throw bad('a repeat with nothing before it'); v = lengths[i - 1]; r = 3 + bits(2); }
+        else if (sym === 17) r = 3 + bits(3);
+        else if (sym === 18) r = 11 + bits(7);
+        else throw bad('code-length symbol ' + sym);
+        if (i + r > hlit + hdist) throw bad('code lengths run past the end');
+        while (r--) lengths[i++] = v;
       }
+      if (!lengths[256]) throw bad('no end-of-block code');
       const lt = buildTree(lengths.subarray(0, hlit), hlit);
       const dt = buildTree(lengths.subarray(hlit), hdist);
       inflateBlock(lt, dt);
-    } else throw new Error('inflate: bad block type');
+    } else throw bad('bad block type');
   } while (!final);
   return out.subarray(0, outLen);
 }
 
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 function readZip(buf) {
   const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  const damaged = why => { const e = new ZipDamaged(ZIP_DAMAGED); e.why = 'zip: ' + why; return e; };
+  const has = (at, n) => at >= 0 && at + n <= u8.length;   // every read below is inside the file, or the file is damaged
   let eocd = -1;
   for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
     if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd < 0) throw new Error('Not a zip/xlsx file');
+  if (eocd < 0) { if (u8.length >= 4 && dv.getUint32(0, true) === 0x04034b50) throw damaged('no end record'); throw new Error('Not a zip/xlsx file'); }   // a zip's start with no end: cut short
   const count = dv.getUint16(eocd + 10, true);
   let p = dv.getUint32(eocd + 16, true);
   if (p === 0xFFFFFFFF || count === 0xFFFF) throw new Error('ZIP64 archives are not supported (this file is unusually large)');
-  const entries = {};
+  const entries = new Map();
   for (let i = 0; i < count; i++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('Bad zip central directory');
+    if (!has(p, 46) || dv.getUint32(p, true) !== 0x02014b50) throw damaged('central directory');
     const method = dv.getUint16(p + 10, true);
-    const csize = dv.getUint32(p + 20, true);
+    const crc = dv.getUint32(p + 16, true), csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
     const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
     const loc = dv.getUint32(p + 42, true);
+    if (!has(p + 46, nlen)) throw damaged('central directory');
     const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
-    entries[name] = { method, csize, loc };
+    entries.set(name, { method, csize, usize, crc, loc });   // a Map: an entry named "__proto__" is just a name
     p += 46 + nlen + elen + clen;
   }
   return {
-    names: Object.keys(entries),
+    names: [...entries.keys()],
     read(name) {
-      const e = entries[name]; if (!e) return null;
+      const e = entries.get(name); if (!e) return null;
+      if (!has(e.loc, 30) || dv.getUint32(e.loc, true) !== 0x04034b50) throw damaged('local header of ' + name);
       const nlen = dv.getUint16(e.loc + 26, true), elen = dv.getUint16(e.loc + 28, true);
       const start = e.loc + 30 + nlen + elen;
+      if (!has(start, e.csize)) throw damaged('data of ' + name + ' runs past the end');
       const data = u8.subarray(start, start + e.csize);
-      if (e.method === 0) return data;
-      if (e.method === 8) return inflateRaw(data);
-      throw new Error('Unsupported zip compression ' + e.method);
+      let out;
+      if (e.method === 0) out = data;
+      else if (e.method === 8) out = inflateRaw(data, e.usize);
+      else throw new Error('Unsupported zip compression ' + e.method);
+      if (out.length !== e.usize || crc32(out) !== e.crc) throw damaged('size or CRC of ' + name);
+      return out;
     },
     text(name) { const d = this.read(name); return d ? new TextDecoder().decode(d) : null; }
   };
