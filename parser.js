@@ -238,23 +238,26 @@ function xlsxToRows(buf) {
 // export with a line break inside a quoted header cell used to be cut at the line break (review, 14 Nov 2026: Focus's
 // "Title / N Points / Assigned / Due" headers became a fake student and lost their points), and a comma file with one
 // tab somewhere near the top was read as tab-separated.
-function sniffDelim(text) { let q = false, tabs = 0, commas = 0; for (let i = 0; i < text.length; i++) { const ch = text[i]; if (ch === '"') { if (q && text[i + 1] === '"') i++; else q = !q; } else if (!q) { if (ch === '\t') tabs++; else if (ch === ',') commas++; else if (ch === '\n' || ch === '\r') { if (tabs + commas) break; } } } return tabs > commas ? '\t' : ','; }
+// A quote opens a quoted field only at the start of a field (RFC 4180, and Excel); anywhere else it is a character
+// (outside audit, 29 Nov 2026: one stray quote, a 5" ruler, swallowed every row after it into one cell).
+function sniffDelim(text) { let q = false, tabs = 0, commas = 0; for (let i = 0; i < text.length; i++) { const ch = text[i]; const start = i === 0 || /[,\t\n\r]/.test(text[i - 1]); if (ch === '"' && (q || start)) { if (q && text[i + 1] === '"') i++; else q = !q; } else if (!q) { if (ch === '\t') tabs++; else if (ch === ',') commas++; else if (ch === '\n' || ch === '\r') { if (tabs + commas) break; } } } return tabs > commas ? '\t' : ','; }
 function csvToRows(text, delim) {
   if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
   delim = delim || sniffDelim(text);
-  const rows = []; let row = [], field = '', q = false;
+  const rows = []; let row = [], field = '', q = false, quoted = false, opened = 0, line = 1;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (q) {
       if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
-      else field += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === delim) { row.push(field); field = ''; }
+      else { if (ch === '\n' || (ch === '\r' && text[i + 1] !== '\n')) line++; field += ch; }
+    } else if (ch === '"' && field === '' && !quoted) { q = quoted = true; opened = line; }
+    else if (ch === delim) { row.push(field); field = ''; quoted = false; }
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(field); rows.push(row); row = []; field = '';
+      row.push(field); rows.push(row); row = []; field = ''; quoted = false; line++;
     } else field += ch;
   }
+  if (q) throw new Error(`This file has a quotation mark that never closes (it opens a cell on line ${opened}), so its rows can't be told apart. Export it again, or open it in Excel and save it as .csv.`);
   if (field.length || row.length) { row.push(field); rows.push(row); }
   return rows.map(r => r.map(v => (v == null || String(v).trim() === '') ? null : (delim === '\t' ? String(v).trim() : v)));
 }
