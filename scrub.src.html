@@ -180,15 +180,16 @@ small{color:var(--teal);font-weight:700}
     const det = detect(rows); out = new Blob([(bom ? '﻿' : '') + replaceInText(text, det.targets, 'text')], { type: 'text/plain' }); return { det, out, name };
   }
   function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); }
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // a file's name and what it holds are text, never markup (audit, 29 Nov 2026)
   async function handle(files) {
     for (const f of files) {
       try {
         const { det, out, name } = await scrubFile(f);
         saveKey();
-        const sample = [...det.targets.entries()].filter(([k]) => !/^\d+$/.test(k)).slice(0, 4).map(([k, v]) => `<code>${k.replace(/[A-Za-z]/g, '•')}</code> → <code>${v}</code>`).join(', ');
-        $('#log').insertAdjacentHTML('beforeend', `<table><tr><th>File</th><th>Detected</th><th>Scrubbed</th></tr><tr><td>${f.name}<br><small>saved as ${name}</small></td><td>${det.kind}<br><small>${det.note}</small></td><td>${det.targets.size ? '<span class="ok">✓</span> ' + sample : '<span class="warn">nothing replaced — check the file</span>'}</td></tr></table>`);
+        const sample = [...det.targets.entries()].filter(([k]) => !/^\d+$/.test(k)).slice(0, 4).map(([k, v]) => `<code>${esc(k.replace(/[A-Za-z]/g, '•'))}</code> → <code>${esc(v)}</code>`).join(', ');
+        $('#log').insertAdjacentHTML('beforeend', `<table><tr><th>File</th><th>Detected</th><th>Scrubbed</th></tr><tr><td>${esc(f.name)}<br><small>saved as ${esc(name)}</small></td><td>${esc(det.kind)}<br><small>${esc(det.note)}</small></td><td>${det.targets.size ? '<span class="ok">✓</span> ' + sample : '<span class="warn">nothing replaced — check the file</span>'}</td></tr></table>`);
         if (det.targets.size) download(out, name);
-      } catch (e) { $('#log').insertAdjacentHTML('beforeend', `<div class="warn">${f.name}: ${e.message}</div>`); }
+      } catch (e) { $('#log').insertAdjacentHTML('beforeend', `<div class="warn">${esc(f.name)}: ${esc(e.message)}</div>`); }
     }
   }
   $('#drop').onclick = () => $('#file').click();

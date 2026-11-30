@@ -12,6 +12,7 @@ const letterOf = pct => pct == null ? '' : (LETTERS.find(([lo]) => pct >= lo) ||
 // grades came out wrong. dict() copies a plain object (a save, an archive, a spread) into one.
 const dict = o => { const d = Object.create(null); if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o)) d[k] = o[k]; return d; };
 const asDict = o => o && typeof o === 'object' && !Array.isArray(o) && Object.getPrototypeOf(o) === null ? o : dict(o);   // already one: the same object, so a caller's reference stays live
+const ownVal = (m, k) => m && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined;
 function gradingFor(prep) {
   state.grading = state.grading || {};
   let g = state.grading[prep];
@@ -57,8 +58,7 @@ function computeGrade(sec, i, over, mapOverride) {
     // export shows no points at all is only counted that way once the teacher says so (g.ec), never by guessing.
     const ec = isExtraCredit(sec, g, a);
     if (!ec && !(a.max > 0)) return;
-    const own = (m, k) => m && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined;   // a plain map from a caller or an archive: only its own keys
-    const cat = own(mapOverride, a.name) || own(sec._map, a.name) || catOf(sec.prep, a.name, a); const c = cats[cat] || (cats[cat] = { earned: 0, possible: 0, w: 0, n: 0 });
+    const cat = ownVal(mapOverride, a.name) || ownVal(sec._map, a.name) || catOf(sec.prep, a.name, a); const c = cats[cat] || (cats[cat] = { earned: 0, possible: 0, w: 0, n: 0 });   // a caller's or an archive's plain map: only its own keys
     let v = a.values[i], stt = a.status ? a.status[i] : (v == null ? 'blank' : 'score');
     if (over && Object.prototype.hasOwnProperty.call(over, a.name)) { v = over[a.name]; stt = v == null ? 'excused' : 'score'; }
     if (ec) { if (stt === 'score' && Number(v) > 0) c.earned += Number(v); return; }
@@ -562,7 +562,10 @@ function wireScatter(wrap, pts, open) {
     const g = sc.querySelector(`.ptg[data-pt="${ids}"]`); if (g) g.classList.add('on');
     pop.innerHTML = ps.map(p => `<div class="scone"><button class="linkbtn" data-open="${p.i}" title="Open this student's page">${esc(p.label)}</button><small>IXL ${Math.round(p.ixl)}% at goal · assessments ${Math.round(p.tests)}% · Unit${p.units.length === 1 ? '' : 's'} ${p.units.join(', ')}</small></div>`).join('');
     pop.dataset.pt = ids; pop.hidden = false;
-    const dot = (g || el).querySelector('.pt') || el; const d = dot.getBoundingClientRect(), b = sc.getBoundingClientRect(); const half = pop.offsetWidth / 2;
+    // measured at the chart's left edge and no wider than the chart: an absolutely placed card narrows near the right edge
+    // (it was measured where the last card sat), and on a phone the 280 px card is wider than the chart (audit, 29 Nov 2026)
+    const dot = (g || el).querySelector('.pt') || el; const d = dot.getBoundingClientRect(), b = sc.getBoundingClientRect();
+    pop.style.left = '0px'; pop.style.maxWidth = Math.max(120, Math.min(280, b.width - 4)) + 'px'; const half = pop.offsetWidth / 2;
     pop.style.left = Math.max(half + 2, Math.min(b.width - half - 2, d.left + d.width / 2 - b.left)) + 'px';
     const above = d.top - b.top - pop.offsetHeight - 8; pop.style.top = (above >= -40 ? above : d.bottom - b.top + 8) + 'px';
   };
@@ -661,7 +664,7 @@ function renderGrades(s0) {
       <section class="gsec"><h3>IXL vs assessments</h3>${pts.length >= 8 && rr != null ? `<div class="scwrap">${scatterSVG(pts, 420, 260, classColor(s0))}<div class="scpop" role="status" hidden></div></div><p class="ghint">${plural(pts.length, 'student')} with both · r = ${rr.toFixed(2)}: ${rWord}. Choose a dot to see who it is.</p>` : `<p class="ghint">${!pair.units.length ? 'No unit assessment in this gradebook belongs to a unit with assigned IXL yet, so there is nothing to set side by side.' : pts.length >= 8 ? 'The scores are all the same on one side, so there is nothing to compare yet.' : `Needs at least 8 students matched to IXL with a score on a matched unit assessment (${pts.length} so far).`}</p>`}${pairWords}</section>
     </div>
     <section class="gsec" id="gAsg"><h3>Assignments</h3>${catBar}<table class="checkTable gasg"><thead><tr><th>Assignment</th><th>Category</th><th>Due</th><th>Points</th><th title="Average of the scores turned in: work not handed in is left out here (it counts as 0 in the grade)">Avg (turned in)</th><th>Missing</th><th>Excused</th><th title="Class average now minus the class average without this assignment: negative means it pulls grades down">Effect</th></tr></thead><tbody>
-      ${asg.map(x => `<tr class="${x.disagree ? 'differ' : ''}"><td>${esc(x.a.name)}</td><td><select data-cat="${esc(x.a.name)}" ${closedQ ? 'disabled' : ''}>${g.cats.map(c => `<option ${c.name === x.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select> <small class="catsrc src-${x.how}${x.disagree ? ' off' : ''}">${x.how === 'fit' ? `<span title="Proved by the Focus Grade column">${ico('check', 'confirmed')}</span>` : x.how === 'user' ? 'Set by you' : x.how === 'ok' ? 'Checked by you' : x.how === 'file' ? 'From the file' : 'Tally\'s guess'}${x.disagree ? ' · Focus disagrees' : ''}</small>${x.how === 'user' && !closedQ ? ` <button class="linkbtn inl" data-back="${esc(x.a.name)}" title="Forget your choice; Focus's grades decide">Let Tally decide</button>` : ''}</td><td>${esc(x.a.due || '')}</td><td>${x.a.max != null ? esc(fmtN(x.a.max)) : '—'}</td><td>${pct1(x.avg)}</td><td>${x.a.missing || ''}</td><td>${x.a.excused || ''}</td><td>${x.cost == null ? '' : (c => (c === 0 ? '' : x.cost > 0 ? '+' : '−') + c.toFixed(1))(Math.round(Math.abs(x.cost) * 10 + 1e-9) / 10)}</td></tr>`).join('')}</tbody></table></section>
+      ${asg.map(x => `<tr class="${x.disagree ? 'differ' : ''}"><td>${esc(x.a.name)}</td><td><select data-cat="${esc(x.a.name)}" aria-label="Category for ${esc(x.a.name)}" ${closedQ ? 'disabled' : ''}>${g.cats.map(c => `<option ${c.name === x.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select> <small class="catsrc src-${x.how}${x.disagree ? ' off' : ''}">${x.how === 'fit' ? `<span title="Proved by the Focus Grade column">${ico('check', 'confirmed')}</span>` : x.how === 'user' ? 'Set by you' : x.how === 'ok' ? 'Checked by you' : x.how === 'file' ? 'From the file' : 'Tally\'s guess'}${x.disagree ? ' · Focus disagrees' : ''}</small>${x.how === 'user' && !closedQ ? ` <button class="linkbtn inl" data-back="${esc(x.a.name)}" title="Forget your choice; Focus's grades decide">Let Tally decide</button>` : ''}</td><td>${esc(x.a.due || '')}</td><td>${x.a.max != null ? esc(fmtN(x.a.max)) : '—'}</td><td>${pct1(x.avg)}</td><td>${x.a.missing || ''}</td><td>${x.a.excused || ''}</td><td>${x.cost == null ? '' : (c => (c === 0 ? '' : x.cost > 0 ? '+' : '−') + c.toFixed(1))(Math.round(Math.abs(x.cost) * 10 + 1e-9) / 10)}</td></tr>`).join('')}</tbody></table></section>
     <section class="gsec"><h3>Students</h3><table class="checkTable gstu"><thead><tr><th>Student</th><th>Grade</th><th>Since ${prev ? esc(fmtDate(prev.date)) : 'last import'}</th><th>Missing</th><th>Weakest category</th><th>IXL at goal</th></tr></thead><tbody>
       ${rows.map(x => { const ix = ixlBy.get(x.i); return `<tr class="${x.sliding ? 'sliding' : ''}" data-stu="${x.i}"><td><button class="nm nmbtn">${nm(x.name)}</button>${x.sliding ? ' <span class="gtag">sliding</span>' : ''}</td><td>${gradeChip(x.r)}${x.r && x.r.recount != null && x.r.recount !== x.r.rounded ? ` <small class="grecount" title="Tally's recount of the kept scores; the grade beside it is Focus's final as kept">Tally's recount ${x.r.recount}</small>` : ''}</td><td class="${x.d != null && x.d < 0 ? 'down' : x.d > 0 ? 'up' : ''}">${x.d == null ? '' : signedPts(x.d)}</td><td>${x.missing || ''}${x.dMissing > 0 ? ` <small>(+${x.dMissing})</small>` : ''}</td><td>${x.weakest ? `${esc(x.weakest)} <small>${pct1(x.r.cats[x.weakest].pct)}</small>` : ''}</td><td>${ix && ix.ixl != null ? pct1(ix.ixl) : '<small>not matched</small>'}</td></tr>`; }).join('')}</tbody></table></section>
   </div>`;
@@ -1222,7 +1225,9 @@ function openWeights(sec) {
       <div class="rp-actions"><button class="pill" id="wSave">Save</button><button class="pill pale" id="mCancel">Cancel</button></div></div></div>`;
   const close = () => { m.classList.add('hidden'); m.innerHTML = ''; };
   m._cancel = close; $('#mClose').onclick = close; $('#mCancel').onclick = close; m.onclick = e => { if (e.target === m) close(); };
-  const sum = () => { const t = [...m.querySelectorAll('[data-w]')].reduce((a, el) => a + (Number(el.value) || 0), 0); $('#wsum').textContent = t === 100 ? 'Adds up to 100.' : `Adds up to ${t}: Focus weights normally total 100.`; };
+  // every weight at 0 leaves no student a grade (computeGrade divides by the weights in use): Save waits for one (audit, 29 Nov 2026)
+  const sum = () => { const ws = [...m.querySelectorAll('[data-w]')].map(el => Number(el.value) || 0); const t = ws.reduce((a, w) => a + w, 0); const none = !ws.some(w => w > 0);   // Save keeps max(0, w)
+    $('#wsum').textContent = none ? 'Every weight is 0, so no student would have a grade. Give at least one category a weight.' : t === 100 ? 'Adds up to 100.' : `Adds up to ${t}: Focus weights normally total 100.`; $('#wSave').disabled = none; };
   m.querySelectorAll('[data-w]').forEach(el => el.oninput = sum); sum();
-  $('#wSave').onclick = () => { m.querySelectorAll('[data-w]').forEach(el => { g.cats[Number(el.dataset.w)].w = Math.max(0, Number(el.value) || 0); }); state.order.map(k => state.sections[k]).filter(x => x.prep === sec.prep && x.grades).forEach(gradeSnapshot); save(); close(); render(); };
+  $('#wSave').onclick = () => { if ($('#wSave').disabled) return; m.querySelectorAll('[data-w]').forEach(el => { g.cats[Number(el.dataset.w)].w = Math.max(0, Number(el.value) || 0); }); state.order.map(k => state.sections[k]).filter(x => x.prep === sec.prep && x.grades).forEach(gradeSnapshot); save(); close(); render(); };
 }

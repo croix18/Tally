@@ -3015,7 +3015,8 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
   };
   const ic = $('#importCourse'); if (ic) ic.onclick = () => $('#courseFile').click();
   const cf = $('#courseFile'); if (cf) cf.onchange = async e => {
-    try { const cfg = JSON.parse(await e.target.files[0].text()); if (cfg.tally !== 'course' || !['acc', 'on'].includes(cfg.prep)) throw 0;
+    const file = e.target.files[0]; e.target.value = '';   // the same file can be chosen again after a mistake (audit, 29 Nov 2026)
+    try { const cfg = JSON.parse(await file.text()); if (cfg.tally !== 'course' || !['acc', 'on'].includes(cfg.prep)) throw 0;
       const targets = state.order.map(k => state.sections[k]).filter(x => x.prep === cfg.prep);
       if (!await ask(`Apply the ${cfg.prep === 'acc' ? 'accelerated' : 'on-level'} course settings (goal ${cfg.goal}, ${Object.keys(cfg.assigned || {}).length} unit marks, ${(cfg.skipped || []).length} skipped skills) to ${plural(targets.length, 'class')}?`)) return;
       state.assigned[cfg.prep] = { ...state.assigned[cfg.prep], ...Object.fromEntries(Object.entries(cfg.assigned && typeof cfg.assigned === 'object' ? cfg.assigned : {}).filter(([k]) => SAFE_KEY(k))) };   /* 15 Nov 2026 audit: keys from a file go through SAFE_KEY, as in loadSettingsBackup */
@@ -3082,8 +3083,11 @@ function loadSettingsBackup(cfg) {
     } catch (err) { console.error(err); toast('That file is not a Tally backup.', true); return false; }
 }
 
-function openCustomEditor(id, prep) {
-  const c = id ? state.custom.find(x => x.id === id) : { id: 'c' + Date.now().toString(36), label: '', unit: '', prep: prep || 'on', values: {} };
+// An edit works on a copy (`draft` carries it across a course switch) and reaches state.custom only on Save: Cancel
+// after switching the course used to leave the switch, the name and the unit in the saved data set (audit, 29 Nov 2026).
+function openCustomEditor(id, prep, draft) {
+  const orig = id ? state.custom.find(x => x.id === id) : null; if (id && !orig) return;
+  const c = draft || (orig ? JSON.parse(JSON.stringify(orig)) : { id: 'c' + Date.now().toString(36), label: '', unit: '', prep: prep || 'on', values: {} });
   const m = $('#modal'); m.classList.remove('hidden');
   const classes = state.order.map(k => state.sections[k]).filter(x => x.prep === c.prep);
   m.innerHTML = `<div class="panel narrow"><header><h2>${id ? 'Edit' : 'New'} data set</h2><button id="mClose" aria-label="Close">×</button></header>
@@ -3095,11 +3099,11 @@ function openCustomEditor(id, prep) {
     </div></div>`;
   const close = () => { m.classList.add('hidden'); m.classList.remove('private'); m.innerHTML = ''; };
   m._cancel = close; $('#mClose').onclick = close; $('#mCancel').onclick = close; m.onclick = e => { if (e.target === m) close(); };
-  m.querySelectorAll('[data-cprep]').forEach(b => b.onclick = () => { c.prep = b.dataset.cprep; c.label = $('#cLabel').value; c.unit = $('#cUnit').value; if (!id) { openCustomEditor(null, c.prep); const l = $('#cLabel'); if (l) l.value = c.label; } else openCustomEditor(id); });
+  m.querySelectorAll('[data-cprep]').forEach(b => b.onclick = () => { c.prep = b.dataset.cprep; c.label = $('#cLabel').value; c.unit = $('#cUnit').value; if (!id) { openCustomEditor(null, c.prep); const l = $('#cLabel'); if (l) l.value = c.label; } else openCustomEditor(id, null, c); });
   $('#cSave').onclick = () => {
     c.label = $('#cLabel').value.trim(); c.unit = $('#cUnit').value.trim(); if (!c.label) { toast('Give the data set a name.', true); return; }
     c.values = {}; m.querySelectorAll('.cVals').forEach(ta => { const v = parseNums(ta.value); if (v.length) c.values[ta.dataset.sec] = v; });
-    if (!id) state.custom.push(c); save(); close(); render(); toast(`Saved <b>${esc(c.label)}</b>: find it under "Our own data" in the Data Lab.`, false, 4000);
+    if (!id) state.custom.push(c); else Object.assign(orig, c); save(); close(); render(); toast(`Saved <b>${esc(c.label)}</b>: find it under "Our own data" in the Data Lab.`, false, 4000);
   };
 }
 
@@ -3236,12 +3240,24 @@ const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]),select:no
 // really reachable: rendered, and not tucked inside a closed <details> (its own <summary> is)
 const tabbable = el => { if (el.type === 'file' || el.classList.contains('hidden')) return false; const d = el.closest('details:not([open])'); if (d && !(el.tagName === 'SUMMARY' && el.parentElement === d)) return false; return el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null; };
 let modalOpener = null, modalOpenerId = null, lastOutside = null;
-document.addEventListener('focusin', e => { if (!e.target.closest('#modal')) lastOutside = e.target; });   // the observer runs after the opener may have focused an input, so remember the last focus outside the dialog
-new MutationObserver(() => {
+// What has the keyboard inside the dialog, as a selector, so a dialog that redraws itself (a choice in "How Focus counts
+// these", a print removed) puts it back instead of dropping it on the page (audit, 29 Nov 2026).
+let modalFocusKey = null;
+const focusKeyOf = el => { if (!el || !el.tagName) return null; if (el.id) return '#' + CSS.escape(el.id); const ks = Object.keys(el.dataset || {}); if (!ks.length) return null; const attr = k => 'data-' + k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+  return { exact: el.tagName.toLowerCase() + ks.map(k => `[${attr(k)}="${CSS.escape(el.dataset[k])}"]`).join(''), kind: el.tagName.toLowerCase() + ks.map(k => `[${attr(k)}]`).join('') }; };
+document.addEventListener('focusin', e => { if (!e.target.closest('#modal')) lastOutside = e.target; else modalFocusKey = focusKeyOf(e.target); });   // the observer runs after the opener may have focused an input, so remember the last focus outside the dialog
+const modalTitle = m => { const h = m.querySelector('.panel header h2'); if (h) { h.id = h.id || 'mTitle'; m.setAttribute('aria-labelledby', h.id); m.removeAttribute('aria-label'); } };
+new MutationObserver(recs => {
   const m = $('#modal'); const open = !m.classList.contains('hidden');
-  if (open && !m._open) { m._open = true; modalOpener = lastOutside; modalOpenerId = modalOpener && modalOpener.id; setTimeout(() => { if (m.classList.contains('hidden')) return; const panel = m.querySelector('.panel'); if (!panel) return; const h = panel.querySelector('header h2'); if (h) { h.id = h.id || 'mTitle'; m.setAttribute('aria-labelledby', h.id); m.removeAttribute('aria-label'); } panel.tabIndex = -1; (panel.querySelector('[data-autofocus]') || panel).focus({ preventScroll: true }); }, 0); }   // a dialog may name the button to start on (Tests' Delete: Cancel)
+  if (open && m._open && recs.some(r => r.type === 'childList')) {   // redrawn while open: the title is a new element, and focus may have gone with the old one
+    modalTitle(m); const a = document.activeElement;
+    if (!a || a === document.body || !a.isConnected) { const k = modalFocusKey; const find = sel => { try { return [...m.querySelectorAll(sel)].find(tabbable); } catch (e) { return null; } };
+      const to = (typeof k === 'string' ? find(k) : k && (find(k.exact) || find(k.kind))) || find('[data-autofocus]') || find('#mCancel') || m.querySelector('.panel');
+      if (to) { if (to.classList.contains('panel')) to.tabIndex = -1; try { to.focus({ preventScroll: true }); } catch (e) {} } }
+    return; }
+  if (open && !m._open) { m._open = true; modalOpener = lastOutside; modalOpenerId = modalOpener && modalOpener.id; setTimeout(() => { if (m.classList.contains('hidden')) return; const panel = m.querySelector('.panel'); if (!panel) return; modalTitle(m); panel.tabIndex = -1; (panel.querySelector('[data-autofocus]') || panel).focus({ preventScroll: true }); }, 0); }   // a dialog may name the button to start on (Tests' Delete: Cancel)
   else if (!open && m._open) { m._open = false; const el = modalOpener, id = modalOpenerId; modalOpener = null; setTimeout(() => { const target = el && el.isConnected ? el : (id ? $('#' + id) : null); if (target && !target.closest('#modal')) { try { target.focus({ preventScroll: true }); } catch (e) {} } }, 0); }   // the close usually re-renders, so fall back to the opener's id
-}).observe($('#modal'), { attributes: true, attributeFilter: ['class'] });
+}).observe($('#modal'), { attributes: true, attributeFilter: ['class'], childList: true });
 document.addEventListener('keydown', e => {
   const m = $('#modal'); const open = !m.classList.contains('hidden');
   if (e.key === 'Tab' && open) { const items = [...m.querySelectorAll(FOCUSABLE)].filter(tabbable); if (!items.length) return; const i = items.indexOf(document.activeElement); if (e.shiftKey && (i <= 0)) { e.preventDefault(); items[items.length - 1].focus(); } else if (!e.shiftKey && (i === -1 || i === items.length - 1)) { e.preventDefault(); items[0].focus(); } return; }

@@ -80,7 +80,7 @@ function renderHome() {
   /* 15 Nov 2026 audit (TIM-08): the header names the quarter of the grades under it when every class with grades is in the same one */
   const gq = new Set(secs.filter(s => s.grades && !s.board && !s.placeholder).map(liveQuarter)); const metaQ = gq.size === 1 ? [...gq][0] : cq; const race = leaderboardData(); const byKey = new Map(race.map(r => [r.key, r]));
   const H = state.settings.hideNames;
-  const card = s => { const r = byKey.get(s.key); const g = gradeSummary(s); const att = attentionItems(s); const warn = att.filter(a => a.level === 'warn').length;
+  const card = (s, ci) => { const r = byKey.get(s.key); const g = gradeSummary(s); const att = attentionItems(s); const warn = att.filter(a => a.level === 'warn').length;
     const checks = s.grades ? reconcile(s) : []; const off = checks.filter(c => c.counts.differ + c.counts.missing > 0 || !c.maxOK).length; const staleN = off ? 0 : checks.reduce((n, c) => n + (c.counts.stale || 0), 0);
     const og = s.grades ? openSec(s).grades : null; const ixlCols = og ? og.assignments.filter(a => gbUnitFor(s, a)) : [];   // the open quarter's columns: a closed unit is not "not counted" (audit)
     const waiting = !!(g && g.waiting);   // the quarter was closed and the new one has no gradebook yet: say that, not zeros
@@ -88,9 +88,9 @@ function renderHome() {
     // The calm Overview shows the class, its four numbers and what needs a look. The lines under them (counts, goal,
     // change since last time) are Details view only; a line stays when it is the reason a number is missing.
     const D = state.settings.details; const sub = (text, reason) => text && (D || reason) ? `<span>${text}</span>` : '';
-    return `<article class="hcardW" style="--cc:${classColor(s)}"><button class="hcard ${warn ? 'warn' : ''}" data-go="${esc(s.key)}" aria-label="Open ${esc(s.label)}">
+    return `<article class="hcardW" style="--cc:${classColor(s)}"><button class="hcard ${warn ? 'warn' : ''}" data-go="${esc(s.key)}" aria-label="Open ${esc(s.label)}" aria-describedby="hcNums${ci}">
       <div class="hhead"><b>${esc(s.label)}</b>${D ? `<small>${plural(s.students.length, 'student')} · goal ${s.threshold}${s.date ? ' · IXL ' + esc(fmtDate(s.date)) : ''}</small>` : ''}</div>
-      <div class="hnums">
+      <div class="hnums" id="hcNums${ci}">
         <div><small>IXL work at goal${r && r.assignedUnits.length ? ' · ' + esc(unitSpan(r.assignedUnits)) : ''}</small><b>${r ? Math.round(r.completion * 100) + '%' : '—'}</b>${sub(r && r.gain != null ? `${r.gain >= 0 ? '+' : '−'}${Math.abs(r.gain).toFixed(1)} skills/student since ${esc(fmtDate(r.prevDate))}` : r && r.thrChanged ? 'goal changed' : r && r.basisChanged ? 'skills counted changed' : r ? 'first import' : s.placeholder ? 'no names in the IXL export' : s.students.length ? 'no students counted' : 'no IXL export yet', !r)}</div>
         ${waiting ? `<div><small>Focus${g.qFinal && g.qFinal.avg != null ? ` · Q${g.qFinal.q} final` : ''}</small><b>${g.qFinal && g.qFinal.avg != null ? Math.round(g.qFinal.avg) + '%' : '—'}</b>${sub([1, 2, 3, 4].every(qClosed) ? 'every quarter is closed' : `Q${g.q} gradebook not in yet`, true)}</div>` : `
         <div><small>Focus average${anyClosed() ? ' · Q' + liveQuarter(s) : ''}</small><b>${g && g.avg != null ? Math.round(g.avg) + '%' : '—'}</b>${sub(g && g.prevAvg != null ? `${Math.round(g.avg) - Math.round(g.prevAvg) >= 0 ? '+' : '−'}${Math.abs(Math.round(g.avg) - Math.round(g.prevAvg))} since ${esc(fmtDate(g.prevDate))}` : g && g.ruledDate ? `grading settings changed since ${esc(fmtDate(g.ruledDate))}` : g ? (g.qFinal && g.qFinal.avg != null ? `Q${g.qFinal.q} final ${Math.round(g.qFinal.avg)}%` : 'first gradebook') : '', false)}</div>

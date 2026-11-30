@@ -1253,6 +1253,48 @@ per-section-file era and many items in them are now done).
   `tests/quarter-units.js` (Q2 export before Q1 closes; closing; a unit left unticked); `report-redesign` (the
   Assessments box against the bar for every student, the quarter's IXL count and units, the IXL total's grade),
   `weekly-layout` and `audit-oct25` follow the Assessments box.
+## Outside audit, 29 Nov 2026: vetted, fixed, refused (branch `claude/audit-nov29`, NOT on main)
+
+Croix, 29 Nov, 9:38 pm, with `Tally_Audit_Fixes_for_Claude.md`: *"Here's some more. Remember don't be afraid to push
+back if you need to."* The audit was written without running the code; every item was checked against `afd9e58`, and
+every fix has a check that fails on main's code (`tests/audit-nov29-zip.js`, `-data.js`, `-ui.js`). **The branch is not
+merged: the mrshaffer.org download still serves main.** The item-by-item table is in `review/audit-nov29/REPORT.md` when the lead session adds it.
+
+**Changed:**
+- **Damaged .xlsx (item 1).** It never hung; it was worse: a damaged export could import as *different data* with no
+  error (948 of 1,200 fuzzed copies of the real exports). The inflater now stops on every malformed code, block and
+  distance; `readZip` bounds-checks everything and compares each entry's size and CRC-32 with the zip's directory, and
+  caps the output at the stated size. One message: "This file is damaged or incomplete (it may not have finished
+  downloading): export it again and import the new copy."
+- **Built-in names (item 3).** Assignments named `constructor`, `toString`, `__proto__`… dropped out of the grade (20 of
+  23 wrong on the real class). Maps keyed by assignment names are prototype-free (`dict()` / `asDict()` in grades.js;
+  `gradingFor` converts saved ones in place); `computeGrade` and `catIn` read a caller's or an archive's map by own keys.
+  Kept quarters' maps no longer drop those names on load. ExamCore `readRecord`/`flags`, the Quickview reader and
+  `ixlList`'s counter use null-prototype maps. **Keep to it:** a new map keyed by names from a file is `dict()`, not `{}`.
+- **CSV quotes (item 4).** A quote opens a quoted cell only at the start of a cell (also in `sniffDelim`); a quote that
+  never closes is an error naming its line. Every fixture reads exactly as before.
+- **Screens:** all-zero weights block Save with a reason (no clamping; item 6); the data-set editor works on a copy until
+  Save (item 7); Overview cards describe their four numbers to screen readers (`aria-describedby`, pixel-identical; 8.1);
+  category menus are labelled (8.2); `#app`/`#empty` are `role="main"` (8.4); the dialog observer also watches
+  redraws: it re-links the title (it pointed at nothing after a redraw) and puts focus back on the same control, the
+  next of its kind, `[data-autofocus]` or Done (8.5/8.6; `modalFocusKey`, `focusKeyOf` in app.js); the scatter card is
+  measured at the chart's left edge and capped at the chart's width (it ran off the left at 320–360 px; item 12); the
+  `.letters` washes are scoped and two duplicate selectors removed; the course-settings file input is cleared; Scrub's
+  log escapes file names (found while checking item 2).
+
+**Refused, with reasons in the report:** the `seatConfirm` patch (callers already escape: it would show "&amp;"), the
+color sanitizer (every color is a Tally constant), `teacherLink` throwing (the address is validated on load and entry;
+a throw would break the Tests card), PIN `type="password"` (Chrome's save-password prompt on a projected panel), the
+photo regex (photos are redrawn as JPEG; SVG in an img runs nothing), the revision-counter cache and pager batching
+(measured: a cached fit 0.07 ms, a class's 47-page print laid out in 0.3–0.5 s), z-index tokens and hex-to-token moves
+(no visible gain, layering risk). Not reproduced: `svgPt` null and `setPointerCapture` throwing. Not bugs: the
+`LETTERS` shadow, `conferenceHtml`'s `line()`.
+
+**Waiting for Croix (item 9, contrast):** small `--ink-soft` text is 4.18:1 on sand (Seating's L/M/H buttons, a grid
+"0") and 3.88:1 on the gray chip ("Focus IXL … not counted"); everything on white/cream passes. Smallest token that
+passes everywhere: **#5C657D** (4.57 on the chip, 4.92 sand, 5.81 white); recommended, not shipped (before/after
+screenshots were made in the session; the repo ignores *.png, so they are not committed).
+
 ## Where Tally runs: a file on the teacher's computer (9 Nov 2026)
 
 Croix, 9 Nov 2026: *"Tally is never going to live on mrshaffer.org because the risk of the data is too high. So instead, can
