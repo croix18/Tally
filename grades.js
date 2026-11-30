@@ -6,13 +6,19 @@ const DEFAULT_CATS = [{ name: 'Assessments', w: 70 }, { name: 'Classwork', w: 25
 const LETTERS = [[90, 'A'], [80, 'B'], [70, 'C'], [60, 'D'], [0, 'F']];
 const letterOf = pct => pct == null ? '' : (LETTERS.find(([lo]) => pct >= lo) || LETTERS[LETTERS.length - 1])[1];
 
+// A map keyed by assignment names (or student names) is a dictionary with no prototype: an assignment Focus calls
+// "constructor", "toString" or "__proto__" is then a key like any other. Outside audit, 29 Nov 2026: on a plain object
+// those names found Object's own functions, so the assignment fell out of every category and 20 of the real class's 23
+// grades came out wrong. dict() copies a plain object (a save, an archive, a spread) into one.
+const dict = o => { const d = Object.create(null); if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o)) d[k] = o[k]; return d; };
+const asDict = o => o && typeof o === 'object' && !Array.isArray(o) && Object.getPrototypeOf(o) === null ? o : dict(o);   // already one: the same object, so a caller's reference stays live
 function gradingFor(prep) {
   state.grading = state.grading || {};
   let g = state.grading[prep];
-  if (!g || !Array.isArray(g.cats) || !g.cats.length) g = state.grading[prep] = { cats: DEFAULT_CATS.map(c => ({ ...c })), map: {}, how: {} };
-  g.map = g.map && typeof g.map === 'object' && !Array.isArray(g.map) ? g.map : {}; g.how = g.how && typeof g.how === 'object' && !Array.isArray(g.how) ? g.how : {};
+  if (!g || !Array.isArray(g.cats) || !g.cats.length) g = state.grading[prep] = { cats: DEFAULT_CATS.map(c => ({ ...c })), map: dict(), how: dict() };
+  g.map = asDict(g.map); g.how = asDict(g.how);
   g.cats = g.cats.filter(c => c && typeof c.name === 'string' && Number.isFinite(+c.w)).map(c => ({ name: c.name, w: +c.w })); if (!g.cats.length) g.cats = DEFAULT_CATS.map(c => ({ ...c }));
-  const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {}; g.codes = plain(g.codes); g.ec = plain(g.ec);   // how Focus counts a text grade ("LATE": 'zero' | 'out'); whether a column with no points is extra credit
+  g.codes = asDict(g.codes); g.ec = asDict(g.ec);   // how Focus counts a text grade ("LATE": 'zero' | 'out'); whether a column with no points is extra credit
   return g;
 }
 // Name-based guess. Croix's categories: whiteboard/participation → Participation; tests, quizzes, IXL, notebook checks,
@@ -28,7 +34,7 @@ function catGuess(name, cats) {
 function catFromFile(a, cats) { const c = a && a.categoryFromFile && a.category ? cats.find(x => x.name.toLowerCase() === String(a.category).trim().toLowerCase()) : null; return c ? c.name : null; }
 function catOf(prep, name, a) { const g = gradingFor(prep); return g.map[name] || catFromFile(a, g.cats) || catGuess(name, g.cats); }
 // The category an assignment had in the class as seen: a closed quarter keeps the map it was closed with.
-const catIn = (s, a) => (s._map && s._map[a.name]) || catOf(s.prep, a.name, a);
+const catIn = (s, a) => (s._map && Object.prototype.hasOwnProperty.call(s._map, a.name) && s._map[a.name]) || catOf(s.prep, a.name, a);
 // Where an assignment's category stands: 'fit' (proved by Focus's Grade column), 'user' (set by hand), 'ok' (Tally's
 // guess, checked by the teacher: unlike 'user' it stays free, so a later export with a Grade column can still prove or
 // move it), 'file' (the export's own category row) or 'guess' (from the name, not looked at yet).
@@ -44,14 +50,15 @@ const isExtraCredit = (sec, g, a) => a.max === 0 || (a.max == null && !!(sec._ec
 // NHI counts as 0 over the full possible; excused/blank cells are left out; empty categories re-weight the rest.
 function computeGrade(sec, i, over, mapOverride) {
   const gb = sec.grades; if (!gb) return null;
-  const g = gradingFor(sec.prep); const cats = {}; (sec._cats || g.cats).forEach(c => cats[c.name] = { earned: 0, possible: 0, w: c.w, n: 0 });   // a kept quarter keeps its own weights
+  const g = gradingFor(sec.prep); const cats = Object.create(null); (sec._cats || g.cats).forEach(c => cats[c.name] = { earned: 0, possible: 0, w: c.w, n: 0 });   // a kept quarter keeps its own weights
   gb.assignments.forEach(a => {
     // Focus: an assignment worth 0 points is extra credit: its points add to the category and nothing is added to the
     // possible (Focus's own help page for teachers; until 14 Nov 2026 Tally dropped these columns). A column whose
     // export shows no points at all is only counted that way once the teacher says so (g.ec), never by guessing.
     const ec = isExtraCredit(sec, g, a);
     if (!ec && !(a.max > 0)) return;
-    const cat = (mapOverride && mapOverride[a.name]) || (sec._map && sec._map[a.name]) || catOf(sec.prep, a.name, a); const c = cats[cat] || (cats[cat] = { earned: 0, possible: 0, w: 0, n: 0 });
+    const own = (m, k) => m && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined;   // a plain map from a caller or an archive: only its own keys
+    const cat = own(mapOverride, a.name) || own(sec._map, a.name) || catOf(sec.prep, a.name, a); const c = cats[cat] || (cats[cat] = { earned: 0, possible: 0, w: 0, n: 0 });
     let v = a.values[i], stt = a.status ? a.status[i] : (v == null ? 'blank' : 'score');
     if (over && Object.prototype.hasOwnProperty.call(over, a.name)) { v = over[a.name]; stt = v == null ? 'excused' : 'score'; }
     if (ec) { if (stt === 'score' && Number(v) > 0) c.earned += Number(v); return; }
@@ -84,7 +91,7 @@ function fitCategories(sec, opts) {
   // Coordinate descent can stall in a local minimum (two categories wrong at once), so it runs from two starting
   // points — the stored map and pure name guesses — and keeps the better result. User-set assignments stay put when locked.
   const descend = start => {
-    const map = { ...start }; let best = err(map), changed = true, rounds = 0;
+    const map = dict(start); let best = err(map), changed = true, rounds = 0;
     while (changed && rounds++ < 12) {
       changed = false;
       for (const a of gb.assignments) {
@@ -96,7 +103,7 @@ function fitCategories(sec, opts) {
     }
     return { map, best };
   };
-  const stored = {}, guessed = {};
+  const stored = dict(), guessed = dict();
   gb.assignments.forEach(a => { stored[a.name] = catOf(sec.prep, a.name, a); guessed[a.name] = lock && g.how[a.name] === 'user' && g.map[a.name] ? g.map[a.name] : (catFromFile(a, g.cats) || catGuess(a.name, g.cats)); });
   const r1 = descend(stored), r2 = descend(guessed); let { map, best } = r2.best < r1.best ? r2 : r1;
   // 15 Nov 2026 audit (GRD-01): coordinate descent takes the first move that helps and can step past the one that fixes
@@ -116,7 +123,7 @@ function fitCategories(sec, opts) {
     const total = () => { E.fill(0); P.fill(0); A.forEach((a, j) => { const cl = cell[j]; if (cl) for (let s = 0; s < S; s++) if (cl[s]) { E[s * K + m[j]] += cl[s][0]; P[s * K + m[j]] += cl[s][1]; } }); let t = 0; for (let s = 0; s < S; s++) { row(s); eb[s] = one(s); t += eb[s]; } return t; };
     const mv = A.map((a, j) => j).filter(j => cell[j] && cell[j].some(Boolean) && !(lock && g.how[A[j].name] === 'user'));
     const put = (x, from, to) => { e[from] -= x[0]; p[from] -= x[1]; e[to] += x[0]; p[to] += x[1]; };
-    const toMap = () => { const out = {}; A.forEach((a, j) => out[a.name] = names[m[j]]); return out; };
+    const toMap = () => { const out = dict(); A.forEach((a, j) => out[a.name] = names[m[j]]); return out; };
     let cur = total(); if (cur !== err(start)) return null;   // the arrays don't reproduce computeGrade here: leave it to the descents
     // up to seven columns that are still unchecked guesses (a week of new work): every combination of their categories
     const gs = mv.filter(j => { const h = g.how[A[j].name]; return !h || h === 'guess'; });
@@ -140,10 +147,10 @@ function fitCategories(sec, opts) {
     const out = toMap(); return { map: out, best: err(out) };
   };
   if (best > 0) for (const st of [stored, map, guessed]) { if (best === 0) break; const r = steep(st); if (r && r.best < best) ({ map, best } = r); }
-  const determined = {};
+  const determined = dict();
   if (best === 0) gb.assignments.forEach(a => { const cur = map[a.name]; determined[a.name] = names.every(c => { if (c === cur) return true; map[a.name] = c; const bad = err(map) > 0; map[a.name] = cur; return bad; }); });
   // a category you set by hand "disagrees" with Focus when letting everything float reproduces the Grade column better and lands it elsewhere
-  const disagree = {}; let focusMap = null;
+  const disagree = dict(); let focusMap = null;
   if (lock && gb.assignments.some(a => g.how[a.name] === 'user')) { const free = fitCategories(sec, { ignoreUser: true }); focusMap = free && free.err < best ? free.map : null; gb.assignments.forEach(a => { if (g.how[a.name] === 'user') disagree[a.name] = !!free && free.err < best && free.map[a.name] !== map[a.name]; }); }
   const out = { map, err: best, exact: best === 0, determined, disagree, focusMap, n: idx.length };
   if (fitCache.size >= 24) fitCache.delete(fitCache.keys().next().value); fitCache.set(ck, out); return out;
@@ -167,7 +174,7 @@ function applyCategories(sec) {
 // Categories are course-wide. Every change keeps one step of undo and re-grades every class of the course.
 const catSnap = prep => { const g = gradingFor(prep); return JSON.stringify({ map: g.map, how: g.how }); };
 function catRefresh(prep) { state.order.map(k => state.sections[k]).filter(s => s.prep === prep && s.grades).forEach(s => gradeSnapshot(s)); }
-function catRestore(prep, snap) { const g = gradingFor(prep); const b = JSON.parse(snap); g.map = b.map; g.how = b.how; catRefresh(prep); }
+function catRestore(prep, snap) { const g = gradingFor(prep); const b = JSON.parse(snap); g.map = dict(b.map); g.how = dict(b.how); catRefresh(prep); }
 // "Let Tally decide": forget a hand-set category and fit it again from the Focus Grade column (the name decides where
 // Focus can't tell). Croix, 23 Oct: a few stray taps had locked IXL and tests into the wrong categories.
 function catLetTally(prep, names) { const g = gradingFor(prep); names.forEach(n => { delete g.map[n]; delete g.how[n]; }); state.order.map(k => state.sections[k]).filter(s => s.prep === prep && s.grades).forEach(s => applyCategories(s)); catRefresh(prep); }
@@ -390,7 +397,7 @@ const gradeDiffKey = (sec, off) => `gradediff|${sec.key}|${hashStr(off.map(x => 
 const gradeDiffCache = new Map();
 function gradeDiff(sec, fit) {
   const gb = sec.grades; const offNow = gradeOff(sec); if (!offNow.length || !fit) return null;
-  const g = gradingFor(sec.prep); const map = {}; gb.assignments.forEach(a => map[a.name] = catIn(sec, a));   // the categories in use
+  const g = gradingFor(sec.prep); const map = dict(); gb.assignments.forEach(a => map[a.name] = catIn(sec, a));   // the categories in use
   const sig = [sec.key, gb.importedAt, gb.assignments.length, hashStr(JSON.stringify([g.cats, map, fit.map, g.codes, g.ec])), gradeDiffKey(sec, offNow)].join('/');
   const hit = gradeDiffCache.get(sig); if (hit) return hit;
   const idx = gb.students.map((_, i) => i).filter(i => gb.overall[i] != null); const n = idx.length;
@@ -404,7 +411,7 @@ function gradeDiff(sec, fit) {
   // Only the moves the sentence needs: never the column it says isn't counted, and each move kept only if the grades stop
   // matching without it. A category set this way is "proved" only where the fit proved it (review, round 2).
   const standing = nm => fit.exact && fit.determined && fit.determined[nm] ? 'fit' : 'ok';
-  const mapWith = list => { const m = { ...map }; list.forEach(a => m[a.name] = fit.map[a.name]); return m; };
+  const mapWith = list => { const m = dict(map); list.forEach(a => m[a.name] = fit.map[a.name]); return m; };
   const cause = (overFor, when, withMove, tail, skip) => { if (errOne(overFor, null, map) === 0) return { html: `Every grade matches when ${when}. ${tail}`, fix: null };
     let mv = fitMoved.filter(a => a.name !== skip); if (!mv.length || errOne(overFor, null, mapWith(mv)) !== 0) return null;
     for (const a of mv.slice()) { const rest = mv.filter(x => x !== a); if (rest.length && errOne(overFor, null, mapWith(rest)) === 0) mv = rest; }

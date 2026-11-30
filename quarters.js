@@ -45,7 +45,7 @@ const cleanCats = c => Array.isArray(c) ? c.filter(x => x && typeof x.name === '
 function cleanArchive(a) {
   if (!a || typeof a !== 'object') return {}; const out = {};
   for (const k of ['1', '2', '3', '4']) { const x = a[k]; if (!x || typeof x !== 'object') continue; const gb = cleanGB(x.gb); if (!gb || !gb.assignments.length) continue;
-    const map = {}; if (x.map && typeof x.map === 'object') for (const m of Object.keys(x.map)) if (SAFE_KEY(m) && typeof x.map[m] === 'string') map[m] = x.map[m].slice(0, 60);
+    const map = dict(); if (x.map && typeof x.map === 'object') for (const m of Object.keys(x.map)) if (typeof x.map[m] === 'string') map[m] = x.map[m].slice(0, 60);   // keyed by assignment names: a dictionary, so "constructor" is a name like any other (audit, 29 Nov 2026)
     const cats = cleanCats(x.cats);
     out[k] = { gb, map, cats: cats && cats.length ? cats : null, final: Array.isArray(x.final) ? gb.students.map((_, i) => numOrNull(x.final[i])) : [], at: str(x.at, 40), file: str(x.file, 200) }; }
   return out;
@@ -145,7 +145,7 @@ function mergeArchive(sec, n, src, refreshCats) {
   sec.qArchive = sec.qArchive || {}; const old = sec.qArchive[n];
   const cols = src ? src.assignments.filter(a => aQuarter(a, src) === n) : [];
   if (!cols.length && !old) return 0;
-  let gb = old ? old.gb : null; const map = { ...(old ? old.map : {}) };
+  let gb = old ? old.gb : null; const map = dict(old ? old.map : null);
   if (cols.length) {
     const fresh = JSON.parse(JSON.stringify({ ...src, assignments: cols })); if (cols.length !== src.assignments.length) fresh.overall = null;
     if (!old || old.gb.assignments.every(a => cols.some(c => c.name === a.name))) gb = fresh;

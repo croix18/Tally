@@ -169,7 +169,7 @@ function parseIxlQuickviewPdf(pages) {
   const lineUp = items => { const lines = []; items.slice().sort((a, b) => b.y - a.y || a.x - b.x).forEach(i => { const ln = lines.find(l => Math.abs(l.y - i.y) <= 3); if (ln) ln.items.push(i); else lines.push({ y: i.y, items: [i] }); }); lines.forEach(l => l.items.sort((a, b) => a.x - b.x)); return lines; };
   const cellText = items => { const cells = []; items.slice().sort((a, b) => a.x - b.x).forEach(i => { const r = i.x + Math.max(0, Number(i.w) || 0); const c = cells[cells.length - 1]; if (c && i.x < c.r - 0.5) { c.r = Math.max(c.r, r); c.items.push(i); } else cells.push({ r, items: [i] }); });
     return cells.map(c => lineUp(c.items).map(l => l.items.map(i => i.s).join(' ')).join(' ')).join(' ').replace(/\s+/g, ' ').trim(); };
-  const students = []; const byName = {}; let cur = null, last = null, bad = 0;
+  const students = []; const byName = Object.create(null); let cur = null, last = null, bad = 0;
   pages.forEach(raw => {
     const its = raw.map(i => ({ ...i, s: clean(i.s) })).filter(i => i.s); const taken = new Set(); const events = [];
     lineUp(its).forEach(ln => { const text = ln.items.map(i => i.s).join(' ');

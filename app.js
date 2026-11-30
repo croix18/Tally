@@ -194,7 +194,7 @@ function ixlDisplay(name) {
 }
 // IXL students with stable keys: "Name#k" where k is the occurrence among identical names
 function ixlList(sec) {
-  const seen = {};
+  const seen = Object.create(null);   // a student IXL calls "Constructor" counts like any other name (audit, 29 Nov 2026)
   return sec.students.map((name, i) => {
     let n = norm(name);
     if (name.includes(',')) { const [l, f] = name.split(',', 2); n = norm(f + ' ' + l); }
@@ -1771,7 +1771,7 @@ function parseGradebook(rows) {
   }
   if (students.length < 2) return null;
   uniqueNames(students, ids);
-  const seen = {};
+  const seen = Object.create(null);
   const assignments = cols.map((col, j) => {
     let max = maxRow && isNum(maxRow[col.c]) ? Number(maxRow[col.c]) : null;
     let name = col.name, category = catRow && isT(catRow[col.c]) && !isNum(catRow[col.c]) ? catRow[col.c].trim() : '';
@@ -2625,7 +2625,7 @@ function openReceipt(sec, unitName) {
 
 /* ---------- Focus check: does what's in the gradebook match what Tally computes? ---------- */
 function gbUnitFor(sec, a) {
-  const manual = (sec.gbUnitMap || {})[a.name]; if (manual === '') return null;
+  const um = sec.gbUnitMap, manual = um && Object.prototype.hasOwnProperty.call(um, a.name) ? um[a.name] : undefined; if (manual === '') return null;
   const units = unitsOf(sec);
   if (manual) return units.find(u => u.name === manual) || null;
   if (!/\bixl\b/i.test(a.name) && a.category !== 'IXL') return null;
