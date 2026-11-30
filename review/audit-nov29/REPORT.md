@@ -36,7 +36,12 @@ Branch `claude/audit-nov29`. **Not on main: the download still serves main until
 2. **Merging this branch to main**, which is what puts it on the download.
 
 ## Tests
-The full suite before the last commit: 81 suites, 2,619 checks passed; the three that did not were a build check that
-needed the commit, one timing check on a loaded machine (4.6 s against a 4.0 s limit; it passes alone) and one long suite
-that ran out of time (it passes at 300 sequences, 10 of 10 checks). The lead reruns the whole suite on the final commit and
-has the grade and import changes read by a second reviewer before anything is merged; the results are added below.
+- **The whole suite on the final commit** (`1fb9996`, 30 Nov): 81 suites, 2,628 checks passed, 0 failed. One long suite
+  (`exam-invariant`, 2,000 random sequences) ran out of its 20 minutes on a machine busy with other builds; run alone it
+  finished: ALL PASS, 10 of 10.
+- **A second reviewer tried to break the branch** before anything was merged, and said merge: every grade, category fit,
+  what-if and "quickest path" on the 9 gradebook fixtures (197 students) is identical to main; 53 good zip files (Excel-,
+  LibreOffice- and Python-written, with every zip feature it could think of) read byte-identically; 3,000 generated CSVs
+  read the same or better; a save from main loads on the branch and the reverse; each fix fails its own test when it is
+  reverted. It found three gaps, all closed since (`1579b5f`): item 3 now covers the quickest path and every what-if; item 6
+  now warns when the only weighted categories have no graded work; old settings backups keep every assignment name.
