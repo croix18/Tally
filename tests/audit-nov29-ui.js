@@ -43,6 +43,18 @@ const { chromium, fs, path, exe, check, done, tmp, APP, SCRUB, pick } = require(
     await p.locator('#modal [data-w]').nth(0).fill('80');
     const odd = await p.evaluate(() => ({ dis: document.querySelector('#wSave').disabled, say: document.querySelector('#wsum').textContent }));
     check(!odd.dis && /^Adds up to 80: Focus weights normally total 100\.$/.test(odd.say), 'guard: a total other than 100 is still allowed, with the same note as before: ' + JSON.stringify(odd));
+    // weight only on categories with no graded work: every grade would be blank too. Focus would show none either, so it
+    // can be right (the term's first day); Save stays, and the dialog names the categories and says what will happen.
+    await p.click('#mCancel'); await p.waitForTimeout(150);
+    await p.evaluate(K => { const T = window.__tally; const s = T.state.sections[K]; s.grades.assignments = s.grades.assignments.filter(a => window.__all.catIn(s, a) !== 'Participation'); T.save(); T.render(); }, K);
+    await p.waitForTimeout(300); await p.click('#gradesWeights'); await p.waitForTimeout(250);
+    const names = await p.$$eval('#modal .field label', ls => ls.map(l => l.textContent));
+    for (let k = 0; k < n; k++) await p.locator('#modal [data-w]').nth(k).fill(names[k] === 'Participation' ? '10' : '0');
+    const blank = await p.evaluate(() => ({ dis: document.querySelector('#wSave').disabled, say: document.querySelector('#wsum').textContent }));
+    check(!blank.dis && /Participation/.test(blank.say) && /no graded work/i.test(blank.say) && /every grade would be blank/i.test(blank.say), 'weight only on Participation, which has no graded work in any class: the dialog names it and says every grade would be blank (main said only "Adds up to 10"): ' + JSON.stringify(blank));
+    await p.locator('#modal [data-w]').nth(names.indexOf('Assessments')).fill('70');
+    const fine = await p.evaluate(() => document.querySelector('#wsum').textContent);
+    check(fine === 'Adds up to 80: Focus weights normally total 100.', 'guard: once a weighted category has work, the note is the usual one: ' + fine);
     await p.click('#mCancel'); await ctx.close(); }
 
   // ---- 7. Cancel in the data-set editor leaves the data set as it was ---------------------------------------------------

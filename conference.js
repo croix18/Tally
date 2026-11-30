@@ -39,7 +39,7 @@ function conferenceData(sec, name) {
   const tests = gb ? all.filter(a => isAssess(s, a) && a.status && a.status[i] === 'score' && a.values[i] != null).map(a => ({ name: a.name, v: Number(a.values[i]), max: a.max, pct: Number(a.values[i]) / a.max * 100, real: REAL_TEST(a), unit: /\b(unit|module)\b.*\b(assessment|test|exam)\b|\b(assessment|test|exam)\b/i.test(a.name) && !/quiz/i.test(a.name), avg: classAvg(a), due: a.due || '' })) : [];
   const redo = tests.filter(t => confRound(t.pct) < 70);
   const graded = gb ? all.filter(a => a.status && (a.status[i] === 'score' || a.status[i] === 'missing') && catIn(s, a) !== 'Participation').length : 0;
-  const ifWith = list => { if (!r || !list.length) return null; const over = {}; list.forEach(a => over[a.name] = a.max); return computeGrade(s, i, over).rounded; };
+  const ifWith = list => { if (!r || !list.length) return null; const over = dict(); list.forEach(a => over[a.name] = a.max); return computeGrade(s, i, over).rounded; };
   const ifWork = ifWith(missingAll.filter(a => !madeUp(a))), ifTests = ifWith(missingAll.filter(madeUp));
   // the Focus IXL columns: how much of the grade's IXL is done
   const ixlCols = all.filter(a => ixlCol(a) && a.status && (a.status[i] === 'score' || a.status[i] === 'missing'));

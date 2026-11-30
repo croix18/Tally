@@ -2437,7 +2437,7 @@ function ixlVsTests(sec) {
 }
 function classAverage(sec, mapOverride, dropName) {
   const gb = sec.grades; if (!gb) return null;
-  let over = null; if (dropName) { over = {}; over[dropName] = null; }
+  let over = null; if (dropName) { over = dict(); over[dropName] = null; }
   // Mean of the ROUNDED grades — the number Focus shows in its Average row, and the one every screen and the digest use.
   const gs = gb.students.map((_, i) => computeGrade(sec, i, over, mapOverride)).map(r => r && r.rounded).filter(v => v != null);
   return gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : null;
@@ -2465,7 +2465,7 @@ function gbQuestions(sec) {
   gb.assignments.forEach(a => { if (!a.codes) return; Object.keys(a.codes).forEach(k => { const t = a.codes[k], i = Number(k);
     if (isNumText(t)) { out.range.push({ name: a.name, max: a.max, text: t, i }); return; }
     const c = codeKey(t); if (!by.has(c)) by.set(c, { code: c, show: t, n: 0, where: [], cells: [] }); const o = by.get(c); o.n++; if (!o.where.includes(a.name)) o.where.push(a.name); o.cells.push({ a: a.name, i }); }); });
-  by.forEach(o => { o.rule = g.codes[o.code] || null; const mk = val => i => { const ov = {}; o.cells.forEach(c => { if (c.i === i) ov[c.a] = val; }); return ov; }; o.zeroErr = E(mk(0)); o.outErr = E(mk(null)); out.codes.push(o); });
+  by.forEach(o => { o.rule = g.codes[o.code] || null; const mk = val => i => { const ov = dict(); o.cells.forEach(c => { if (c.i === i) ov[c.a] = val; }); return ov; }; o.zeroErr = E(mk(0)); o.outErr = E(mk(null)); out.codes.push(o); });
   gb.assignments.forEach(a => { if (a.max != null) return; const n = a.values.filter(v => v != null).length; if (!n) return; const d = g.ec[a.name];
     out.noPoints.push({ name: a.name, n, rule: d === true ? 'ec' : d === false ? 'no' : null, ecErr: E(null, { ...sec, _ec: { [a.name]: true } }), noErr: E(null, { ...sec, _ec: { [a.name]: false } }) }); });
   const all = [...out.codes, ...out.noPoints]; out.open = all.filter(x => !x.rule).length; out.decided = all.length - out.open;
@@ -2559,8 +2559,8 @@ function gradeDiff(sec, fit) {
       if (c) whole.push({ ...c, d: true });
     });
     if (!whole.length) {
-      const c = cause(i => { const o = {}; asg.forEach(a => { if (a.max > 0 && stOf(a, i) === 'blank') o[a.name] = 0; }); return o; }, '<b>every blank cell counts as a zero</b>', '<b>every blank cell counted as a zero</b>', 'Focus is counting blanks against students; Tally leaves a blank out.')
-        || cause(i => { const o = {}; asg.forEach(a => { if (stOf(a, i) === 'missing') o[a.name] = null; }); return o; }, '<b>no NHI is counted</b>', '<b>no NHI counted</b>', 'Focus is leaving work not handed in out of the grade; Tally counts an NHI as a 0.');
+      const c = cause(i => { const o = dict(); asg.forEach(a => { if (a.max > 0 && stOf(a, i) === 'blank') o[a.name] = 0; }); return o; }, '<b>every blank cell counts as a zero</b>', '<b>every blank cell counted as a zero</b>', 'Focus is counting blanks against students; Tally leaves a blank out.')
+        || cause(i => { const o = dict(); asg.forEach(a => { if (stOf(a, i) === 'missing') o[a.name] = null; }); return o; }, '<b>no NHI is counted</b>', '<b>no NHI counted</b>', 'Focus is leaving work not handed in out of the grade; Tally counts an NHI as a 0.');
       if (c) whole.push({ ...c, d: true });
     }
   }
@@ -2868,12 +2868,12 @@ function studentReportSection(s0, i, ixlRow) {
      assessment, a retake, each missing assignment) starts from the grade they make. The big grade stays Focus's; the
      line under it and the first line of "Do this week" say which points go in. (Before, "Turn in the quiz" read → 86%
      in the plan and → 82% in the table beside it.) */
-  const copies = r ? pendingCopies(s0, s, i, ixlIdx) : []; const pend = {}; copies.forEach(c => pend[c.a.name] = c.to);
-  const gw = over => computeGrade(s, i, { ...pend, ...(over || {}) });
+  const copies = r ? pendingCopies(s0, s, i, ixlIdx) : []; const pend = dict(); copies.forEach(c => pend[c.a.name] = c.to);
+  const gw = over => computeGrade(s, i, Object.assign(dict(pend), over));
   const b0 = r && copies.length ? gw() : r;   // the grade every projection starts from
   const withIxl = !!(r && copies.length && b0.rounded !== r.rounded);
   const { owed, earned } = owedWork(s0, s, i, ixlIdx);
-  const missWork = owed.filter(a => !isIxl(a)), missIxl = owed.filter(isIxl); const allIn = {}; missWork.forEach(a => allIn[a.name] = a.max);
+  const missWork = owed.filter(a => !isIxl(a)), missIxl = owed.filter(isIxl); const allIn = dict(); missWork.forEach(a => allIn[a.name] = a.max);
   const owedPts = owed.reduce((n, a) => n + Math.max(0, (a.max || 0) - (pend[a.name] || 0)), 0);   // a column part done in IXL waits for the rest only
   const madeUp = a => looksLikeTest(a.name);   // a quiz or test not taken is made up, not turned in
   const unitNumOf = a => { const u = gbUnitFor(s0, a); const unit = u ? unitsOf(s0).find(x => x.name === u.name) : null; return unit ? unit.num : 999; };
@@ -3058,8 +3058,8 @@ function studentReportSection(s0, i, ixlRow) {
   const frontNames = qp && !qp.top ? qp.plan.filter(x => x.kind === 'nhi' && !isIxl(x.a)).map(x => x.a.name) : [];
   const missRows = owed.map(a => ({ a, isIxl: isIxl(a), res: isIxl(a) ? null : gw({ [a.name]: a.max }) })).sort((x, y) => (y.res ? y.res.pct : -1) - (x.res ? x.res.pct : -1));
   missRows.sort((x, y) => { const fx = frontNames.indexOf(x.a.name), fy = frontNames.indexOf(y.a.name); return (fx < 0 ? 99 : fx) - (fy < 0 ? 99 : fy); });   // the front's steps first, in their order, then the rest by what they do
-  const cum = {}; const cumLetter = (() => { let prev = b0 ? b0.letter : null; return g2 => { const show = g2.letter !== prev; prev = g2.letter; return `${g2.rounded}%${show ? ' ' + g2.letter : ''}`; }; })();
-  const cumRows = missRows.map(m => { if (m.isIxl) return { ...m, cell: ixlTodo(m.a) }; cum[m.a.name] = m.a.max; const g2 = gw({ ...cum }); return { ...m, cell: g2 && g2.rounded != null ? `<b>${cumLetter(g2)}</b>` : '' }; });
+  const cum = dict(); const cumLetter = (() => { let prev = b0 ? b0.letter : null; return g2 => { const show = g2.letter !== prev; prev = g2.letter; return `${g2.rounded}%${show ? ' ' + g2.letter : ''}`; }; })();
+  const cumRows = missRows.map(m => { if (m.isIxl) return { ...m, cell: ixlTodo(m.a) }; cum[m.a.name] = m.a.max; const g2 = gw(dict(cum)); return { ...m, cell: g2 && g2.rounded != null ? `<b>${cumLetter(g2)}</b>` : '' }; });
   const onFront = frontNames.filter(n => missRows.some(m => m.a.name === n)).length;
   const doneRows = earned.map(a => `<tr class="done"><td><b>${esc(a.name)}</b> <small>${pend[a.name] != null && pend[a.name] < a.max ? `${fmtN(pend[a.name])} of ${a.max} pts` : `${a.max} pts`}</small></td><td class="r">done in IXL, not in Focus yet</td></tr>`).join('');
   const missPanel = panel(`Missing assignments${owed.length ? ` <span class="hs">${plural(owed.length, 'assignment')} · ${plural(owedPts, 'point')}</span>` : ''}`,
@@ -3348,8 +3348,17 @@ function openWeights(sec) {
   const close = () => { m.classList.add('hidden'); m.innerHTML = ''; };
   m._cancel = close; $('#mClose').onclick = close; $('#mCancel').onclick = close; m.onclick = e => { if (e.target === m) close(); };
   // every weight at 0 leaves no student a grade (computeGrade divides by the weights in use): Save waits for one (audit, 29 Nov 2026)
+  const withGrades = state.order.map(k => state.sections[k]).filter(x => x && x.prep === sec.prep && x.grades && !x.board);
   const sum = () => { const ws = [...m.querySelectorAll('[data-w]')].map(el => Number(el.value) || 0); const t = ws.reduce((a, w) => a + w, 0); const none = !ws.some(w => w > 0);   // Save keeps max(0, w)
-    $('#wsum').textContent = none ? 'Every weight is 0, so no student would have a grade. Give at least one category a weight.' : t === 100 ? 'Adds up to 100.' : `Adds up to ${t}: Focus weights normally total 100.`; $('#wSave').disabled = none; };
+    // weight only on categories with no graded work in any class of the course gives every student a blank grade too.
+    // Focus shows no grade then either, so it can be right (a term's first days): Save stays, and the dialog says so and
+    // names the categories (counter-review, 30 Nov 2026). The test is computeGrade itself, with these weights.
+    let empty = null; if (!none && withGrades.length) { const cats = g.cats.map((c, k) => ({ name: c.name, w: Math.max(0, ws[k]) }));
+      if (!withGrades.some(x => x.grades.students.some((_, i) => { const r = computeGrade({ ...x, _cats: cats }, i); return r && r.pct != null; }))) empty = cats.filter(c => c.w > 0).map(c => c.name); }
+    const cw = sec.prep === 'acc' ? 'accelerated' : 'on-level';
+    $('#wsum').textContent = none ? 'Every weight is 0, so no student would have a grade. Give at least one category a weight.'
+      : empty ? `${empty.join(' and ')} ${empty.length === 1 ? 'has' : 'have'} no graded work in any ${cw} class yet, so every grade would be blank until ${empty.length === 1 ? 'it has' : 'they have'} some.`
+      : t === 100 ? 'Adds up to 100.' : `Adds up to ${t}: Focus weights normally total 100.`; $('#wSave').disabled = none; };
   m.querySelectorAll('[data-w]').forEach(el => el.oninput = sum); sum();
   $('#wSave').onclick = () => { if ($('#wSave').disabled) return; m.querySelectorAll('[data-w]').forEach(el => { g.cats[Number(el.dataset.w)].w = Math.max(0, Number(el.value) || 0); }); state.order.map(k => state.sections[k]).filter(x => x.prep === sec.prep && x.grades).forEach(gradeSnapshot); save(); close(); render(); };
 }
@@ -5424,18 +5433,18 @@ function pendingCopies(sec, s, i, ixlIdx) {
 // above the plan, which points go in. The teacher's pages keep the copy as the plan's first step.
 function quickestPath(sec, s, i, ixlIdx, opt) {
   /* each column's category, worked out once for this plan's many computeGrade calls (15 Nov 2026 audit, HLT-01: 85 % of the Students screen's time) */
-  const cm = {}; if (s.grades) s.grades.assignments.forEach(a => { cm[a.name] = catIn(s, a); });
+  const cm = dict(); if (s.grades) s.grades.assignments.forEach(a => { cm[a.name] = catIn(s, a); });   // maps keyed by assignment names are dictionaries (audit, 29 Nov 2026: a column named "constructor" was never offered as a retake)
   const focus = computeGrade(s, i, null, cm); if (!focus || focus.rounded == null) return null;
   const gb = s.grades; const ixlCol = a => ixlColOf(a, i) && !!gbUnitFor(sec, a);   /* an IXL-named column no unit claims is plain work to turn in, as retakeStatus counts it (15 Nov 2026 audit, round 2) */
   // IXL as it really stands: Tally's points can be ahead of the Focus column (a copy), and no student is planned more
   // skills than their own list holds.
   const focusOf = a => focusPts(a, i);
-  const ixlInfo = {};
+  const ixlInfo = dict();
   if (ixlIdx != null) gb.assignments.filter(ixlCol).forEach(a => { const u = gbUnitFor(sec, a); const unit = u ? unitsOf(sec).find(x => x.name === u.name) : null; if (!unit) return;
     const tp = points(sec, unit, ixlIdx), n = activeFor(sec, unit, ixlIdx).length; ixlInfo[a.name] = { tp, cap: Math.min(a.max, Math.max(n, focusOf(a))), unit: u }; });
   const copies = pendingCopies(sec, s, i, ixlIdx);
   const fromCopies = !!(opt && opt.fromCopies && copies.length);
-  const base = fromCopies ? computeGrade(s, i, Object.fromEntries(copies.map(c => [c.a.name, c.to])), cm) : focus;
+  const base = fromCopies ? computeGrade(s, i, Object.assign(dict(), Object.fromEntries(copies.map(c => [c.a.name, c.to]))), cm) : focus;
   const tgt = NEXT_UP.find(([t]) => base.rounded < t); if (!tgt) return { top: true, base, focus, copies };
   const [target, letter] = tgt;
   const copyTo = n => { const c = copies.find(x => x.a.name === n); return c ? c.to : null; };
@@ -5445,7 +5454,7 @@ function quickestPath(sec, s, i, ixlIdx, opt) {
   // whole, like any assignment to turn in
   const nhi = gb.assignments.filter(a => a.max > 0 && a.status && a.status[i] === 'missing' && (!ixlCol(a) || ixlIdx == null));
   const ixl = ixlIdx == null ? [] : gb.assignments.filter(a => ixlCol(a) && nowOf(a) < capOf(a));   // no IXL link: Tally can't name the skills, so it doesn't plan them (the retake line says "IXL not linked")
-  const over = {}; copies.forEach(c => over[c.a.name] = c.to); const done = new Set(); const ixlPlus = {}; const g = () => computeGrade(s, i, over, cm).rounded;
+  const over = dict(); copies.forEach(c => over[c.a.name] = c.to); const done = new Set(); const ixlPlus = dict(); const g = () => computeGrade(s, i, over, cm).rounded;
   let cur = g(); let guard = 0;
   // phase 1: missing work and IXL skills, best gain first (ties go to missing work: one assignment, done)
   while (cur < target && guard++ < 400) {
@@ -5497,7 +5506,7 @@ function quickestPath(sec, s, i, ixlIdx, opt) {
   // of work), retakes last — and the grade after each line, so the list adds up to the result in front of whoever reads it.
   // (Croix, 7 Oct: the list was in gradebook order, so a +3 worksheet sat above a +7 one and read as the tool's first pick.)
   const pend = [...nhi.filter(a => done.has(a.name)).map(a => ({ kind: 'nhi', a, n: 1, to: a.max })), ...ixlSteps.map(x => ({ kind: 'ixl', a: x.a, n: x.n, to: nowOf(x.a) + x.n, unit: x.unit, skills: x.skills }))];
-  const plan = []; const acc = {}; let at = base.pct;
+  const plan = []; const acc = dict(); let at = base.pct;
   copies.forEach(c => { acc[c.a.name] = c.to; const r = computeGrade(s, i, acc, cm); at = r.pct; if (!fromCopies) plan.push({ kind: 'copy', a: c.a, n: 0, from: c.from, to: c.to, unit: c.unit, after: r.rounded }); });   // the teacher's copy comes first: it needs no student work (from copies, it is the starting point)
   while (pend.length) { let bi = 0, bv = -Infinity; pend.forEach((c, k) => { acc[c.a.name] = c.to; const v = (computeGrade(s, i, acc, cm).pct - at) / c.n; delete acc[c.a.name]; if (v > bv + 1e-9) { bv = v; bi = k; } });
     const c = pend.splice(bi, 1)[0]; acc[c.a.name] = c.to; const r = computeGrade(s, i, acc, cm); at = r.pct; plan.push({ ...c, after: r.rounded }); }
@@ -5537,7 +5546,7 @@ const whatIfArrow = r => x => { if (!x || x.rounded == null) return ''; const d 
 function whatIfMarkup(s, i, rt) {
   const gb = s.grades; const r = computeGrade(s, i); if (!r) return ''; if (r.rounded == null) return '<p class="ghint">Nothing is graded for this student yet this quarter.</p>';
   const arrow = whatIfArrow(r);
-  const missing = gb.assignments.filter(a => a.max > 0 && a.status && a.status[i] === 'missing'); const allIn = {};   /* not a 0-point column (WIF-03) */ missing.forEach(a => allIn[a.name] = a.max);
+  const missing = gb.assignments.filter(a => a.max > 0 && a.status && a.status[i] === 'missing'); const allIn = dict();   /* not a 0-point column (WIF-03) */ missing.forEach(a => allIn[a.name] = a.max);
   const assess = gb.assignments.filter(a => catIn(s, a) === 'Assessments' && a.max > 0 && a.status && (a.status[i] === 'score' || a.status[i] === 'missing'));
   const ixlCols = assess.filter(a => /\bixl\b/i.test(a.name) && gbUnitFor(s, a) && (a.values[i] == null || a.values[i] < a.max));
   // A retake needs a first take: an assessment that was never handed in (NHI) is missing work, listed above, not here.
@@ -5588,7 +5597,7 @@ function openShow(sec, name) {
   const plan = quickestPath(sec, s, i, findStudent(sec, name).ixl);
   const H = state.settings.hideNames; const who = H ? mask(name) : firstName(name);
   // state of every control: missing → { on, pts }, retake/ixl → pts, next → { on, max, pts }
-  const st = { miss: {}, re: {}, ix: {}, next: { on: false, max: nx, pts: nxStart } };
+  const st = { miss: dict(), re: dict(), ix: dict(), next: { on: false, max: nx, pts: nxStart } };
   missing.forEach(a => st.miss[a.name] = { on: false, pts: a.max }); retake.forEach(a => st.re[a.name] = a.values[i]); ixlCols.forEach(a => st.ix[a.name] = a.status[i] === 'missing' ? 0 : a.values[i]);
   const row = (kind, a, now, lo) => `<div class="shRow" data-k="${kind}" data-n="${esc(a.name)}"><div class="shL"><b>${esc(a.name)}</b><small>${kind === 'miss' ? `not handed in · worth ${a.max} points` : `now ${fmtN(now)} / ${a.max}`}</small></div>
       ${kind === 'miss' ? `<label class="shSw"><input type="checkbox" class="shOn"><span>Turn it in</span></label>` : ''}
@@ -5614,7 +5623,7 @@ function openShow(sec, name) {
   document.body.appendChild(el); document.body.classList.add('showMode'); $('#toast').classList.remove('show');
   const catBars = (a, b) => cats.map(c => { const x = a.cats[c.name], y = b.cats[c.name]; const w = v => v == null ? 0 : Math.max(0, Math.min(100, v)); return `<div class="shCat"><span>${esc(c.name)} <small>counts ${c.w}%</small></span><div class="shBar"><i class="if" style="width:${w(y && y.pct)}%;background:${gradeFill(y && y.pct)}"></i><i class="now" style="left:calc(${w(x && x.pct)}% - 2px)" title="now ${x && x.pct != null ? Math.round(x.pct) + '%' : '—'}"></i></div><b>${y && y.pct != null ? Math.round(y.pct) + '%' : '—'}</b></div>`; }).join('');
   const recompute = () => {
-    const over = {}; missing.forEach(a => { if (st.miss[a.name].on) over[a.name] = st.miss[a.name].pts; }); retake.forEach(a => { if (st.re[a.name] !== a.values[i]) over[a.name] = st.re[a.name]; }); ixlCols.forEach(a => { const now = a.status[i] === 'missing' ? 0 : a.values[i]; if (st.ix[a.name] !== now) over[a.name] = st.ix[a.name]; });
+    const over = dict(); missing.forEach(a => { if (st.miss[a.name].on) over[a.name] = st.miss[a.name].pts; }); retake.forEach(a => { if (st.re[a.name] !== a.values[i]) over[a.name] = st.re[a.name]; }); ixlCols.forEach(a => { const now = a.status[i] === 'missing' ? 0 : a.values[i]; if (st.ix[a.name] !== now) over[a.name] = st.ix[a.name]; });
     const r = gradeWith(s, i, over, st.next.on ? { max: st.next.max, pts: st.next.pts } : null);
     $('#shIfV').innerHTML = `${r.rounded}<span>%</span>`; const L = $('#shIfL'); L.textContent = r.letter; L.className = 'lt ' + r.letter;
     const d = r.rounded - base.rounded; const picked = Object.keys(over).length + (st.next.on ? 1 : 0);
@@ -5752,7 +5761,7 @@ function conferenceData(sec, name) {
   const tests = gb ? all.filter(a => isAssess(s, a) && a.status && a.status[i] === 'score' && a.values[i] != null).map(a => ({ name: a.name, v: Number(a.values[i]), max: a.max, pct: Number(a.values[i]) / a.max * 100, real: REAL_TEST(a), unit: /\b(unit|module)\b.*\b(assessment|test|exam)\b|\b(assessment|test|exam)\b/i.test(a.name) && !/quiz/i.test(a.name), avg: classAvg(a), due: a.due || '' })) : [];
   const redo = tests.filter(t => confRound(t.pct) < 70);
   const graded = gb ? all.filter(a => a.status && (a.status[i] === 'score' || a.status[i] === 'missing') && catIn(s, a) !== 'Participation').length : 0;
-  const ifWith = list => { if (!r || !list.length) return null; const over = {}; list.forEach(a => over[a.name] = a.max); return computeGrade(s, i, over).rounded; };
+  const ifWith = list => { if (!r || !list.length) return null; const over = dict(); list.forEach(a => over[a.name] = a.max); return computeGrade(s, i, over).rounded; };
   const ifWork = ifWith(missingAll.filter(a => !madeUp(a))), ifTests = ifWith(missingAll.filter(madeUp));
   // the Focus IXL columns: how much of the grade's IXL is done
   const ixlCols = all.filter(a => ixlCol(a) && a.status && (a.status[i] === 'score' || a.status[i] === 'missing'));
@@ -8333,7 +8342,7 @@ function labDatasets(prep) {
   add(inFocus.size ? IXL_IN : IXL_NOT, 'unit:__all__', 'All assigned units · skills at goal');
   units.filter(u => !inFocus.has(u.name)).forEach(u => add(IXL_NOT, 'unit:' + u.name, u.short + (u.title ? ' · ' + u.title : '')));
   if (secs.some(hasOpenGrades)) add('Focus course grade', 'grade:course', 'Course grade · ' + Q_NAMES[liveQ() - 1]);
-  secs.forEach(s => { const cats = {}; (s.grades ? s.grades.assignments : []).forEach(a => { cats[catOf(s.prep, a.name, a)] = 1; }); Object.keys(cats).sort().forEach(c => (s.grades.assignments.filter(a => catOf(s.prep, a.name, a) === c)).forEach(a => add(c, 'gb:' + a.name, a.name))); });
+  secs.forEach(s => { const cats = dict(); (s.grades ? s.grades.assignments : []).forEach(a => { cats[catOf(s.prep, a.name, a)] = 1; }); Object.keys(cats).sort().forEach(c => (s.grades.assignments.filter(a => catOf(s.prep, a.name, a) === c)).forEach(a => add(c, 'gb:' + a.name, a.name))); });
   state.custom.filter(c => c.prep === prep).forEach(c => add('Our own data', 'custom:' + c.id, c.label));
   secs.forEach(s => unitsOf(s).forEach(u => { if (!u.hidden) u.idx.forEach(k => { const sk = s.skills[k]; add('IXL skills (SmartScore), ' + u.short, 'skill:' + skillKey(sk), u.short + ' · ' + sk.name); }); }));
   const list = groups.flatMap(g => g.items);
@@ -9153,7 +9162,7 @@ function parseGradebook(rows) {
     return { name, category, categoryFromFile, max, values: vals, status: status[j], missing, excused: excusedN[j], unread: unread[j], percent: pctOnly, assignedOn, due, ...(Object.keys(codes[j]).length ? { codes: codes[j] } : {}), _col: col };
   }).filter(a => a.values.some(v => v != null) || a.status.some(x => x === 'missing') || !!a.codes);   // an all-NHI column still counts as zeros in Focus; only a column nobody has anything in is dropped
   if (!assignments.length) return null;
-  const raw = {}; assignments.forEach((a, j) => { raw[a.name] = rawCells[cols.findIndex(c => c === a._col)] || []; delete a._col; });
+  const raw = dict(); assignments.forEach((a, j) => { raw[a.name] = rawCells[cols.findIndex(c => c === a._col)] || []; delete a._col; });
   return { students, ids, overall: overall.some(v => v != null) ? overall : null, assignments, unread: assignments.reduce((a, x) => a + x.unread, 0), examples, raw };
 }
 /* ---------- course-wide IXL pools ----------
@@ -10405,9 +10414,10 @@ function loadSettingsBackup(cfg) {
     try { if (!cfg || !cfg.tally || typeof cfg.sections !== 'object') throw 0;
       if (cfg.settings) { if (cfg.settings.curUnitTouched && typeof cfg.settings.curUnitTouched === 'object') state.settings.curUnitTouched = { acc: !!cfg.settings.curUnitTouched.acc, on: !!cfg.settings.curUnitTouched.on }; if (cfg.settings.currentUnit && typeof cfg.settings.currentUnit === 'object') state.settings.currentUnit = { acc: Number.isInteger(cfg.settings.currentUnit.acc) ? cfg.settings.currentUnit.acc : ((state.settings.currentUnit || {}).acc || null), on: Number.isInteger(cfg.settings.currentUnit.on) ? cfg.settings.currentUnit.on : ((state.settings.currentUnit || {}).on || null) }   /* a backup saved before a unit was picked must not erase this device's */; if (cfg.settings.skipFirst && typeof cfg.settings.skipFirst === 'object' && cfg.settings.skipFirstV2) state.settings.skipFirst = { acc: Number.isInteger(cfg.settings.skipFirst.acc) ? cfg.settings.skipFirst.acc : 0, on: Number.isInteger(cfg.settings.skipFirst.on) ? cfg.settings.skipFirst.on : 1 }; if (['points', 'names', 'ids'].includes(cfg.settings.copyMode)) state.settings.copyMode = cfg.settings.copyMode; if (cfg.settings.copyNames) state.settings.copyMode = 'names'; if (cfg.settings.useBest != null) state.settings.useBest = !!cfg.settings.useBest; if (REMIND.includes(cfg.settings.remindDays)) state.settings.remindDays = cfg.settings.remindDays; ['teacherName', 'gradeLevel'].forEach(k => { if (typeof cfg.settings[k] === 'string' && cfg.settings[k].trim()) state.settings[k] = cfg.settings[k].slice(0, k === 'gradeLevel' ? 4 : 80); }); if (cfg.settings.courseNames && typeof cfg.settings.courseNames === 'object') ['acc', 'on'].forEach(pp => { const v = cfg.settings.courseNames[pp]; if (typeof v === 'string' && v.trim()) state.settings.courseNames[pp] = v.slice(0, 80); }); }
       if (cfg.tests && typeof cfg.tests === 'object') state.tests = mergeTests(state.tests, cleanTests(cfg.tests));
+      const nameMap = o => { const out = dict(); if (o && typeof o === 'object') for (const k of Object.keys(o)) out[k] = o[k]; return out; };
       const safeObj = o => { const out = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (SAFE_KEY(k)) out[k] = o[k]; return out; };
       if (cfg.assigned && typeof cfg.assigned === 'object') { state.assigned.acc = { ...state.assigned.acc, ...safeObj(cfg.assigned.acc) }; state.assigned.on = { ...state.assigned.on, ...safeObj(cfg.assigned.on) }; }
-      if (cfg.grading && typeof cfg.grading === 'object') ['acc', 'on'].forEach(pp => { const g = cfg.grading[pp]; if (g && Array.isArray(g.cats) && g.cats.length) state.grading[pp] = { cats: g.cats.filter(c => c && c.name && isFinite(c.w)).map(c => ({ name: String(c.name), w: Number(c.w) })), map: safeObj(g.map), how: safeObj(g.how) }; });
+      if (cfg.grading && typeof cfg.grading === 'object') ['acc', 'on'].forEach(pp => { const g = cfg.grading[pp]; if (g && Array.isArray(g.cats) && g.cats.length) state.grading[pp] = { cats: g.cats.filter(c => c && c.name && isFinite(c.w)).map(c => ({ name: String(c.name), w: Number(c.w) })), map: nameMap(g.map), how: nameMap(g.how) }; });   // keyed by assignment names: every name, "constructor" too (audit, 29 Nov 2026)
       if (cfg.room && typeof cfg.room === 'object' && Array.isArray(cfg.room.desks)) { state.room = cfg.room; roomOK(); } if (cfg.seatWeights && typeof cfg.seatWeights === 'object') state.seatWeights = cfg.seatWeights; if (typeof cfg.seatBasis === 'string') state.seatBasis = cfg.seatBasis; if (typeof cfg.seatPairs === 'string') state.seatPairs = cfg.seatPairs;
       // Quarters merge, never undo: a backup from a device that hasn't closed Q1 must not reopen it here.
       if (cfg.quarters && typeof cfg.quarters === 'object') { const loc = JSON.parse(JSON.stringify(quarters())); const had = Object.keys(loc.closed).length; state.quarters = { ends: cfg.quarters.ends, closed: cfg.quarters.closed, units: cfg.quarters.units }; const inc = quarters(); state.quarters = { ends: had ? loc.ends : inc.ends, closed: { ...inc.closed, ...loc.closed }, units: { acc: { ...inc.units.acc, ...loc.units.acc }, on: { ...inc.units.on, ...loc.units.on } } }; quarters(); }

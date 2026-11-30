@@ -582,18 +582,18 @@ function pendingCopies(sec, s, i, ixlIdx) {
 // above the plan, which points go in. The teacher's pages keep the copy as the plan's first step.
 function quickestPath(sec, s, i, ixlIdx, opt) {
   /* each column's category, worked out once for this plan's many computeGrade calls (15 Nov 2026 audit, HLT-01: 85 % of the Students screen's time) */
-  const cm = {}; if (s.grades) s.grades.assignments.forEach(a => { cm[a.name] = catIn(s, a); });
+  const cm = dict(); if (s.grades) s.grades.assignments.forEach(a => { cm[a.name] = catIn(s, a); });   // maps keyed by assignment names are dictionaries (audit, 29 Nov 2026: a column named "constructor" was never offered as a retake)
   const focus = computeGrade(s, i, null, cm); if (!focus || focus.rounded == null) return null;
   const gb = s.grades; const ixlCol = a => ixlColOf(a, i) && !!gbUnitFor(sec, a);   /* an IXL-named column no unit claims is plain work to turn in, as retakeStatus counts it (15 Nov 2026 audit, round 2) */
   // IXL as it really stands: Tally's points can be ahead of the Focus column (a copy), and no student is planned more
   // skills than their own list holds.
   const focusOf = a => focusPts(a, i);
-  const ixlInfo = {};
+  const ixlInfo = dict();
   if (ixlIdx != null) gb.assignments.filter(ixlCol).forEach(a => { const u = gbUnitFor(sec, a); const unit = u ? unitsOf(sec).find(x => x.name === u.name) : null; if (!unit) return;
     const tp = points(sec, unit, ixlIdx), n = activeFor(sec, unit, ixlIdx).length; ixlInfo[a.name] = { tp, cap: Math.min(a.max, Math.max(n, focusOf(a))), unit: u }; });
   const copies = pendingCopies(sec, s, i, ixlIdx);
   const fromCopies = !!(opt && opt.fromCopies && copies.length);
-  const base = fromCopies ? computeGrade(s, i, Object.fromEntries(copies.map(c => [c.a.name, c.to])), cm) : focus;
+  const base = fromCopies ? computeGrade(s, i, Object.assign(dict(), Object.fromEntries(copies.map(c => [c.a.name, c.to]))), cm) : focus;
   const tgt = NEXT_UP.find(([t]) => base.rounded < t); if (!tgt) return { top: true, base, focus, copies };
   const [target, letter] = tgt;
   const copyTo = n => { const c = copies.find(x => x.a.name === n); return c ? c.to : null; };
@@ -603,7 +603,7 @@ function quickestPath(sec, s, i, ixlIdx, opt) {
   // whole, like any assignment to turn in
   const nhi = gb.assignments.filter(a => a.max > 0 && a.status && a.status[i] === 'missing' && (!ixlCol(a) || ixlIdx == null));
   const ixl = ixlIdx == null ? [] : gb.assignments.filter(a => ixlCol(a) && nowOf(a) < capOf(a));   // no IXL link: Tally can't name the skills, so it doesn't plan them (the retake line says "IXL not linked")
-  const over = {}; copies.forEach(c => over[c.a.name] = c.to); const done = new Set(); const ixlPlus = {}; const g = () => computeGrade(s, i, over, cm).rounded;
+  const over = dict(); copies.forEach(c => over[c.a.name] = c.to); const done = new Set(); const ixlPlus = dict(); const g = () => computeGrade(s, i, over, cm).rounded;
   let cur = g(); let guard = 0;
   // phase 1: missing work and IXL skills, best gain first (ties go to missing work: one assignment, done)
   while (cur < target && guard++ < 400) {
@@ -655,7 +655,7 @@ function quickestPath(sec, s, i, ixlIdx, opt) {
   // of work), retakes last — and the grade after each line, so the list adds up to the result in front of whoever reads it.
   // (Croix, 7 Oct: the list was in gradebook order, so a +3 worksheet sat above a +7 one and read as the tool's first pick.)
   const pend = [...nhi.filter(a => done.has(a.name)).map(a => ({ kind: 'nhi', a, n: 1, to: a.max })), ...ixlSteps.map(x => ({ kind: 'ixl', a: x.a, n: x.n, to: nowOf(x.a) + x.n, unit: x.unit, skills: x.skills }))];
-  const plan = []; const acc = {}; let at = base.pct;
+  const plan = []; const acc = dict(); let at = base.pct;
   copies.forEach(c => { acc[c.a.name] = c.to; const r = computeGrade(s, i, acc, cm); at = r.pct; if (!fromCopies) plan.push({ kind: 'copy', a: c.a, n: 0, from: c.from, to: c.to, unit: c.unit, after: r.rounded }); });   // the teacher's copy comes first: it needs no student work (from copies, it is the starting point)
   while (pend.length) { let bi = 0, bv = -Infinity; pend.forEach((c, k) => { acc[c.a.name] = c.to; const v = (computeGrade(s, i, acc, cm).pct - at) / c.n; delete acc[c.a.name]; if (v > bv + 1e-9) { bv = v; bi = k; } });
     const c = pend.splice(bi, 1)[0]; acc[c.a.name] = c.to; const r = computeGrade(s, i, acc, cm); at = r.pct; plan.push({ ...c, after: r.rounded }); }
@@ -695,7 +695,7 @@ const whatIfArrow = r => x => { if (!x || x.rounded == null) return ''; const d 
 function whatIfMarkup(s, i, rt) {
   const gb = s.grades; const r = computeGrade(s, i); if (!r) return ''; if (r.rounded == null) return '<p class="ghint">Nothing is graded for this student yet this quarter.</p>';
   const arrow = whatIfArrow(r);
-  const missing = gb.assignments.filter(a => a.max > 0 && a.status && a.status[i] === 'missing'); const allIn = {};   /* not a 0-point column (WIF-03) */ missing.forEach(a => allIn[a.name] = a.max);
+  const missing = gb.assignments.filter(a => a.max > 0 && a.status && a.status[i] === 'missing'); const allIn = dict();   /* not a 0-point column (WIF-03) */ missing.forEach(a => allIn[a.name] = a.max);
   const assess = gb.assignments.filter(a => catIn(s, a) === 'Assessments' && a.max > 0 && a.status && (a.status[i] === 'score' || a.status[i] === 'missing'));
   const ixlCols = assess.filter(a => /\bixl\b/i.test(a.name) && gbUnitFor(s, a) && (a.values[i] == null || a.values[i] < a.max));
   // A retake needs a first take: an assessment that was never handed in (NHI) is missing work, listed above, not here.
@@ -746,7 +746,7 @@ function openShow(sec, name) {
   const plan = quickestPath(sec, s, i, findStudent(sec, name).ixl);
   const H = state.settings.hideNames; const who = H ? mask(name) : firstName(name);
   // state of every control: missing → { on, pts }, retake/ixl → pts, next → { on, max, pts }
-  const st = { miss: {}, re: {}, ix: {}, next: { on: false, max: nx, pts: nxStart } };
+  const st = { miss: dict(), re: dict(), ix: dict(), next: { on: false, max: nx, pts: nxStart } };
   missing.forEach(a => st.miss[a.name] = { on: false, pts: a.max }); retake.forEach(a => st.re[a.name] = a.values[i]); ixlCols.forEach(a => st.ix[a.name] = a.status[i] === 'missing' ? 0 : a.values[i]);
   const row = (kind, a, now, lo) => `<div class="shRow" data-k="${kind}" data-n="${esc(a.name)}"><div class="shL"><b>${esc(a.name)}</b><small>${kind === 'miss' ? `not handed in · worth ${a.max} points` : `now ${fmtN(now)} / ${a.max}`}</small></div>
       ${kind === 'miss' ? `<label class="shSw"><input type="checkbox" class="shOn"><span>Turn it in</span></label>` : ''}
@@ -772,7 +772,7 @@ function openShow(sec, name) {
   document.body.appendChild(el); document.body.classList.add('showMode'); $('#toast').classList.remove('show');
   const catBars = (a, b) => cats.map(c => { const x = a.cats[c.name], y = b.cats[c.name]; const w = v => v == null ? 0 : Math.max(0, Math.min(100, v)); return `<div class="shCat"><span>${esc(c.name)} <small>counts ${c.w}%</small></span><div class="shBar"><i class="if" style="width:${w(y && y.pct)}%;background:${gradeFill(y && y.pct)}"></i><i class="now" style="left:calc(${w(x && x.pct)}% - 2px)" title="now ${x && x.pct != null ? Math.round(x.pct) + '%' : '—'}"></i></div><b>${y && y.pct != null ? Math.round(y.pct) + '%' : '—'}</b></div>`; }).join('');
   const recompute = () => {
-    const over = {}; missing.forEach(a => { if (st.miss[a.name].on) over[a.name] = st.miss[a.name].pts; }); retake.forEach(a => { if (st.re[a.name] !== a.values[i]) over[a.name] = st.re[a.name]; }); ixlCols.forEach(a => { const now = a.status[i] === 'missing' ? 0 : a.values[i]; if (st.ix[a.name] !== now) over[a.name] = st.ix[a.name]; });
+    const over = dict(); missing.forEach(a => { if (st.miss[a.name].on) over[a.name] = st.miss[a.name].pts; }); retake.forEach(a => { if (st.re[a.name] !== a.values[i]) over[a.name] = st.re[a.name]; }); ixlCols.forEach(a => { const now = a.status[i] === 'missing' ? 0 : a.values[i]; if (st.ix[a.name] !== now) over[a.name] = st.ix[a.name]; });
     const r = gradeWith(s, i, over, st.next.on ? { max: st.next.max, pts: st.next.pts } : null);
     $('#shIfV').innerHTML = `${r.rounded}<span>%</span>`; const L = $('#shIfL'); L.textContent = r.letter; L.className = 'lt ' + r.letter;
     const d = r.rounded - base.rounded; const picked = Object.keys(over).length + (st.next.on ? 1 : 0);

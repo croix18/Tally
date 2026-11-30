@@ -1,7 +1,7 @@
 // Outside audit of 29 Nov 2026, items 3, 4 and 10: names that are also JavaScript's own (an assignment called
 // "constructor"), quotes inside a CSV field, and the photos a Seating Chart backup may carry. Each check that fixes
 // something failed on main (afd9e58); the ones marked "guard" pin what was already right.
-const { chromium, fs, path, exe, check, done, tmp, APP, pick } = require('./lib');
+const { chromium, fs, path, exe, check, done, tmp, APP, pick, fullSave, legacyOf } = require('./lib');
 const P = require('../parser.js'); const C = require('../examcore.js');
 const PROTO = ['constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty'];
 (async () => {
@@ -84,6 +84,44 @@ const PROTO = ['constructor', 'toString', '__proto__', 'valueOf', 'hasOwnPropert
     const ix = await p.evaluate(() => { const T = window.__tally; const sec = { students: ['Constructor', 'Ada Lovelace', 'Constructor', 'toString'], pool: false }; return T.ixlList(sec).map(x => x.key); });
     check(JSON.stringify(ix) === JSON.stringify(['Constructor#0', 'Ada Lovelace#0', 'Constructor#1', 'toString#0']), 'an IXL class with two students named "Constructor" keys them #0 and #1, like any two students of one name: ' + JSON.stringify(ix));
     await ctx.close(); }
+
+  // ---- 3, second pass (counter-review): every what-if, plan and report reads a built-in name like any other ---------------
+  { const ren = (t, names) => t.replace('"Unit 1 Assessment\n', '"' + names[0] + '\n').replace('"2.03 Worksheet\n', '"' + names[1] + '\n').replace('"Squares and Cubes Quiz\n', '"' + names[2] + '\n')
+      .replace(/("1111860421","","SUTTER, HAYDEN SKYLER","[^"]*","[^"]*","[^"]*",)"[^"]*"/, '$1"LATE"');   // a Focus text code in the renamed quiz, for the "How Focus counts these" what-ifs
+    const PN = ['constructor', 'toString', '__proto__'], CN = ['Kappa Check', 'Lambda Sheet', 'Mu Check'];
+    const take = async names => { const { ctx, p } = await fresh(); await oneClass(p, ren(src, names), 'focus_gradebook_ren_' + names[0].replace(/\W/g, '') + '.csv');
+      const out = await p.evaluate(names => { const T = window.__tally, A = window.__all; const s = T.state.sections[T.state.order[0]]; const g = T.gradingFor(s.prep);
+        [['Assessments', 0], ['Classwork', 1], ['Assessments', 2]].forEach(([c, k]) => { g.map[names[k]] = c; g.how[names[k]] = 'user'; }); g.codes.LATE = 'zero';
+        // one student with everything in and full marks except a low first take on the renamed unit assessment: the quickest
+        // way to the next letter is a retake of it
+        const gb = s.grades; const rows0 = A.gbRows(s); const k0 = rows0.findIndex(r => r && r.ixl != null); gb.assignments.forEach(a => { if (!(a.max > 0)) return; a.status[k0] = 'score'; a.values[k0] = a.max; }); const t0 = gb.assignments.find(a => a.name === names[0]); t0.values[k0] = 0; const t2 = gb.assignments.find(a => a.name === names[2]); t2.values[k0] = Math.round(t2.max * 0.4); T.save();
+        const o = A.openSec(s); const rows = A.gbRows(s); const r = [];
+        o.grades.students.forEach((_, i) => { const q = A.quickestPath(s, o, i, rows[i] ? rows[i].ixl : null); r.push(JSON.stringify(q && q.plan ? q.plan.map(x => [x.kind, x.a && x.a.name, x.to, x.after]) : q && q.top));
+          r.push(A.whatIfMarkup(o, i, null).replace(/\s+/g, ' ')); r.push(A.studentReportSection(s, i, rows[i]).replace(/\s+/g, ' ').replace(/\d{1,2}:\d\d\s*[ap]m/gi, ''));
+          r.push(String(A.gradeWith(o, i, { [names[2]]: 27 }).pct)); });
+        const q = A.gbQuestions(s); r.push(JSON.stringify(q.codes.map(c => [c.code, c.zeroErr, c.outErr])));
+        return { r, why: (() => { const q = A.quickestPath(s, o, k0, rows[k0].ixl); return q && { top: q.top, blocked: q.retakeBlocked, base: q.base && q.base.rounded, target: q.target }; })(), retakes: o.grades.students.map((_, i) => { const q = A.quickestPath(s, o, i, rows[i] ? rows[i].ixl : null); return q && q.retakes ? q.retakes.map(x => x.a.name) : []; }).flat() }; }, names);
+      await ctx.close(); return out; };
+    const proto = await take(PN), ctrl = await take(CN);
+    const norm = t => PN.reduce((x, n, k) => x.split(n).join(CN[k]), t);
+    const diff = proto.r.map((t, k) => norm(t) === ctrl.r[k] ? null : k).filter(k => k != null);
+    check(ctrl.retakes.includes(CN[0]) && proto.retakes.includes('constructor'), 'a student whose quickest path needs a retake on the assessment named "constructor" is offered it, as with an ordinary name (main never offered it): ' + JSON.stringify([proto.retakes, ctrl.retakes, ctrl.why]));
+    check(!diff.length && proto.r.length === ctrl.r.length, 'with columns named constructor, toString and __proto__, every student\'s quickest path, what-ifs, weekly report, a what-if on __proto__ and the Focus-code what-ifs read exactly as with ordinary names (' + proto.r.length + ' compared; first difference ' + (diff.length ? JSON.stringify([norm(proto.r[diff[0]]).slice(0, 160), ctrl.r[diff[0]].slice(0, 160)]) : 'none') + ')'); }
+
+  // ---- 3, second pass: a hand-set category on a built-in name survives a Full save, an old settings backup and a kept quarter
+  { const { ctx, p } = await fresh(); await oneClass(p, rename(src), 'focus_gradebook_proto2.csv');
+    await p.evaluate(() => { const T = window.__tally; const s = T.state.sections[T.state.order[0]]; const g = T.gradingFor(s.prep); ['constructor', '__proto__', 'toString'].forEach(n => { g.map[n] = 'Participation'; g.how[n] = 'user'; });
+      s.qArchive = { 1: { gb: JSON.parse(JSON.stringify(s.grades)), map: Object.assign(Object.create(null), { constructor: 'Classwork', ['__proto__']: 'Participation', toString: 'Classwork' }), cats: null, final: s.grades.students.map(() => 80), at: '2026-10-09T12:00:00.000Z', file: 'q1.csv' } }; T.save(); });
+    const full = await fullSave(p); const legacy = path.join(tmp, 'legacy-proto.json'); fs.writeFileSync(legacy, JSON.stringify(legacyOf(full.json.state)));
+    await p.reload(); await p.waitForTimeout(800);
+    const arch = await p.evaluate(() => { const T = window.__tally; const s = T.state.sections[T.state.order[0]]; const m = s.qArchive && s.qArchive[1] && s.qArchive[1].map; return m ? ['constructor', '__proto__', 'toString'].map(n => Object.prototype.hasOwnProperty.call(m, n) ? m[n] : null) : null; });
+    check(JSON.stringify(arch) === JSON.stringify(['Classwork', 'Participation', 'Classwork']), 'a kept quarter\'s categories for constructor, __proto__ and toString survive a reload: ' + JSON.stringify(arch));
+    await ctx.close();
+    const read = async file => { const c2 = await b.newContext(); const q = await c2.newPage(); q.on('pageerror', e => errs.push(e.message)); q.on('dialog', d => d.accept()); await q.goto('file://' + path.resolve(APP)); await q.setInputFiles('#file', [file]); await q.waitForTimeout(900);
+      const r = await q.evaluate(() => { const T = window.__tally; const g = T.gradingFor('acc'); return ['constructor', '__proto__', 'toString'].map(n => Object.prototype.hasOwnProperty.call(g.map, n) ? g.map[n] + '/' + g.how[n] : null); }); await c2.close(); return r; };
+    const want = JSON.stringify(['Participation/user', 'Participation/user', 'Participation/user']);
+    const fr = await read(full.file); check(JSON.stringify(fr) === want, 'a Full save keeps the hand-set categories on constructor, __proto__ and toString: ' + JSON.stringify(fr));
+    const lr = await read(legacy); check(JSON.stringify(lr) === want, 'so does an old settings backup (it dropped constructor and __proto__): ' + JSON.stringify(lr)); }
 
   check(!errs.length, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await b.close(); done();
