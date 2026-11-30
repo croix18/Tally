@@ -83,7 +83,7 @@ div.grades{padding:4px 0 40px;display:flex;flex-direction:column;gap:16px}   /* 
 .gcard span{font-size:var(--t-s);color:var(--ink-soft)}
 .gcard .up{color:var(--teal)}.gcard .down{color:var(--bad)}
 .gcard .letters{display:flex;gap:8px;font-size:15px}.gcard .letters i{font-style:normal;display:flex;flex-direction:column;align-items:center;min-width:26px;border-radius:var(--r-s);padding:2px 4px;background:var(--paleturq)}
-.gcard .letters i em{font-style:normal;font-size:18px}.gcard .letters i.A{background:var(--g-a-wash)}.letters i.B{background:var(--g-b-wash)}.letters i.C{background:var(--g-c-wash)}.letters i.D{background:var(--g-d-wash)}.letters i.F{background:var(--g-f-wash)}
+.gcard .letters i em{font-style:normal;font-size:18px}.gcard .letters i.A{background:var(--g-a-wash)}.gcard .letters i.B{background:var(--g-b-wash)}.gcard .letters i.C{background:var(--g-c-wash)}.gcard .letters i.D{background:var(--g-d-wash)}.gcard .letters i.F{background:var(--g-f-wash)}
 .gtwo{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 @media (max-width:900px){.gtwo{grid-template-columns:1fr}}
 .gsec{background:var(--white);border:1px solid var(--grid);border-radius:var(--r);box-shadow:var(--shadow-1);padding:12px 16px 8px}
@@ -139,7 +139,7 @@ div.grades{padding:4px 0 40px;display:flex;flex-direction:column;gap:16px}   /* 
 .gdtab td{vertical-align:top}.gdtab .gdcats{display:block;margin-top:3px;color:var(--ink-soft);font-size:var(--t-s)}.notice.gdiff .pill{margin-left:auto;flex:none}.gdiffBody .notice{margin:0 0 12px}
 .scwrap{position:relative;max-width:520px}.scatter .hit{fill:transparent;cursor:pointer}.scatter .ptg{cursor:pointer;outline:none}.scatter .ptg:hover .pt{opacity:1}.scatter .ptg:focus-visible .pt,.scatter .ptg.on .pt{opacity:1;stroke-width:3.5}
 .scatter .pn{font-size:9px;font-weight:var(--w-black);fill:var(--white);stroke:var(--navy);stroke-width:2.5px;paint-order:stroke;pointer-events:none}
-.scpop{position:absolute;z-index:5;transform:translateX(-50%);background:var(--white);border:2px solid var(--navy);border-radius:var(--r-m);box-shadow:var(--shadow-2);padding:8px 12px;min-width:170px;max-width:280px}.scpop[hidden]{display:none}
+.scpop{position:absolute;z-index:5;transform:translateX(-50%);background:var(--white);border:2px solid var(--navy);border-radius:var(--r-m);box-shadow:var(--shadow-2);padding:8px 12px;min-width:170px;max-width:min(280px,calc(100% - 4px))}.scpop[hidden]{display:none}
 .scpop{max-height:240px;overflow:auto}.scpop .scone+.scone{margin-top:6px;padding-top:6px;border-top:1px solid var(--grid)}.scpop .scone button{font-weight:var(--w-bold);font-size:var(--t-m);text-align:left}.scpop small{display:block;font-size:var(--t-s);color:var(--ink-soft)}
 .stucard h3{margin:14px 0 4px;font-size:var(--t-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--teal)}
 .stucard .hsub{font-size:var(--t-s);font-weight:var(--w-reg);color:var(--ink-soft);margin-left:8px}
@@ -180,7 +180,7 @@ div.home{display:flex;flex-direction:column;gap:16px;padding:4px 0 40px}
 .himport{background:var(--white);border:1px solid var(--grid);border-radius:var(--r);padding:0 16px;margin-bottom:10px;box-shadow:var(--shadow-1)}.himport.warn{border-color:var(--coral)}.himport summary{display:flex;align-items:baseline;gap:10px;font-size:var(--t-l);cursor:pointer;list-style:none;padding:8px 0;min-height:28px}.himport summary::-webkit-details-marker{display:none}.himport summary::before{content:"";flex:none;width:6px;height:6px;border:solid var(--ink-soft);border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 2px 2px 0;align-self:center}.himport[open] summary::before{transform:rotate(45deg);margin-bottom:5px}.himport summary b{font-weight:var(--w-black)}.himport summary small{font-weight:var(--w-reg);color:var(--ink-soft);font-size:var(--t-s)}.himport summary .linkbtn{margin-left:auto;font-size:var(--t-s)}.himport ul{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:3px}.himport li.bad{color:var(--bad)}.himport li.muted{color:var(--ink-soft)}
 .hneeds{background:var(--white);border:1px solid var(--grid);border-radius:var(--r);padding:0 16px;margin-bottom:12px;box-shadow:var(--shadow-1)}.hneeds>summary{display:flex;align-items:center;gap:10px;font-size:var(--t-l);cursor:pointer;list-style:none;padding:8px 0;min-height:28px}.hneeds>summary::-webkit-details-marker{display:none}.hneeds>summary::before{content:"";flex:none;width:6px;height:6px;border:solid var(--ink-soft);border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 2px 0 0}.hneeds[open]>summary::before{transform:rotate(45deg);margin-bottom:3px}.hneeds>summary b{font-weight:var(--w-black)}.hcount{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:var(--r-pill);background:var(--grid);color:var(--navy);font-size:var(--t-s);font-weight:var(--w-black)}.hneeds.warn .hcount{background:var(--bad);color:var(--white)}.hneeds>.hatt{border-top:1px solid var(--grid);padding:2px 0 6px}
 #drop .himport{text-align:left;margin:18px auto 0;max-width:640px;padding:12px 16px}#drop .himport h3{font-size:var(--t-l);display:flex;gap:10px;align-items:baseline}#drop .himport h3 small{font-weight:var(--w-reg);color:var(--ink-soft);font-size:var(--t-s)}#drop .himport ul{margin:6px 0 0}
-.hchip.letters{display:inline-flex;gap:6px;background:transparent;padding:0}.hchip.letters i{font-style:normal;display:inline-flex;gap:3px;align-items:baseline;background:var(--paleturq);border-radius:var(--r-s);padding:2px 7px}.hchip.letters i em{font-style:normal;font-weight:var(--w-black)}.hchip.letters i.A,.hchip.letters i.A{background:var(--g-a-wash)}.letters i.B,.hchip.letters i.B{background:var(--g-b-wash)}.letters i.C,.hchip.letters i.C{background:var(--g-c-wash)}.letters i.D,.hchip.letters i.D{background:var(--g-d-wash)}.letters i.F,.hchip.letters i.F{background:var(--g-f-wash)}
+.hchip.letters{display:inline-flex;gap:6px;background:transparent;padding:0}.hchip.letters i{font-style:normal;display:inline-flex;gap:3px;align-items:baseline;background:var(--paleturq);border-radius:var(--r-s);padding:2px 7px}.hchip.letters i em{font-style:normal;font-weight:var(--w-black)}.hchip.letters i.A{background:var(--g-a-wash)}.hchip.letters i.B{background:var(--g-b-wash)}.hchip.letters i.C{background:var(--g-c-wash)}.hchip.letters i.D{background:var(--g-d-wash)}.hchip.letters i.F{background:var(--g-f-wash)}
 .hatt{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}.hatt li+li{border-top:1px solid var(--grid)}.hatt li button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:none;border:none;padding:6px 4px;font:inherit;color:var(--navy);cursor:pointer;font-size:var(--t-m)}.hatt li button:hover{background:var(--cream)}.hatt li i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--teal)}.hatt li.warn i{background:var(--bad)}.hatt li span{flex:1}.hatt li em{font-style:normal;color:var(--ink-soft);font-weight:var(--w-bold)}.hatt li #hBackup em{color:var(--teal);font-weight:var(--w-heavy);text-decoration:underline;white-space:nowrap}
 .hatt li.each>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:3px 4px;font-size:var(--t-m)}.hatt li.each span{flex:none}.hatt li .hgo{width:auto;border:1px solid var(--grid);background:var(--white);border-radius:var(--r-pill);padding:4px 12px 4px 10px;font:inherit;font-weight:var(--w-heavy);font-size:var(--t-s);color:var(--navy);min-height:var(--h-s);display:inline-flex;align-items:center;gap:6px}.hatt li .hgo::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--cc)}.hatt li .hgo:hover{background:var(--cream)}
 .hatt li.dis{display:flex;align-items:center;gap:4px}.hatt li.dis>button:first-child,.hatt li.dis>div{flex:1;min-width:0}.hatt li .hdis{flex:none;width:var(--h-touch);height:var(--h-touch);justify-content:center;padding:0;color:var(--ink-soft);border-radius:var(--r-pill)}.hatt li .hdis:hover{background:var(--cream);color:var(--navy)}
@@ -212,7 +212,7 @@ div.home{display:flex;flex-direction:column;gap:16px;padding:4px 0 40px}
   --coral:#FBDAD2;            /* warning wash (was the loud coral) */
   --bad:#B8321F;              /* warning ink */
   --white:#FFFFFF;
-  --ink-soft:#66708A;
+  --ink-soft:#59637C;         /* was #66708A: 4.18:1 on sand, 3.78 on coral; this clears 4.5:1 on all eleven surfaces, white to the grade washes (outside review, 29 Nov 2026) */
   --r:16px;
   --shadow-1:0 1px 2px rgba(22,33,58,.06),0 1px 1px rgba(22,33,58,.04);
   --shadow-2:0 1px 2px rgba(22,33,58,.06),0 12px 32px -14px rgba(22,33,58,.22);
@@ -330,7 +330,7 @@ body.home #chead,body.grades #chead{background:transparent;padding-left:0;paddin
 .pill.ghost[aria-pressed="true"]{background:var(--white);color:var(--navy);border-color:var(--white)}
 .pill.ghost[aria-pressed="false"]{color:var(--sand)}
 .pill.danger{background:var(--white);color:var(--bad);border:2px solid var(--bad);padding:6px 16px}
-.pill:focus-visible{outline:3px solid var(--navy);outline-offset:2px}#top .pill:focus-visible,#top .ibtn:focus-visible,#top .ibtn:focus-visible,#top #search:focus-visible,#modal header button:focus-visible{outline:3px solid var(--turq);outline-offset:2px}
+.pill:focus-visible{outline:3px solid var(--navy);outline-offset:2px}#top .pill:focus-visible,#top .ibtn:focus-visible,#top #search:focus-visible,#modal header button:focus-visible{outline:3px solid var(--turq);outline-offset:2px}
 button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
 #menuOverlay{position:fixed;inset:0;z-index:29;background:transparent}.more .menu{z-index:30}
 .tundo{margin-left:10px;background:var(--white);color:var(--navy);border:none;border-radius:var(--r-pill);padding:4px 12px;font-weight:var(--w-heavy);font:inherit;cursor:pointer;pointer-events:auto}
@@ -886,7 +886,7 @@ body:has(#app:not(.hidden)) #btnImport{background:var(--paleturq);color:var(--te
 </div>
 
 <div id="lb" class="hidden" aria-label="Leaderboard"></div>
-<div id="modal" class="hidden" role="dialog" aria-modal="true" aria-label="Settings"></div>
+<div id="modal" class="hidden" role="dialog" aria-modal="true"></div>
 <div id="ask" class="hidden"></div>
 <div id="toast" aria-live="polite"></div>
 <div id="veil" class="hidden"></div>
@@ -921,10 +921,12 @@ function inflateRaw(src) {
     for (let i = 0; i < n; i++) if (lengths[i]) symbols[offs[lengths[i]]++] = i;
     return { counts, symbols };
   }
+  // Malformed input throws instead of decoding to garbage (outside review, 29 Nov 2026): a code longer than 15 bits read
+  // t.counts[16] (undefined), the loop ended on NaN and the caller wrote `undefined` into the output.
   function decodeSym(t) {
     let sum = 0, cur = 0, len = 0;
-    do { cur = 2 * cur + bit(); len++; sum += t.counts[len]; cur -= t.counts[len]; } while (cur >= 0);
-    return t.symbols[sum + cur];
+    for (;;) { cur = 2 * cur + bit(); len++; sum += t.counts[len]; cur -= t.counts[len]; if (cur < 0) break; if (len >= 15) throw new Error('inflate: bad Huffman code'); }
+    const s = t.symbols[sum + cur]; if (s === undefined) throw new Error('inflate: bad Huffman code'); return s;
   }
   const LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
   const LEXT  = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
@@ -951,10 +953,11 @@ function inflateRaw(src) {
       if (sym < 256) { ensure(1); out[outLen++] = sym; }
       else if (sym === 256) return;
       else {
-        const li = sym - 257;
+        const li = sym - 257; if (li > 28) throw new Error('inflate: bad length code');
         const len = LBASE[li] + bits(LEXT[li]);
-        const di = decodeSym(dist);
+        const di = decodeSym(dist); if (di > 29) throw new Error('inflate: bad distance');
         const d = DBASE[di] + bits(DEXT[di]);
+        if (d > outLen) throw new Error('inflate: bad distance');   // reaches before the start of the output: used to copy undefined, i.e. zeros (outside review, 29 Nov 2026)
         ensure(len);
         for (let i = 0; i < len; i++) { out[outLen] = out[outLen - d]; outLen++; }
       }
@@ -966,23 +969,30 @@ function inflateRaw(src) {
     const type = bits(2);
     if (type === 0) {
       bitBuf = 0; bitCnt = 0;
-      const len = src[pos] | (src[pos + 1] << 8); pos += 4;
+      // LEN, its complement NLEN, and the data must all be inside the input (outside review, 29 Nov 2026: a cut-off file copied short and carried on)
+      if (pos + 4 > src.length) throw new Error('inflate: unexpected end of data');
+      const len = src[pos] | (src[pos + 1] << 8), nlen = src[pos + 2] | (src[pos + 3] << 8); pos += 4;
+      if ((len ^ 0xFFFF) !== nlen) throw new Error('inflate: bad stored block');
+      if (pos + len > src.length) throw new Error('inflate: unexpected end of data');
       ensure(len); out.set(src.subarray(pos, pos + len), outLen); outLen += len; pos += len;
     } else if (type === 1) {
       const [l, d] = fixedTrees(); inflateBlock(l, d);
     } else if (type === 2) {
       const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+      if (hlit > 286 || hdist > 30) throw new Error('inflate: bad code lengths');   // outside review, 29 Nov 2026
       const cl = new Uint8Array(19);
       for (let i = 0; i < hclen; i++) cl[CLORDER[i]] = bits(3);
       const clt = buildTree(cl, 19);
       const lengths = new Uint8Array(hlit + hdist);
-      for (let i = 0; i < hlit + hdist;) {
+      let i = 0;
+      while (i < hlit + hdist) {
         const sym = decodeSym(clt);
         if (sym < 16) lengths[i++] = sym;
-        else if (sym === 16) { const prev = lengths[i - 1]; let r = 3 + bits(2); while (r--) lengths[i++] = prev; }
+        else if (sym === 16) { if (i === 0) throw new Error('inflate: bad code lengths'); const prev = lengths[i - 1]; let r = 3 + bits(2); while (r--) lengths[i++] = prev; }
         else if (sym === 17) { let r = 3 + bits(3); while (r--) lengths[i++] = 0; }
         else { let r = 11 + bits(7); while (r--) lengths[i++] = 0; }
       }
+      if (i > hlit + hdist) throw new Error('inflate: bad code lengths');   // a repeat ran past the declared lengths: Uint8Array dropped the extra writes
       const lt = buildTree(lengths.subarray(0, hlit), hlit);
       const dt = buildTree(lengths.subarray(hlit), hdist);
       inflateBlock(lt, dt);
@@ -1001,13 +1011,15 @@ function readZip(buf) {
   const count = dv.getUint16(eocd + 10, true);
   let p = dv.getUint32(eocd + 16, true);
   if (p === 0xFFFFFFFF || count === 0xFFFF) throw new Error('ZIP64 archives are not supported (this file is unusually large)');
-  const entries = {};
+  const entries = Object.create(null);   // member names are outside strings: a name like "constructor" must not find Object.prototype's (outside review, 29 Nov 2026)
   for (let i = 0; i < count; i++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('Bad zip central directory');
+    // a cut-off or lying directory throws this message, not DataView's raw RangeError (outside review, 29 Nov 2026)
+    if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('Bad zip central directory');
     const method = dv.getUint16(p + 10, true);
     const csize = dv.getUint32(p + 20, true);
     const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
     const loc = dv.getUint32(p + 42, true);
+    if (p + 46 + nlen > u8.length) throw new Error('Bad zip central directory');
     const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
     entries[name] = { method, csize, loc };
     p += 46 + nlen + elen + clen;
@@ -1016,8 +1028,10 @@ function readZip(buf) {
     names: Object.keys(entries),
     read(name) {
       const e = entries[name]; if (!e) return null;
+      if (e.loc + 30 > u8.length) throw new Error('Bad zip entry');
       const nlen = dv.getUint16(e.loc + 26, true), elen = dv.getUint16(e.loc + 28, true);
       const start = e.loc + 30 + nlen + elen;
+      if (start + e.csize > u8.length) throw new Error('Bad zip entry');
       const data = u8.subarray(start, start + e.csize);
       if (e.method === 0) return data;
       if (e.method === 8) return inflateRaw(data);
@@ -1100,7 +1114,10 @@ function xlsxToRows(buf) {
 // export with a line break inside a quoted header cell used to be cut at the line break (review, 14 Nov 2026: Focus's
 // "Title / N Points / Assigned / Due" headers became a fake student and lost their points), and a comma file with one
 // tab somewhere near the top was read as tab-separated.
-function sniffDelim(text) { let q = false, tabs = 0, commas = 0; for (let i = 0; i < text.length; i++) { const ch = text[i]; if (ch === '"') { if (q && text[i + 1] === '"') i++; else q = !q; } else if (!q) { if (ch === '\t') tabs++; else if (ch === ',') commas++; else if (ch === '\n' || ch === '\r') { if (tabs + commas) break; } } } return tabs > commas ? '\t' : ','; }
+// A quote opens a quoted field only at the start of a field (spaces allowed before it); one in the middle of an unquoted
+// field is a literal character (outside review, 29 Nov 2026: an inch mark, `5" ruler`, swallowed delimiters and line
+// breaks up to the next quote and could eat rows). sniffDelim follows the same rule so the two read the same record.
+function sniffDelim(text) { let q = false, start = true, tabs = 0, commas = 0; for (let i = 0; i < text.length; i++) { const ch = text[i]; if (q) { if (ch === '"') { if (text[i + 1] === '"') i++; else q = false; } } else if (ch === '"' && start) { q = true; start = false; } else if (ch === '\t') { tabs++; start = true; } else if (ch === ',') { commas++; start = true; } else if (ch === '\n' || ch === '\r') { if (tabs + commas) break; start = true; } else if (ch !== ' ') start = false; } return tabs > commas ? '\t' : ','; }
 function csvToRows(text, delim) {
   if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
   delim = delim || sniffDelim(text);
@@ -1110,7 +1127,7 @@ function csvToRows(text, delim) {
     if (q) {
       if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
       else field += ch;
-    } else if (ch === '"') q = true;
+    } else if (ch === '"' && field.trim() === '') q = true;
     else if (ch === delim) { row.push(field); field = ''; }
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
@@ -1458,6 +1475,10 @@ var own = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o
 var num = function (v) { return typeof v === 'number' && isFinite(v) ? v : null; };
 var str = function (v) { return typeof v === 'string' ? v : null; };
 var arr = function (v) { return Array.isArray(v) ? v : []; };
+// a dictionary with no prototype, for keys that are outside strings (codes a student typed into the Form, names, part ids):
+// with {}, a code "constructor" found Object.prototype.constructor and (claimed[code] = claimed[code] || []).push(r) threw
+// (outside review, 29 Nov 2026). Internal dictionaries only: what these functions return keeps its shape.
+var dict = function () { return Object.create(null); };
 
 /* ---------------------------------------------------------------- times */
 // 41:07, or 1:02:05 past an hour (the test page's own clock face)
@@ -1781,7 +1802,7 @@ function readRecord(r) {
     return { id: String(p.id == null ? '' : p.id), q: qOf(p.id), type: str(p.type) || 'text', typed: own(p, 'typed') ? p.typed : null, v: v, almost: !!p.almost, key: own(p, 'key') ? p.key : null,
       vals: lp && Array.isArray(lp.vals) ? lp.vals.filter(Array.isArray).slice(0, 12) : [], n: lp ? num(lp.n) : null, pastes: lp ? num(lp.pastes) : null };
   });
-  var qs = [], byQ = {};
+  var qs = [], byQ = dict();
   parts.forEach(function (p) { if (!byQ[p.q]) { byQ[p.q] = { q: p.q, parts: [] }; qs.push(byQ[p.q]); } byQ[p.q].parts.push(p); });
   var lq = log && log.q && typeof log.q === 'object' ? log.q : {};
   qs.forEach(function (q) { var e = own(lq, q.q) && lq[q.q] && typeof lq[q.q] === 'object' ? lq[q.q] : null;
@@ -1843,6 +1864,7 @@ function teacherPayload(rec) {
     parts: v.parts.map(function (p) { return [p.id, p.typed == null ? '' : answerText(p.type, p.typed), p.almost ? 'almost' : ['right', 'wrong', 'blank'].indexOf(p.v) >= 0 ? p.v : 'unread', p.key]; }) });
 }
 function teacherLink(site, rec) {
+  if (!/^https?:\/\//i.test(String(site || ''))) return '#';   // defense in depth: the site is checked where it comes in (exams.js cleanExam, #xtSiteSave); a javascript: or data: one never becomes an href (outside review, 29 Nov 2026)
   var P = teacherPayload(rec); return String(site || '').replace(/\/+$/, '') + '/teacher/' + encodeURIComponent(String(P.course).toLowerCase()) + '/unit-' + encodeURIComponent(String(P.unit)) + '/practice/#test=' + b64u(JSON.stringify(P));
 }
 var courseName = function (c) { return COURSES[c] ? COURSES[c].name : String(c || '').toUpperCase(); };
@@ -1886,7 +1908,7 @@ function nearCodes(code, pool) { return pool.filter(function (c) { return c !== 
    and someone Tally can't name, waits for him. */
 function sameChild(r, w) { var T = tokens(r.name), N = tokens(w.n); return T.length > 0 && T.every(function (t) { return N.indexOf(t) >= 0; }); }
 function placeAll(rows, recs) {
-  var by = {}, place = {}, state = {}, shared = {}, waiting = {};
+  var by = dict(), place = {}, state = {}, shared = {}, waiting = {};
   rows.forEach(function (r) { (r.codes || (r.code ? [r.code] : [])).forEach(function (c) { if (c) (by[c] = by[c] || []).push(r); }); });
   recs.forEach(function (x) {
     if (x.nobody && !(x.who && x.who.how === 'you')) { place[x.code] = null; state[x.code] = 'nobody'; return; }   // he said: nobody yet
@@ -1917,7 +1939,7 @@ function placeAll(rows, recs) {
    Level: 'warn' (he should look) or 'info' (a note). */
 function flags(c) {
   var out = [], here = function (x) { return sameTest(x, c); }, mine = function (w) { return !!w && w.sec === c.sec; };
-  var rows = c.rows || [], recs = c.recs || [], fails = c.fails || {}, held = {}, shownName = c.show || function (n) { return n; };
+  var rows = c.rows || [], recs = c.recs || [], fails = c.fails || {}, held = dict(), shownName = c.show || function (n) { return n; };
   /* a flag's id: kind | code | names | the test | what makes it this one and no other (R2-M2): dismissing one never silences
      another, and a note whose cause changes (other codes failing, other tests turned in) comes back as a new one */
   var tk = testKey(c.course, c.unit, c.scope), rowId = function (r) { return r ? (r.at || r.when || '') + '#' + r.line + '#' + (r.codes || []).join(',') + '#' + (r.raw || '') : ''; };
@@ -1925,7 +1947,7 @@ function flags(c) {
   recs.forEach(function (x) { held[x.code] = x; });
   var P = placeAll(rows, recs.map(function (x) { return { code: x.code, who: x.sec && x.n ? { sec: x.sec, n: x.n, how: x.how || (x.pin ? 'you' : 'exact') } : x.pin ? { sec: x.pin.sec, n: x.pin.n, how: 'you' } : null, no: x.no, nobody: x.nobody, gone: x.gone }; }));
   // what this class's students already hold of this test (a flag about a typo or a bad cell goes when the child has their test)
-  var holds = {}; recs.forEach(function (x) { if (x.sec === c.sec && x.n && here(x) && x.ok !== false) holds[x.n] = true; });
+  var holds = dict(); recs.forEach(function (x) { if (x.sec === c.sec && x.n && here(x) && x.ok !== false) holds[x.n] = true; });
   var hp = function (s) { var m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); if (!m) return s; var h = +m[1]; return (h % 12 || 12) + ':' + m[2] + (h < 12 ? ' am' : ' pm'); };
   // a code two students turned in
   Object.keys(P.shared).forEach(function (code) {
@@ -1936,7 +1958,7 @@ function flags(c) {
       todo: 'Only one of them took this test. Look at the code on each student\'s results screen (or ask), then say whose it is; until then it counts for nobody.' });
   });
   // codes that open to nothing, or not here
-  var claimed = {}; rows.forEach(function (r) { (r.codes || []).forEach(function (code) { (claimed[code] = claimed[code] || []).push(r); }); });
+  var claimed = dict(); rows.forEach(function (r) { (r.codes || []).forEach(function (code) { (claimed[code] = claimed[code] || []).push(r); }); });
   var unclaimed = recs.filter(function (x) { return P.state[x.code] === 'nobody'; }).map(function (x) { return x.code; });
   var netN = 0, netC = [];
   Object.keys(fails).forEach(function (code) {
@@ -1960,7 +1982,7 @@ function flags(c) {
   if (netN) push({ kind: 'net', level: 'info', id: 'net|||' + tk + '|' + c.sec + ':' + netC.sort().join(','), n: netN, text: (netN === 1 ? '1 code' : netN + ' codes') + ' couldn\'t reach the site\'s test records.', todo: 'The network was down, or something between Tally and the site (a school filter, the site not answering) answered instead. Try again when the network is back, or open the cockpit\'s results file.' });
   // records held for this class
   var mineRecs = recs.filter(function (x) { return x.sec === c.sec && x.n && x.ok !== false; });   // only records checked this session
-  var byStu = {}; mineRecs.filter(here).forEach(function (x) { (byStu[x.n] = byStu[x.n] || []).push(x); });
+  var byStu = dict(); mineRecs.filter(here).forEach(function (x) { (byStu[x.n] = byStu[x.n] || []).push(x); });
   Object.keys(byStu).forEach(function (n) { var l = byStu[n]; if (l.length < 2) return; var pk = (c.picks || {})[c.sec + '|' + n + '|' + testKey(c.course, c.unit, c.scope)];
     if (pk && l.some(function (x) { return x.code === pk; })) return;
     push({ kind: 'twice', level: 'warn', names: [n], uniq: l.map(function (x) { return x.code; }).sort().join(','), codes: l.map(function (x) { return x.code; }), text: shownName(n) + ' has ' + l.length + ' tests for ' + testName(c.course, c.unit, c.scope, c.scopeName) + ' (' + l.map(function (x) { return hm(x.started) + '–' + hm(x.finished) + (x.points != null ? ', ' + x.points + ' / ' + x.of : ''); }).join('; ') + ').',
@@ -1984,12 +2006,12 @@ function flags(c) {
   // else starts within half an hour of each other) holding at least 60% of the class's records. Two real sittings are one
   // note; a test alone in its own opening is a note (a make-up?).
   var med = function (v) { v = v.slice().sort(function (p, q) { return p - q; }); var m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
-  var days = {}; mineRecs.filter(here).filter(function (x) { return x.started != null; }).forEach(function (x) { var d = new Date(x.started), k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); (days[k] = days[k] || []).push(x); });
+  var days = dict(); mineRecs.filter(here).filter(function (x) { return x.started != null; }).forEach(function (x) { var d = new Date(x.started), k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); (days[k] = days[k] || []).push(x); });
   Object.keys(days).forEach(function (k) {
     var l = days[k]; if (l.length < 5) return;
     // groups: by opening where every record has one, else by start times (a gap of over 30 minutes starts a new group)
     // groups: the same opening (where every record has one) AND starts within half an hour of each other
-    var groups = [], byOpen = l.every(function (x) { return x.opened != null; }), go = {};
+    var groups = [], byOpen = l.every(function (x) { return x.opened != null; }), go = dict();
     l.forEach(function (x) { var o = byOpen ? String(x.opened) : '-'; (go[o] = go[o] || []).push(x); });
     Object.keys(go).forEach(function (o) { var srt = go[o].slice().sort(function (p, q) { return p.started - q.started; }), g = [srt[0]]; for (var i = 1; i < srt.length; i++) { if (srt[i].started - srt[i - 1].started > 30 * 60000) { groups.push(g); g = []; } g.push(srt[i]); } groups.push(g); });
     groups.sort(function (p, q) { return q.length - p.length; });
@@ -2018,7 +2040,7 @@ function flags(c) {
       todo: 'Open the test: its timeline shows where the time went.' }); });
   });
   // records of this class for another test, or another course
-  var other = {}; mineRecs.filter(function (x) { return !(x.course === c.course && x.unit === c.unit); }).forEach(function (x) { var k = testKey(x.course, x.unit, x.scope); var o = other[k] = other[k] || { scope: x.scope || '', scopeName: x.scopeName || '', course: x.course, unit: x.unit, n: 0, codes: [] }; o.n++; o.codes.push(x.code); });
+  var other = dict(); mineRecs.filter(function (x) { return !(x.course === c.course && x.unit === c.unit); }).forEach(function (x) { var k = testKey(x.course, x.unit, x.scope); var o = other[k] = other[k] || { scope: x.scope || '', scopeName: x.scopeName || '', course: x.course, unit: x.unit, n: 0, codes: [] }; o.n++; o.codes.push(x.code); });
   Object.keys(other).forEach(function (k) { var o = other[k]; push({ kind: 'other', level: 'info', course: o.course, unit: o.unit, scope: o.scope, scopeName: o.scopeName, n: o.n, uniq: k + ':' + o.codes.sort().join(','), text: (o.n === 1 ? '1 test' : o.n + ' tests') + ' turned in here ' + (o.n === 1 ? 'is' : 'are') + ' for ' + testName(o.course, o.unit, o.scope, o.scopeName) + ', not ' + testName(c.course, c.unit, c.scope, c.scopeName) + '.',
     todo: (COURSES[o.course] && COURSES[o.course].prep !== c.prep ? 'That is the other course\'s test: the student may have opened the wrong one. ' : '') + 'Open ' + testName(o.course, o.unit, o.scope, o.scopeName) + ' to see ' + (o.n === 1 ? 'it' : 'them') + '.' }); });
   // tests nobody turned in, of this test (with what the record shows of when and where it was taken)
@@ -2131,7 +2153,7 @@ const isExtraCredit = (sec, g, a) => a.max === 0 || (a.max == null && !!(sec._ec
 // NHI counts as 0 over the full possible; excused/blank cells are left out; empty categories re-weight the rest.
 function computeGrade(sec, i, over, mapOverride) {
   const gb = sec.grades; if (!gb) return null;
-  const g = gradingFor(sec.prep); const cats = {}; (sec._cats || g.cats).forEach(c => cats[c.name] = { earned: 0, possible: 0, w: c.w, n: 0 });   // a kept quarter keeps its own weights
+  const g = gradingFor(sec.prep); const cats = Object.create(null); (sec._cats || g.cats).forEach(c => cats[c.name] = { earned: 0, possible: 0, w: c.w, n: 0 });   // a kept quarter keeps its own weights; no prototype: a category named "constructor" or "toString" must not find Object.prototype's (outside review, 29 Nov 2026)
   gb.assignments.forEach(a => {
     // Focus: an assignment worth 0 points is extra credit: its points add to the category and nothing is added to the
     // possible (Focus's own help page for teachers; until 14 Nov 2026 Tally dropped these columns). A column whose
@@ -2452,9 +2474,14 @@ function openGbQuestions(s0) {
         <div class="rp-actions"><button class="pill" id="mCancel">Done</button></div></div></div>`;
     const close = () => { m.classList.add('hidden'); m.innerHTML = ''; render(); };
     m._cancel = close; $('#mClose').onclick = close; $('#mCancel').onclick = close; m.onclick = e => { if (e.target === m) close(); };
-    const set = fn => { const snap = gradingSnap(s0.prep); fn(); regradeCourse(s0.prep); save(); draw(); gradingUndoToast(s0.prep, snap, 'Saved for every ' + esc(course) + ' class.'); };
-    m.querySelectorAll('[data-code]').forEach(b => b.onclick = () => set(() => { if (g.codes[b.dataset.code] === b.dataset.rule) delete g.codes[b.dataset.code]; else g.codes[b.dataset.code] = b.dataset.rule; }));
-    m.querySelectorAll('[data-ec]').forEach(b => b.onclick = () => set(() => { const v = b.dataset.rule === 'ec'; if (g.ec[b.dataset.ec] === v) delete g.ec[b.dataset.ec]; else g.ec[b.dataset.ec] = v; }));
+    // draw() replaces the dialog, so the chip just pressed is gone: focus goes back to its twin (same code or column, same rule:
+    // dataset values compared, no selector built from the outside string) and the list keeps its scroll (outside review, 29 Nov 2026)
+    const set = (b, fn) => { const snap = gradingSnap(s0.prep); const key = b.dataset.code != null ? 'code' : 'ec', val = b.dataset[key], rule = b.dataset.rule, top = (m.querySelector('.panel .body') || {}).scrollTop || 0;
+      fn(); regradeCourse(s0.prep); save(); draw();
+      const bd = m.querySelector('.panel .body'); if (bd) bd.scrollTop = top; const twin = [...m.querySelectorAll('[data-' + key + ']')].find(x => x.dataset[key] === val && x.dataset.rule === rule); if (twin) twin.focus({ preventScroll: true });
+      gradingUndoToast(s0.prep, snap, 'Saved for every ' + esc(course) + ' class.'); };
+    m.querySelectorAll('[data-code]').forEach(b => b.onclick = () => set(b, () => { if (g.codes[b.dataset.code] === b.dataset.rule) delete g.codes[b.dataset.code]; else g.codes[b.dataset.code] = b.dataset.rule; }));
+    m.querySelectorAll('[data-ec]').forEach(b => b.onclick = () => set(b, () => { const v = b.dataset.rule === 'ec'; if (g.ec[b.dataset.ec] === v) delete g.ec[b.dataset.ec]; else g.ec[b.dataset.ec] = v; }));
   };
   draw();
 }
@@ -2617,7 +2644,8 @@ function scatterSVG(pts, w, h, color) {
   // extra credit can put a test average over 100%: the axis goes up to meet it rather than drawing above the chart
   const top = Math.max(100, ...pts.map(p => Math.ceil(p.tests / 10) * 10));
   const X = x => 40 + Math.max(0, Math.min(100, x)) / 100 * (w - 56), Y = y => h - 36 - Math.max(0, Math.min(top, y)) / top * (h - 48);
-  let s = `<svg class="scatter" viewBox="0 0 ${w} ${h}"${color ? ` style="--cc:${color}"` : ''} role="group" aria-label="IXL at goal against the same units' assessment average, one dot per student: choose a dot for the name">`;
+  // a guard, not the fix of a live bug (outside review, 29 Nov 2026): the one caller passes classColor()'s fixed palette, but only a hex color reaches the style attribute
+  let s = `<svg class="scatter" viewBox="0 0 ${w} ${h}"${color && /^#[0-9a-f]{3,8}$/i.test(color) ? ` style="--cc:${color}"` : ''} role="group" aria-label="IXL at goal against the same units' assessment average, one dot per student: choose a dot for the name">`;
   [0, 50, 100].forEach(v => { s += `<line x1="${X(v)}" y1="${Y(0)}" x2="${X(v)}" y2="${Y(top)}" class="gl"/><text x="${X(v)}" y="${h - 20}" text-anchor="middle" class="tl">${v}%</text>`; });
   [0, top / 2, top].forEach(v => { s += `<line x1="${X(0)}" y1="${Y(v)}" x2="${X(100)}" y2="${Y(v)}" class="gl"/><text x="${X(0) - 6}" y="${Y(v) + 4}" text-anchor="end" class="tl">${Math.round(v)}</text>`; });
   s += `<text x="${(X(0) + X(100)) / 2}" y="${h - 4}" text-anchor="middle" class="al">IXL at goal, matched units</text><text transform="translate(10 ${(Y(0) + Y(top)) / 2}) rotate(-90)" text-anchor="middle" class="al">unit assessment score</text>`;
@@ -2643,7 +2671,7 @@ function wireScatter(wrap, pts, open) {
     pop.innerHTML = ps.map(p => `<div class="scone"><button class="linkbtn" data-open="${p.i}" title="Open this student's page">${esc(p.label)}</button><small>IXL ${Math.round(p.ixl)}% at goal · assessments ${Math.round(p.tests)}% · Unit${p.units.length === 1 ? '' : 's'} ${p.units.join(', ')}</small></div>`).join('');
     pop.dataset.pt = ids; pop.hidden = false;
     const dot = (g || el).querySelector('.pt') || el; const d = dot.getBoundingClientRect(), b = sc.getBoundingClientRect(); const half = pop.offsetWidth / 2;
-    pop.style.left = Math.max(half + 2, Math.min(b.width - half - 2, d.left + d.width / 2 - b.left)) + 'px';
+    pop.style.left = (b.width - half - 2 < half + 2 ? b.width / 2 : Math.max(half + 2, Math.min(b.width - half - 2, d.left + d.width / 2 - b.left))) + 'px';   // a card wider than the chart is centered: the lower bound used to win and push it off the right edge (outside review, 29 Nov 2026)
     const above = d.top - b.top - pop.offsetHeight - 8; pop.style.top = (above >= -40 ? above : d.bottom - b.top + 8) + 'px';
   };
   sc.onclick = e => { const o = e.target.closest('[data-open]'); if (o) { const p = byI.get(Number(o.dataset.open)); if (p) open(p); return; } const d = e.target.closest('[data-pt]'); if (d && !d.classList.contains('scpop')) show(d); else if (!e.target.closest('.scpop')) shut(); };
@@ -4082,7 +4110,8 @@ function svgChart(sec, seats, stu, G, mode, w) {
   });
   return h + `</svg>`;
 }
-const SEAT_SVG_CSS = `.chartSvg{width:100%;height:auto;display:block;font-family:'DM Sans',system-ui,sans-serif}.chartSvg .front{fill:#0F766E}.chartSvg .front-t{font-size:9px;font-weight:800;fill:#fff;letter-spacing:.2em}.chartSvg .tdesk{fill:#DDF4F0;stroke:#0F766E;stroke-width:1.5}.chartSvg .tdesk-t{font-size:10px;font-weight:700;fill:#0F766E}.chartSvg .door{fill:#E6E4DC;stroke:#66708A}.chartSvg .door-t{font-size:7px;font-weight:800;fill:#66708A;letter-spacing:.1em}.chartSvg .cdesk-r{fill:#fff;stroke:#16213A;stroke-width:1.5}.chartSvg .cdesk-r.empty{fill:#F6F5F0;stroke:#C9C5B8;stroke-dasharray:3 2}.chartSvg .cdesk-r.sel{stroke:#0F766E;stroke-width:3.5;fill:#DDF4F0}.chartSvg .cdesk-r.target{stroke:#2DD4BF;stroke-dasharray:3 3}.chartSvg .cdesk-r.hov{fill:#DDF4F0;stroke:#0F766E;stroke-width:2.5;stroke-dasharray:none}.chartSvg .cname{font-size:9.5px;font-weight:700;fill:#16213A}.chartSvg .cnum{font-size:12px;font-weight:700;fill:#A9AEBB}.chartSvg .cdesk:focus-visible{outline:none}.chartSvg .cdesk:focus-visible .cdesk-r{stroke:#0F766E;stroke-width:3}`;
+// the door's ink is --ink-soft's value (outside review, 29 Nov 2026: #66708A was under 4.5:1 on its --grid fill)
+const SEAT_SVG_CSS = `.chartSvg{width:100%;height:auto;display:block;font-family:'DM Sans',system-ui,sans-serif}.chartSvg .front{fill:#0F766E}.chartSvg .front-t{font-size:9px;font-weight:800;fill:#fff;letter-spacing:.2em}.chartSvg .tdesk{fill:#DDF4F0;stroke:#0F766E;stroke-width:1.5}.chartSvg .tdesk-t{font-size:10px;font-weight:700;fill:#0F766E}.chartSvg .door{fill:#E6E4DC;stroke:#59637C}.chartSvg .door-t{font-size:7px;font-weight:800;fill:#59637C;letter-spacing:.1em}.chartSvg .cdesk-r{fill:#fff;stroke:#16213A;stroke-width:1.5}.chartSvg .cdesk-r.empty{fill:#F6F5F0;stroke:#C9C5B8;stroke-dasharray:3 2}.chartSvg .cdesk-r.sel{stroke:#0F766E;stroke-width:3.5;fill:#DDF4F0}.chartSvg .cdesk-r.target{stroke:#2DD4BF;stroke-dasharray:3 3}.chartSvg .cdesk-r.hov{fill:#DDF4F0;stroke:#0F766E;stroke-width:2.5;stroke-dasharray:none}.chartSvg .cname{font-size:9.5px;font-weight:700;fill:#16213A}.chartSvg .cnum{font-size:12px;font-weight:700;fill:#A9AEBB}.chartSvg .cdesk:focus-visible{outline:none}.chartSvg .cdesk:focus-visible .cdesk-r{stroke:#0F766E;stroke-width:3}`;
 /* ---- Seating view ---- */
 function renderSeatingBar(s) {
   const room = roomOK(); const sub = view.sub === 'room' ? 'room' : 'chart';
@@ -10542,13 +10571,17 @@ document.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; docu
 const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 // really reachable: rendered, and not tucked inside a closed <details> (its own <summary> is)
 const tabbable = el => { if (el.type === 'file' || el.classList.contains('hidden')) return false; const d = el.closest('details:not([open])'); if (d && !(el.tagName === 'SUMMARY' && el.parentElement === d)) return false; return el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null; };
+// The dialog is named by its header's h2 (or "Dialog" when it has none). Done again whenever its contents change: many dialogs
+// redraw their innerHTML while open, and the new h2 had no id, so aria-labelledby named nothing (outside review, 29 Nov 2026).
+function nameModal() { const m = $('#modal'); const h = m.querySelector('.panel header h2'); if (h) { if (!h.id) h.id = 'mTitle'; m.setAttribute('aria-labelledby', h.id); m.removeAttribute('aria-label'); } else { m.removeAttribute('aria-labelledby'); m.setAttribute('aria-label', 'Dialog'); } }
 let modalOpener = null, modalOpenerId = null, lastOutside = null;
 document.addEventListener('focusin', e => { if (!e.target.closest('#modal')) lastOutside = e.target; });   // the observer runs after the opener may have focused an input, so remember the last focus outside the dialog
 new MutationObserver(() => {
   const m = $('#modal'); const open = !m.classList.contains('hidden');
-  if (open && !m._open) { m._open = true; modalOpener = lastOutside; modalOpenerId = modalOpener && modalOpener.id; setTimeout(() => { if (m.classList.contains('hidden')) return; const panel = m.querySelector('.panel'); if (!panel) return; const h = panel.querySelector('header h2'); if (h) { h.id = h.id || 'mTitle'; m.setAttribute('aria-labelledby', h.id); m.removeAttribute('aria-label'); } panel.tabIndex = -1; (panel.querySelector('[data-autofocus]') || panel).focus({ preventScroll: true }); }, 0); }   // a dialog may name the button to start on (Tests' Delete: Cancel)
+  if (open && !m._open) { m._open = true; modalOpener = lastOutside; modalOpenerId = modalOpener && modalOpener.id; setTimeout(() => { if (m.classList.contains('hidden')) return; const panel = m.querySelector('.panel'); if (!panel) return; nameModal(); panel.tabIndex = -1; (panel.querySelector('[data-autofocus]') || panel).focus({ preventScroll: true }); }, 0); }   // a dialog may name the button to start on (Tests' Delete: Cancel)
   else if (!open && m._open) { m._open = false; const el = modalOpener, id = modalOpenerId; modalOpener = null; setTimeout(() => { const target = el && el.isConnected ? el : (id ? $('#' + id) : null); if (target && !target.closest('#modal')) { try { target.focus({ preventScroll: true }); } catch (e) {} } }, 0); }   // the close usually re-renders, so fall back to the opener's id
 }).observe($('#modal'), { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(nameModal).observe($('#modal'), { childList: true, subtree: true });   // only the tree: the id and aria attributes nameModal sets are attribute changes, so no loop
 document.addEventListener('keydown', e => {
   const m = $('#modal'); const open = !m.classList.contains('hidden');
   if (e.key === 'Tab' && open) { const items = [...m.querySelectorAll(FOCUSABLE)].filter(tabbable); if (!items.length) return; const i = items.indexOf(document.activeElement); if (e.shiftKey && (i <= 0)) { e.preventDefault(); items[items.length - 1].focus(); } else if (!e.shiftKey && (i === -1 || i === items.length - 1)) { e.preventDefault(); items[0].focus(); } return; }

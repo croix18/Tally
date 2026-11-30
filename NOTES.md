@@ -2060,6 +2060,74 @@ weekly-layout.js, which fails this week without the change too: it expects the r
 Thu 26 Nov, which are Thanksgiving break, and the notice (rightly, RPT-09) names Wed 2 and Thu 3 Dec. A date-dependent check
 to fix: it should take the next school-week Wednesday and Thursday.
 
+## Outside review (Gemini), first half of the file: what was taken, changed and declined (29 Nov 2026; session_01W9n2X1NAfuqoVBaEr3cnuR)
+
+Croix had Gemini audit the built `Tally.html` from the top down to `renderGrades` (the parser, the seal, `examcore.js` and
+the first part of `app.js`) and brought its "critical and high-impact" list here: *"Weigh them against your own thoughts.
+If they make sense push them."* Each item was read against the source before anything changed. The rest of the file
+(`renderGrades` to the end of the app's script, without pdf.js and with the conference form's artwork cut to a placeholder)
+went back to him as fourteen `.js` chunks under 80 KB for the second half of that review; those are not in the repo.
+`tests/review-nov29.js` (25 checks) pins everything below.
+
+**Taken as proposed**
+- `parser.js` `inflateRaw`: malformed input now throws instead of decoding to garbage. A Huffman code past 15 bits, a
+  back-reference before the start of the output, a stored block whose LEN and NLEN disagree or whose data runs past the
+  input. Added in the same spirit (mine): length symbols above 285, distance symbols above 29, HLIT/HDIST out of range,
+  a repeat code with nothing to repeat, and code lengths that overrun. A valid file decodes byte for byte as before
+  (every member of every `.xlsx` fixture, and zlib levels 0/1/6/9).
+- `readZip`: a cut-off central directory says "Bad zip central directory" instead of DataView's RangeError; an entry
+  that points outside the file says "Bad zip entry"; the entries dictionary has no prototype.
+- `examcore.js`: the internal dictionaries keyed by outside strings (`byQ` in `readRecord`; `by` in `placeAll`; `held`,
+  `holds`, `claimed`, `byStu`, `days`, `go`, `other` in `flags`) are `Object.create(null)` through a `dict()` helper.
+  **This one was a real crash**: a Form row whose code was the word `constructor` threw "by[c].push is not a function"
+  in `placeAll` and `flags`, which is the Tests screen. What these functions return keeps its plain-object shape.
+- `computeGrade`: `cats` has no prototype. The real case behind it: a column mapped to an unweighted category named
+  `toString` or `constructor` found the inherited function and its points were added onto that function instead of
+  the grade. Ordinary category names grade exactly as before.
+- `openGbQuestions`: pressing a chip redraws the dialog, which destroyed the chip and dropped keyboard focus to the
+  page. Focus now returns to the same chip, and the list keeps its scroll.
+- `.letters` CSS: the B–F washes are scoped to `.gcard .letters` and `.hchip.letters` like A; a doubled
+  `.hchip.letters i.A` and a doubled `#top .ibtn:focus-visible` are gone. Nothing renders differently.
+
+**Taken, but changed**
+- `csvToRows`: Gemini's rule was "a quote opens a quoted field only when the field is empty". Used "empty or only
+  spaces" instead, so `a, "b,c"` keeps reading as it always has; a quote in the middle of an unquoted field (an inch
+  mark) is now a literal character instead of swallowing delimiters and line breaks up to the next quote. `sniffDelim`
+  follows the same rule. Every CSV fixture reads identically before and after.
+- `--ink-soft`: the finding is right (4.18:1 on `--sand`, 3.88 on `--grid`, 3.78 on `--coral`; AA wants 4.5). Gemini
+  proposed `#525C75`; it is now **`#59637C`**, which clears 4.5:1 on all eleven surface tokens (white 6.00, cream 5.50,
+  sand 5.08, grid 4.71, paleturq 5.22, coral 4.59, the grade washes 4.79 to 5.35) while moving about half as far from
+  the old value, to keep the step down from `--navy`. The seating chart's door label (`SEAT_SVG_CSS`) carried the old
+  value as a literal and moved with it. **This is a visible change to every piece of secondary text; if Croix wants the
+  old softness back somewhere, the answer is ink-soft only on white and cream there, not the old value.**
+- The dialog's name: `#modal` no longer carries a hardcoded `aria-label="Settings"`. `app.js` already named an opening
+  dialog by its `h2`, but a dialog that redrew itself while open lost the name (the new `h2` had no id). `nameModal()`
+  now runs on open and on every change inside the dialog; a dialog with no heading is "Dialog".
+- `wireScatter`: the popover could only overflow when it was wider than the chart. `.scpop` can no longer be wider
+  than its chart (`max-width:min(280px,calc(100% - 4px))`), and the clamp centers it if it ever is.
+
+**Guards for things that were not live bugs** (said plainly so nobody later reads them as fixed holes)
+- `scatterSVG`'s color: its one caller passes `classColor()`, a constant from a fixed palette, so nothing could be
+  injected. Only a hex color reaches the `style` attribute now.
+- `teacherLink`: the site address is already checked where it enters (`cleanExam`, the `#xtSiteSave` handler). The core
+  now also returns `#` for anything that isn't http(s).
+
+**Declined**
+- "Add `role="alertdialog" aria-modal="true"` to `#ask`": `ask()` already renders its box with exactly that, and
+  `aria-labelledby` on the message.
+
+**Left, known**
+- `placeAll`'s returned `place` and `state` are plain objects, so a record whose code was literally `__proto__` would
+  be mishandled (not a crash). A record's code has to match `XCODE` (twelve characters of the code alphabet) before
+  Tally keeps it, so it can't arrive; changing the returned shape wasn't worth the risk to their readers.
+- Maps keyed by assignment name elsewhere in the app (`sec._map`, `g.ec`, `g.codes`) are still plain objects. A Focus
+  column would have to be named `constructor` or `toString`. Not chased.
+- The scroll half of the `openGbQuestions` fix has no check: the fixtures' dialog is too short to scroll.
+
+The full suite: 78 suites, 2557 passed, 0 failed before the change (run on an untouched clone of `afd9e58`); 79 suites,
+2582 passed, 0 failed after (the 25 new checks; `shipped-build.js` run with `ALLOW_DIRTY=1` because the commit came after
+the run). Implemented by a delegated Opus 5.5 session from a written spec; the diff was read and the suites run here.
+
 ## Weekly routine
 
 1. Export both IXL Score Grids (accelerated, on-level) and the five Focus gradebooks.

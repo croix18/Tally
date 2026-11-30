@@ -12,6 +12,10 @@ var own = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o
 var num = function (v) { return typeof v === 'number' && isFinite(v) ? v : null; };
 var str = function (v) { return typeof v === 'string' ? v : null; };
 var arr = function (v) { return Array.isArray(v) ? v : []; };
+// a dictionary with no prototype, for keys that are outside strings (codes a student typed into the Form, names, part ids):
+// with {}, a code "constructor" found Object.prototype.constructor and (claimed[code] = claimed[code] || []).push(r) threw
+// (outside review, 29 Nov 2026). Internal dictionaries only: what these functions return keeps its shape.
+var dict = function () { return Object.create(null); };
 
 /* ---------------------------------------------------------------- times */
 // 41:07, or 1:02:05 past an hour (the test page's own clock face)
@@ -335,7 +339,7 @@ function readRecord(r) {
     return { id: String(p.id == null ? '' : p.id), q: qOf(p.id), type: str(p.type) || 'text', typed: own(p, 'typed') ? p.typed : null, v: v, almost: !!p.almost, key: own(p, 'key') ? p.key : null,
       vals: lp && Array.isArray(lp.vals) ? lp.vals.filter(Array.isArray).slice(0, 12) : [], n: lp ? num(lp.n) : null, pastes: lp ? num(lp.pastes) : null };
   });
-  var qs = [], byQ = {};
+  var qs = [], byQ = dict();
   parts.forEach(function (p) { if (!byQ[p.q]) { byQ[p.q] = { q: p.q, parts: [] }; qs.push(byQ[p.q]); } byQ[p.q].parts.push(p); });
   var lq = log && log.q && typeof log.q === 'object' ? log.q : {};
   qs.forEach(function (q) { var e = own(lq, q.q) && lq[q.q] && typeof lq[q.q] === 'object' ? lq[q.q] : null;
@@ -397,6 +401,7 @@ function teacherPayload(rec) {
     parts: v.parts.map(function (p) { return [p.id, p.typed == null ? '' : answerText(p.type, p.typed), p.almost ? 'almost' : ['right', 'wrong', 'blank'].indexOf(p.v) >= 0 ? p.v : 'unread', p.key]; }) });
 }
 function teacherLink(site, rec) {
+  if (!/^https?:\/\//i.test(String(site || ''))) return '#';   // defense in depth: the site is checked where it comes in (exams.js cleanExam, #xtSiteSave); a javascript: or data: one never becomes an href (outside review, 29 Nov 2026)
   var P = teacherPayload(rec); return String(site || '').replace(/\/+$/, '') + '/teacher/' + encodeURIComponent(String(P.course).toLowerCase()) + '/unit-' + encodeURIComponent(String(P.unit)) + '/practice/#test=' + b64u(JSON.stringify(P));
 }
 var courseName = function (c) { return COURSES[c] ? COURSES[c].name : String(c || '').toUpperCase(); };
@@ -440,7 +445,7 @@ function nearCodes(code, pool) { return pool.filter(function (c) { return c !== 
    and someone Tally can't name, waits for him. */
 function sameChild(r, w) { var T = tokens(r.name), N = tokens(w.n); return T.length > 0 && T.every(function (t) { return N.indexOf(t) >= 0; }); }
 function placeAll(rows, recs) {
-  var by = {}, place = {}, state = {}, shared = {}, waiting = {};
+  var by = dict(), place = {}, state = {}, shared = {}, waiting = {};
   rows.forEach(function (r) { (r.codes || (r.code ? [r.code] : [])).forEach(function (c) { if (c) (by[c] = by[c] || []).push(r); }); });
   recs.forEach(function (x) {
     if (x.nobody && !(x.who && x.who.how === 'you')) { place[x.code] = null; state[x.code] = 'nobody'; return; }   // he said: nobody yet
@@ -471,7 +476,7 @@ function placeAll(rows, recs) {
    Level: 'warn' (he should look) or 'info' (a note). */
 function flags(c) {
   var out = [], here = function (x) { return sameTest(x, c); }, mine = function (w) { return !!w && w.sec === c.sec; };
-  var rows = c.rows || [], recs = c.recs || [], fails = c.fails || {}, held = {}, shownName = c.show || function (n) { return n; };
+  var rows = c.rows || [], recs = c.recs || [], fails = c.fails || {}, held = dict(), shownName = c.show || function (n) { return n; };
   /* a flag's id: kind | code | names | the test | what makes it this one and no other (R2-M2): dismissing one never silences
      another, and a note whose cause changes (other codes failing, other tests turned in) comes back as a new one */
   var tk = testKey(c.course, c.unit, c.scope), rowId = function (r) { return r ? (r.at || r.when || '') + '#' + r.line + '#' + (r.codes || []).join(',') + '#' + (r.raw || '') : ''; };
@@ -479,7 +484,7 @@ function flags(c) {
   recs.forEach(function (x) { held[x.code] = x; });
   var P = placeAll(rows, recs.map(function (x) { return { code: x.code, who: x.sec && x.n ? { sec: x.sec, n: x.n, how: x.how || (x.pin ? 'you' : 'exact') } : x.pin ? { sec: x.pin.sec, n: x.pin.n, how: 'you' } : null, no: x.no, nobody: x.nobody, gone: x.gone }; }));
   // what this class's students already hold of this test (a flag about a typo or a bad cell goes when the child has their test)
-  var holds = {}; recs.forEach(function (x) { if (x.sec === c.sec && x.n && here(x) && x.ok !== false) holds[x.n] = true; });
+  var holds = dict(); recs.forEach(function (x) { if (x.sec === c.sec && x.n && here(x) && x.ok !== false) holds[x.n] = true; });
   var hp = function (s) { var m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); if (!m) return s; var h = +m[1]; return (h % 12 || 12) + ':' + m[2] + (h < 12 ? ' am' : ' pm'); };
   // a code two students turned in
   Object.keys(P.shared).forEach(function (code) {
@@ -490,7 +495,7 @@ function flags(c) {
       todo: 'Only one of them took this test. Look at the code on each student\'s results screen (or ask), then say whose it is; until then it counts for nobody.' });
   });
   // codes that open to nothing, or not here
-  var claimed = {}; rows.forEach(function (r) { (r.codes || []).forEach(function (code) { (claimed[code] = claimed[code] || []).push(r); }); });
+  var claimed = dict(); rows.forEach(function (r) { (r.codes || []).forEach(function (code) { (claimed[code] = claimed[code] || []).push(r); }); });
   var unclaimed = recs.filter(function (x) { return P.state[x.code] === 'nobody'; }).map(function (x) { return x.code; });
   var netN = 0, netC = [];
   Object.keys(fails).forEach(function (code) {
@@ -514,7 +519,7 @@ function flags(c) {
   if (netN) push({ kind: 'net', level: 'info', id: 'net|||' + tk + '|' + c.sec + ':' + netC.sort().join(','), n: netN, text: (netN === 1 ? '1 code' : netN + ' codes') + ' couldn\'t reach the site\'s test records.', todo: 'The network was down, or something between Tally and the site (a school filter, the site not answering) answered instead. Try again when the network is back, or open the cockpit\'s results file.' });
   // records held for this class
   var mineRecs = recs.filter(function (x) { return x.sec === c.sec && x.n && x.ok !== false; });   // only records checked this session
-  var byStu = {}; mineRecs.filter(here).forEach(function (x) { (byStu[x.n] = byStu[x.n] || []).push(x); });
+  var byStu = dict(); mineRecs.filter(here).forEach(function (x) { (byStu[x.n] = byStu[x.n] || []).push(x); });
   Object.keys(byStu).forEach(function (n) { var l = byStu[n]; if (l.length < 2) return; var pk = (c.picks || {})[c.sec + '|' + n + '|' + testKey(c.course, c.unit, c.scope)];
     if (pk && l.some(function (x) { return x.code === pk; })) return;
     push({ kind: 'twice', level: 'warn', names: [n], uniq: l.map(function (x) { return x.code; }).sort().join(','), codes: l.map(function (x) { return x.code; }), text: shownName(n) + ' has ' + l.length + ' tests for ' + testName(c.course, c.unit, c.scope, c.scopeName) + ' (' + l.map(function (x) { return hm(x.started) + '–' + hm(x.finished) + (x.points != null ? ', ' + x.points + ' / ' + x.of : ''); }).join('; ') + ').',
@@ -538,12 +543,12 @@ function flags(c) {
   // else starts within half an hour of each other) holding at least 60% of the class's records. Two real sittings are one
   // note; a test alone in its own opening is a note (a make-up?).
   var med = function (v) { v = v.slice().sort(function (p, q) { return p - q; }); var m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
-  var days = {}; mineRecs.filter(here).filter(function (x) { return x.started != null; }).forEach(function (x) { var d = new Date(x.started), k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); (days[k] = days[k] || []).push(x); });
+  var days = dict(); mineRecs.filter(here).filter(function (x) { return x.started != null; }).forEach(function (x) { var d = new Date(x.started), k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); (days[k] = days[k] || []).push(x); });
   Object.keys(days).forEach(function (k) {
     var l = days[k]; if (l.length < 5) return;
     // groups: by opening where every record has one, else by start times (a gap of over 30 minutes starts a new group)
     // groups: the same opening (where every record has one) AND starts within half an hour of each other
-    var groups = [], byOpen = l.every(function (x) { return x.opened != null; }), go = {};
+    var groups = [], byOpen = l.every(function (x) { return x.opened != null; }), go = dict();
     l.forEach(function (x) { var o = byOpen ? String(x.opened) : '-'; (go[o] = go[o] || []).push(x); });
     Object.keys(go).forEach(function (o) { var srt = go[o].slice().sort(function (p, q) { return p.started - q.started; }), g = [srt[0]]; for (var i = 1; i < srt.length; i++) { if (srt[i].started - srt[i - 1].started > 30 * 60000) { groups.push(g); g = []; } g.push(srt[i]); } groups.push(g); });
     groups.sort(function (p, q) { return q.length - p.length; });
@@ -572,7 +577,7 @@ function flags(c) {
       todo: 'Open the test: its timeline shows where the time went.' }); });
   });
   // records of this class for another test, or another course
-  var other = {}; mineRecs.filter(function (x) { return !(x.course === c.course && x.unit === c.unit); }).forEach(function (x) { var k = testKey(x.course, x.unit, x.scope); var o = other[k] = other[k] || { scope: x.scope || '', scopeName: x.scopeName || '', course: x.course, unit: x.unit, n: 0, codes: [] }; o.n++; o.codes.push(x.code); });
+  var other = dict(); mineRecs.filter(function (x) { return !(x.course === c.course && x.unit === c.unit); }).forEach(function (x) { var k = testKey(x.course, x.unit, x.scope); var o = other[k] = other[k] || { scope: x.scope || '', scopeName: x.scopeName || '', course: x.course, unit: x.unit, n: 0, codes: [] }; o.n++; o.codes.push(x.code); });
   Object.keys(other).forEach(function (k) { var o = other[k]; push({ kind: 'other', level: 'info', course: o.course, unit: o.unit, scope: o.scope, scopeName: o.scopeName, n: o.n, uniq: k + ':' + o.codes.sort().join(','), text: (o.n === 1 ? '1 test' : o.n + ' tests') + ' turned in here ' + (o.n === 1 ? 'is' : 'are') + ' for ' + testName(o.course, o.unit, o.scope, o.scopeName) + ', not ' + testName(c.course, c.unit, c.scope, c.scopeName) + '.',
     todo: (COURSES[o.course] && COURSES[o.course].prep !== c.prep ? 'That is the other course\'s test: the student may have opened the wrong one. ' : '') + 'Open ' + testName(o.course, o.unit, o.scope, o.scopeName) + ' to see ' + (o.n === 1 ? 'it' : 'them') + '.' }); });
   // tests nobody turned in, of this test (with what the record shows of when and where it was taken)

@@ -3235,13 +3235,17 @@ document.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; docu
 const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 // really reachable: rendered, and not tucked inside a closed <details> (its own <summary> is)
 const tabbable = el => { if (el.type === 'file' || el.classList.contains('hidden')) return false; const d = el.closest('details:not([open])'); if (d && !(el.tagName === 'SUMMARY' && el.parentElement === d)) return false; return el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null; };
+// The dialog is named by its header's h2 (or "Dialog" when it has none). Done again whenever its contents change: many dialogs
+// redraw their innerHTML while open, and the new h2 had no id, so aria-labelledby named nothing (outside review, 29 Nov 2026).
+function nameModal() { const m = $('#modal'); const h = m.querySelector('.panel header h2'); if (h) { if (!h.id) h.id = 'mTitle'; m.setAttribute('aria-labelledby', h.id); m.removeAttribute('aria-label'); } else { m.removeAttribute('aria-labelledby'); m.setAttribute('aria-label', 'Dialog'); } }
 let modalOpener = null, modalOpenerId = null, lastOutside = null;
 document.addEventListener('focusin', e => { if (!e.target.closest('#modal')) lastOutside = e.target; });   // the observer runs after the opener may have focused an input, so remember the last focus outside the dialog
 new MutationObserver(() => {
   const m = $('#modal'); const open = !m.classList.contains('hidden');
-  if (open && !m._open) { m._open = true; modalOpener = lastOutside; modalOpenerId = modalOpener && modalOpener.id; setTimeout(() => { if (m.classList.contains('hidden')) return; const panel = m.querySelector('.panel'); if (!panel) return; const h = panel.querySelector('header h2'); if (h) { h.id = h.id || 'mTitle'; m.setAttribute('aria-labelledby', h.id); m.removeAttribute('aria-label'); } panel.tabIndex = -1; (panel.querySelector('[data-autofocus]') || panel).focus({ preventScroll: true }); }, 0); }   // a dialog may name the button to start on (Tests' Delete: Cancel)
+  if (open && !m._open) { m._open = true; modalOpener = lastOutside; modalOpenerId = modalOpener && modalOpener.id; setTimeout(() => { if (m.classList.contains('hidden')) return; const panel = m.querySelector('.panel'); if (!panel) return; nameModal(); panel.tabIndex = -1; (panel.querySelector('[data-autofocus]') || panel).focus({ preventScroll: true }); }, 0); }   // a dialog may name the button to start on (Tests' Delete: Cancel)
   else if (!open && m._open) { m._open = false; const el = modalOpener, id = modalOpenerId; modalOpener = null; setTimeout(() => { const target = el && el.isConnected ? el : (id ? $('#' + id) : null); if (target && !target.closest('#modal')) { try { target.focus({ preventScroll: true }); } catch (e) {} } }, 0); }   // the close usually re-renders, so fall back to the opener's id
 }).observe($('#modal'), { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(nameModal).observe($('#modal'), { childList: true, subtree: true });   // only the tree: the id and aria attributes nameModal sets are attribute changes, so no loop
 document.addEventListener('keydown', e => {
   const m = $('#modal'); const open = !m.classList.contains('hidden');
   if (e.key === 'Tab' && open) { const items = [...m.querySelectorAll(FOCUSABLE)].filter(tabbable); if (!items.length) return; const i = items.indexOf(document.activeElement); if (e.shiftKey && (i <= 0)) { e.preventDefault(); items[items.length - 1].focus(); } else if (!e.shiftKey && (i === -1 || i === items.length - 1)) { e.preventDefault(); items[0].focus(); } return; }

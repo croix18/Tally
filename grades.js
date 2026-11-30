@@ -44,7 +44,7 @@ const isExtraCredit = (sec, g, a) => a.max === 0 || (a.max == null && !!(sec._ec
 // NHI counts as 0 over the full possible; excused/blank cells are left out; empty categories re-weight the rest.
 function computeGrade(sec, i, over, mapOverride) {
   const gb = sec.grades; if (!gb) return null;
-  const g = gradingFor(sec.prep); const cats = {}; (sec._cats || g.cats).forEach(c => cats[c.name] = { earned: 0, possible: 0, w: c.w, n: 0 });   // a kept quarter keeps its own weights
+  const g = gradingFor(sec.prep); const cats = Object.create(null); (sec._cats || g.cats).forEach(c => cats[c.name] = { earned: 0, possible: 0, w: c.w, n: 0 });   // a kept quarter keeps its own weights; no prototype: a category named "constructor" or "toString" must not find Object.prototype's (outside review, 29 Nov 2026)
   gb.assignments.forEach(a => {
     // Focus: an assignment worth 0 points is extra credit: its points add to the category and nothing is added to the
     // possible (Focus's own help page for teachers; until 14 Nov 2026 Tally dropped these columns). A column whose
@@ -365,9 +365,14 @@ function openGbQuestions(s0) {
         <div class="rp-actions"><button class="pill" id="mCancel">Done</button></div></div></div>`;
     const close = () => { m.classList.add('hidden'); m.innerHTML = ''; render(); };
     m._cancel = close; $('#mClose').onclick = close; $('#mCancel').onclick = close; m.onclick = e => { if (e.target === m) close(); };
-    const set = fn => { const snap = gradingSnap(s0.prep); fn(); regradeCourse(s0.prep); save(); draw(); gradingUndoToast(s0.prep, snap, 'Saved for every ' + esc(course) + ' class.'); };
-    m.querySelectorAll('[data-code]').forEach(b => b.onclick = () => set(() => { if (g.codes[b.dataset.code] === b.dataset.rule) delete g.codes[b.dataset.code]; else g.codes[b.dataset.code] = b.dataset.rule; }));
-    m.querySelectorAll('[data-ec]').forEach(b => b.onclick = () => set(() => { const v = b.dataset.rule === 'ec'; if (g.ec[b.dataset.ec] === v) delete g.ec[b.dataset.ec]; else g.ec[b.dataset.ec] = v; }));
+    // draw() replaces the dialog, so the chip just pressed is gone: focus goes back to its twin (same code or column, same rule:
+    // dataset values compared, no selector built from the outside string) and the list keeps its scroll (outside review, 29 Nov 2026)
+    const set = (b, fn) => { const snap = gradingSnap(s0.prep); const key = b.dataset.code != null ? 'code' : 'ec', val = b.dataset[key], rule = b.dataset.rule, top = (m.querySelector('.panel .body') || {}).scrollTop || 0;
+      fn(); regradeCourse(s0.prep); save(); draw();
+      const bd = m.querySelector('.panel .body'); if (bd) bd.scrollTop = top; const twin = [...m.querySelectorAll('[data-' + key + ']')].find(x => x.dataset[key] === val && x.dataset.rule === rule); if (twin) twin.focus({ preventScroll: true });
+      gradingUndoToast(s0.prep, snap, 'Saved for every ' + esc(course) + ' class.'); };
+    m.querySelectorAll('[data-code]').forEach(b => b.onclick = () => set(b, () => { if (g.codes[b.dataset.code] === b.dataset.rule) delete g.codes[b.dataset.code]; else g.codes[b.dataset.code] = b.dataset.rule; }));
+    m.querySelectorAll('[data-ec]').forEach(b => b.onclick = () => set(b, () => { const v = b.dataset.rule === 'ec'; if (g.ec[b.dataset.ec] === v) delete g.ec[b.dataset.ec]; else g.ec[b.dataset.ec] = v; }));
   };
   draw();
 }
@@ -530,7 +535,8 @@ function scatterSVG(pts, w, h, color) {
   // extra credit can put a test average over 100%: the axis goes up to meet it rather than drawing above the chart
   const top = Math.max(100, ...pts.map(p => Math.ceil(p.tests / 10) * 10));
   const X = x => 40 + Math.max(0, Math.min(100, x)) / 100 * (w - 56), Y = y => h - 36 - Math.max(0, Math.min(top, y)) / top * (h - 48);
-  let s = `<svg class="scatter" viewBox="0 0 ${w} ${h}"${color ? ` style="--cc:${color}"` : ''} role="group" aria-label="IXL at goal against the same units' assessment average, one dot per student: choose a dot for the name">`;
+  // a guard, not the fix of a live bug (outside review, 29 Nov 2026): the one caller passes classColor()'s fixed palette, but only a hex color reaches the style attribute
+  let s = `<svg class="scatter" viewBox="0 0 ${w} ${h}"${color && /^#[0-9a-f]{3,8}$/i.test(color) ? ` style="--cc:${color}"` : ''} role="group" aria-label="IXL at goal against the same units' assessment average, one dot per student: choose a dot for the name">`;
   [0, 50, 100].forEach(v => { s += `<line x1="${X(v)}" y1="${Y(0)}" x2="${X(v)}" y2="${Y(top)}" class="gl"/><text x="${X(v)}" y="${h - 20}" text-anchor="middle" class="tl">${v}%</text>`; });
   [0, top / 2, top].forEach(v => { s += `<line x1="${X(0)}" y1="${Y(v)}" x2="${X(100)}" y2="${Y(v)}" class="gl"/><text x="${X(0) - 6}" y="${Y(v) + 4}" text-anchor="end" class="tl">${Math.round(v)}</text>`; });
   s += `<text x="${(X(0) + X(100)) / 2}" y="${h - 4}" text-anchor="middle" class="al">IXL at goal, matched units</text><text transform="translate(10 ${(Y(0) + Y(top)) / 2}) rotate(-90)" text-anchor="middle" class="al">unit assessment score</text>`;
@@ -556,7 +562,7 @@ function wireScatter(wrap, pts, open) {
     pop.innerHTML = ps.map(p => `<div class="scone"><button class="linkbtn" data-open="${p.i}" title="Open this student's page">${esc(p.label)}</button><small>IXL ${Math.round(p.ixl)}% at goal · assessments ${Math.round(p.tests)}% · Unit${p.units.length === 1 ? '' : 's'} ${p.units.join(', ')}</small></div>`).join('');
     pop.dataset.pt = ids; pop.hidden = false;
     const dot = (g || el).querySelector('.pt') || el; const d = dot.getBoundingClientRect(), b = sc.getBoundingClientRect(); const half = pop.offsetWidth / 2;
-    pop.style.left = Math.max(half + 2, Math.min(b.width - half - 2, d.left + d.width / 2 - b.left)) + 'px';
+    pop.style.left = (b.width - half - 2 < half + 2 ? b.width / 2 : Math.max(half + 2, Math.min(b.width - half - 2, d.left + d.width / 2 - b.left))) + 'px';   // a card wider than the chart is centered: the lower bound used to win and push it off the right edge (outside review, 29 Nov 2026)
     const above = d.top - b.top - pop.offsetHeight - 8; pop.style.top = (above >= -40 ? above : d.bottom - b.top + 8) + 'px';
   };
   sc.onclick = e => { const o = e.target.closest('[data-open]'); if (o) { const p = byI.get(Number(o.dataset.open)); if (p) open(p); return; } const d = e.target.closest('[data-pt]'); if (d && !d.classList.contains('scpop')) show(d); else if (!e.target.closest('.scpop')) shut(); };

@@ -27,10 +27,12 @@ function inflateRaw(src) {
     for (let i = 0; i < n; i++) if (lengths[i]) symbols[offs[lengths[i]]++] = i;
     return { counts, symbols };
   }
+  // Malformed input throws instead of decoding to garbage (outside review, 29 Nov 2026): a code longer than 15 bits read
+  // t.counts[16] (undefined), the loop ended on NaN and the caller wrote `undefined` into the output.
   function decodeSym(t) {
     let sum = 0, cur = 0, len = 0;
-    do { cur = 2 * cur + bit(); len++; sum += t.counts[len]; cur -= t.counts[len]; } while (cur >= 0);
-    return t.symbols[sum + cur];
+    for (;;) { cur = 2 * cur + bit(); len++; sum += t.counts[len]; cur -= t.counts[len]; if (cur < 0) break; if (len >= 15) throw new Error('inflate: bad Huffman code'); }
+    const s = t.symbols[sum + cur]; if (s === undefined) throw new Error('inflate: bad Huffman code'); return s;
   }
   const LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
   const LEXT  = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
@@ -57,10 +59,11 @@ function inflateRaw(src) {
       if (sym < 256) { ensure(1); out[outLen++] = sym; }
       else if (sym === 256) return;
       else {
-        const li = sym - 257;
+        const li = sym - 257; if (li > 28) throw new Error('inflate: bad length code');
         const len = LBASE[li] + bits(LEXT[li]);
-        const di = decodeSym(dist);
+        const di = decodeSym(dist); if (di > 29) throw new Error('inflate: bad distance');
         const d = DBASE[di] + bits(DEXT[di]);
+        if (d > outLen) throw new Error('inflate: bad distance');   // reaches before the start of the output: used to copy undefined, i.e. zeros (outside review, 29 Nov 2026)
         ensure(len);
         for (let i = 0; i < len; i++) { out[outLen] = out[outLen - d]; outLen++; }
       }
@@ -72,23 +75,30 @@ function inflateRaw(src) {
     const type = bits(2);
     if (type === 0) {
       bitBuf = 0; bitCnt = 0;
-      const len = src[pos] | (src[pos + 1] << 8); pos += 4;
+      // LEN, its complement NLEN, and the data must all be inside the input (outside review, 29 Nov 2026: a cut-off file copied short and carried on)
+      if (pos + 4 > src.length) throw new Error('inflate: unexpected end of data');
+      const len = src[pos] | (src[pos + 1] << 8), nlen = src[pos + 2] | (src[pos + 3] << 8); pos += 4;
+      if ((len ^ 0xFFFF) !== nlen) throw new Error('inflate: bad stored block');
+      if (pos + len > src.length) throw new Error('inflate: unexpected end of data');
       ensure(len); out.set(src.subarray(pos, pos + len), outLen); outLen += len; pos += len;
     } else if (type === 1) {
       const [l, d] = fixedTrees(); inflateBlock(l, d);
     } else if (type === 2) {
       const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+      if (hlit > 286 || hdist > 30) throw new Error('inflate: bad code lengths');   // outside review, 29 Nov 2026
       const cl = new Uint8Array(19);
       for (let i = 0; i < hclen; i++) cl[CLORDER[i]] = bits(3);
       const clt = buildTree(cl, 19);
       const lengths = new Uint8Array(hlit + hdist);
-      for (let i = 0; i < hlit + hdist;) {
+      let i = 0;
+      while (i < hlit + hdist) {
         const sym = decodeSym(clt);
         if (sym < 16) lengths[i++] = sym;
-        else if (sym === 16) { const prev = lengths[i - 1]; let r = 3 + bits(2); while (r--) lengths[i++] = prev; }
+        else if (sym === 16) { if (i === 0) throw new Error('inflate: bad code lengths'); const prev = lengths[i - 1]; let r = 3 + bits(2); while (r--) lengths[i++] = prev; }
         else if (sym === 17) { let r = 3 + bits(3); while (r--) lengths[i++] = 0; }
         else { let r = 11 + bits(7); while (r--) lengths[i++] = 0; }
       }
+      if (i > hlit + hdist) throw new Error('inflate: bad code lengths');   // a repeat ran past the declared lengths: Uint8Array dropped the extra writes
       const lt = buildTree(lengths.subarray(0, hlit), hlit);
       const dt = buildTree(lengths.subarray(hlit), hdist);
       inflateBlock(lt, dt);
@@ -107,13 +117,15 @@ function readZip(buf) {
   const count = dv.getUint16(eocd + 10, true);
   let p = dv.getUint32(eocd + 16, true);
   if (p === 0xFFFFFFFF || count === 0xFFFF) throw new Error('ZIP64 archives are not supported (this file is unusually large)');
-  const entries = {};
+  const entries = Object.create(null);   // member names are outside strings: a name like "constructor" must not find Object.prototype's (outside review, 29 Nov 2026)
   for (let i = 0; i < count; i++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('Bad zip central directory');
+    // a cut-off or lying directory throws this message, not DataView's raw RangeError (outside review, 29 Nov 2026)
+    if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('Bad zip central directory');
     const method = dv.getUint16(p + 10, true);
     const csize = dv.getUint32(p + 20, true);
     const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
     const loc = dv.getUint32(p + 42, true);
+    if (p + 46 + nlen > u8.length) throw new Error('Bad zip central directory');
     const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
     entries[name] = { method, csize, loc };
     p += 46 + nlen + elen + clen;
@@ -122,8 +134,10 @@ function readZip(buf) {
     names: Object.keys(entries),
     read(name) {
       const e = entries[name]; if (!e) return null;
+      if (e.loc + 30 > u8.length) throw new Error('Bad zip entry');
       const nlen = dv.getUint16(e.loc + 26, true), elen = dv.getUint16(e.loc + 28, true);
       const start = e.loc + 30 + nlen + elen;
+      if (start + e.csize > u8.length) throw new Error('Bad zip entry');
       const data = u8.subarray(start, start + e.csize);
       if (e.method === 0) return data;
       if (e.method === 8) return inflateRaw(data);
@@ -206,7 +220,10 @@ function xlsxToRows(buf) {
 // export with a line break inside a quoted header cell used to be cut at the line break (review, 14 Nov 2026: Focus's
 // "Title / N Points / Assigned / Due" headers became a fake student and lost their points), and a comma file with one
 // tab somewhere near the top was read as tab-separated.
-function sniffDelim(text) { let q = false, tabs = 0, commas = 0; for (let i = 0; i < text.length; i++) { const ch = text[i]; if (ch === '"') { if (q && text[i + 1] === '"') i++; else q = !q; } else if (!q) { if (ch === '\t') tabs++; else if (ch === ',') commas++; else if (ch === '\n' || ch === '\r') { if (tabs + commas) break; } } } return tabs > commas ? '\t' : ','; }
+// A quote opens a quoted field only at the start of a field (spaces allowed before it); one in the middle of an unquoted
+// field is a literal character (outside review, 29 Nov 2026: an inch mark, `5" ruler`, swallowed delimiters and line
+// breaks up to the next quote and could eat rows). sniffDelim follows the same rule so the two read the same record.
+function sniffDelim(text) { let q = false, start = true, tabs = 0, commas = 0; for (let i = 0; i < text.length; i++) { const ch = text[i]; if (q) { if (ch === '"') { if (text[i + 1] === '"') i++; else q = false; } } else if (ch === '"' && start) { q = true; start = false; } else if (ch === '\t') { tabs++; start = true; } else if (ch === ',') { commas++; start = true; } else if (ch === '\n' || ch === '\r') { if (tabs + commas) break; start = true; } else if (ch !== ' ') start = false; } return tabs > commas ? '\t' : ','; }
 function csvToRows(text, delim) {
   if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
   delim = delim || sniffDelim(text);
@@ -216,7 +233,7 @@ function csvToRows(text, delim) {
     if (q) {
       if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
       else field += ch;
-    } else if (ch === '"') q = true;
+    } else if (ch === '"' && field.trim() === '') q = true;
     else if (ch === delim) { row.push(field); field = ''; }
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
