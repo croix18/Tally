@@ -1270,10 +1270,14 @@ merged: the mrshaffer.org download still serves main.** The item-by-item table i
   23 wrong on the real class). Maps keyed by assignment names are prototype-free (`dict()` / `asDict()` in grades.js;
   `gradingFor` converts saved ones in place); `computeGrade` and `catIn` read a caller's or an archive's map by own keys.
   Kept quarters' maps no longer drop those names on load. ExamCore `readRecord`/`flags`, the Quickview reader and
-  `ixlList`'s counter use null-prototype maps. **Keep to it:** a new map keyed by names from a file is `dict()`, not `{}`.
+  `ixlList`'s counter use null-prototype maps. Counter-review (30 Nov, `1579b5f`): the quickest path, every what-if
+  (student page, Show student, weekly report, conference form), the Focus-code what-ifs and See why now use `dict()` too
+  (a column named `constructor` was never offered as a retake), and an old settings backup keeps every name in the grading
+  maps. **Keep to it:** a new map keyed by names from a file is `dict()`, not `{}`.
 - **CSV quotes (item 4).** A quote opens a quoted cell only at the start of a cell (also in `sniffDelim`); a quote that
   never closes is an error naming its line. Every fixture reads exactly as before.
-- **Screens:** all-zero weights block Save with a reason (no clamping; item 6); the data-set editor works on a copy until
+- **Screens:** all-zero weights block Save with a reason (no clamping; item 6); weight only on categories with no graded
+  work in any class of the course names them and says every grade would be blank (Save stays: Focus shows none either); the data-set editor works on a copy until
   Save (item 7); Overview cards describe their four numbers to screen readers (`aria-describedby`, pixel-identical; 8.1);
   category menus are labelled (8.2); `#app`/`#empty` are `role="main"` (8.4); the dialog observer also watches
   redraws: it re-links the title (it pointed at nothing after a redraw) and puts focus back on the same control, the
