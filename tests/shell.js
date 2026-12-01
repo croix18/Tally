@@ -68,12 +68,12 @@ let B = null;
   check(await p.locator('#bar #btnPrint, #bar #moreBtn, #bar #openGrades').count() === 0 && await p.locator('#chead #actBtn').count() === 1, 'the grid bar keeps only Working in; everything else is behind Actions on the class header');
   await p.click('#actBtn'); await p.waitForTimeout(200);
   const menu = await p.$$eval('#actMenu button', bs => bs.map(b => b.firstChild.textContent.trim()));
-  check(menu.join(' | ').replace(/Close Quarter \d/, 'Quarters') === 'Copy Unit 3 to Focus | What changed this week | Quarters | Board save | Class settings', 'Actions: Copy the unit being worked in, What changed, the quarters, Board save, Class settings (Print and Signed reports are the Reports tab): ' + menu.join(' | '));
+  check(menu.join(' | ').replace(/Close Quarter \d/, 'Quarters') === 'Copy Unit 3 to Focus | What changed this week | Quarters | Board save | Class lists… | Class settings', 'Actions: Copy the unit being worked in, What changed, the quarters, Board save, Class lists (1 Dec 2026), Class settings (Print and Signed reports are the Reports tab): ' + menu.join(' | '));
   await p.click('#mDigest'); await p.waitForTimeout(400); check(/What changed/.test(await p.textContent('#modal')), 'What changed opens from it'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   await p.click('#actBtn'); await p.waitForTimeout(150); await p.click('#mSettings'); await p.waitForTimeout(400); check((await where()).mode === 'settings' && await p.locator('#bar #stabs [data-stab="class"]').count() === 1 && await p.locator('.spage #secLabel').count() === 1 && (await where()).rail === '2nd Period', 'Class settings opens the Settings page on this class'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   await p.click('#btnHome'); await p.waitForTimeout(300); await p.click('#actBtn'); await p.waitForTimeout(200);
   const menuAll = await p.$$eval('#actMenu button', bs => bs.map(b => b.firstChild.textContent.trim()).join(' | ').replace(/Close Quarter \d/, 'Quarters'));
-  check(menuAll === 'Quarters | Board save | Full save | Settings', 'All classes has the Tally-wide actions: ' + menuAll); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  check(menuAll === 'Quarters | Board save | Full save | Class lists… | Settings', 'All classes has the Tally-wide actions: ' + menuAll); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   // the inbox: the Overview's list, the rail's counts and the class's own list are one list
   const ov = await p.evaluate(() => [...document.querySelectorAll('#hAtt .hatt li.warn')].length);
   check(ov === sumW && await p.locator('#rail #btnHome .n').textContent() === String(sumW), 'the Overview lists ' + ov + ' things to fix, the number on the rail');

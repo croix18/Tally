@@ -87,6 +87,7 @@ function migrate() {
     curUnitTouched: { acc: !!(st.curUnitTouched && st.curUnitTouched.acc), on: !!(st.curUnitTouched && st.curUnitTouched.on) },
     privacy: [0, 1, 2, 5, 10, 15].includes(st.privacy) ? st.privacy : 5,   // minutes without a touch before the privacy screen blurs Tally (0 = off)
     autosave: [0, 5, 10, 15, 30].includes(st.autosave) ? st.autosave : 10,   // minutes, where the page keeps nothing (Google Sites)
+    classLists: st.classLists === 'full' ? 'full' : 'first',   // Class lists (1 Dec 2026): first names only, or first and last
     teacherName: typeof st.teacherName === 'string' ? st.teacherName.slice(0, 80) : '', gradeLevel: typeof st.gradeLevel === 'string' ? st.gradeLevel.slice(0, 4) : '', courseNames: { acc: st.courseNames && typeof st.courseNames.acc === 'string' ? st.courseNames.acc.slice(0, 80) : '', on: st.courseNames && typeof st.courseNames.on === 'string' ? st.courseNames.on.slice(0, 80) : '' } };   // the conference form's header   // the unit each course is working in: everything up to it is assigned, later units are gathered under Ahead   // on-level starts with two review units that aren't assigned; accelerated assigns Unit 1 (a subset of its skills: use the Focus check's skip offer)
   state.pendingCfg = state.pendingCfg || {};
   state.exam = cleanExam(state.exam);   // Tests: Tally's keys, the site's keys, the form's responses (exams.js)
@@ -2084,9 +2085,9 @@ function renderChead() {
      Tally-wide ones. Print and Signed reports left the menu for the Reports tab (phase 4). */
   const qd = quarterDue(); const item = (id, label, small) => `<button id="${id}">${label}${small ? `<small>${esc(small)}</small>` : ''}</button>`;
   const actions = all
-    ? `${item('mQuarters', qd ? `Close ${esc(Q_NAMES[qd - 1])}` : 'Quarters', qd ? 'ended ' + fmtDate(quarters().ends[qd - 1]) : '')}<hr>${item('mBoardSave', 'Board save', 'no names')}${item('mFullSave', 'Full save')}<hr>${item('mSettings', 'Settings')}`
+    ? `${item('mQuarters', qd ? `Close ${esc(Q_NAMES[qd - 1])}` : 'Quarters', qd ? 'ended ' + fmtDate(quarters().ends[qd - 1]) : '')}<hr>${item('mBoardSave', 'Board save', 'no names')}${item('mFullSave', 'Full save')}<hr>${item('mClassLists', 'Class lists…', 'names for Deckhand')}${item('mSettings', 'Settings')}`
     : (() => { const s = state.sections[state.active]; const u = unitsOf(s).find(u => u.current);
-      return `${u && !s.placeholder ? item('mCopy', `Copy ${esc(u.short)} to Focus`, s.receipts && s.receipts[u.name] ? 'copied ' + fmtDate(localDayOf(s.receipts[u.name].at)) : '') : ''}${item('mDigest', 'What changed this week')}<hr>${item('mQuarters', qd ? `Close ${esc(Q_NAMES[qd - 1])}` : 'Quarters', qd ? 'ended ' + fmtDate(quarters().ends[qd - 1]) : '')}${item('mBoardSave', 'Board save', 'no names')}<hr>${item('mSettings', 'Class settings', 'roster, goal')}`; })();
+      return `${u && !s.placeholder ? item('mCopy', `Copy ${esc(u.short)} to Focus`, s.receipts && s.receipts[u.name] ? 'copied ' + fmtDate(localDayOf(s.receipts[u.name].at)) : '') : ''}${item('mDigest', 'What changed this week')}<hr>${item('mQuarters', qd ? `Close ${esc(Q_NAMES[qd - 1])}` : 'Quarters', qd ? 'ended ' + fmtDate(quarters().ends[qd - 1]) : '')}${item('mBoardSave', 'Board save', 'no names')}<hr>${item('mClassLists', 'Class lists…', 'names for Deckhand')}${item('mSettings', 'Class settings', 'roster, goal')}`; })();
   const actBtn = `<div class="more actWrap"><button class="pill toggle" id="actBtn" aria-haspopup="true" aria-expanded="false">Actions ${ico('down')}</button><div class="menu hidden" id="actMenu">${actions}</div></div>`;
   if (all) {
     const n = state.order.length; const studs = state.order.reduce((a, k) => a + classStudents(state.sections[k]).length, 0);
@@ -2109,7 +2110,7 @@ function renderChead() {
   wireMenu($('#actBtn'), $('#actMenu'), () => keepInside($('#actMenu')));
   const sNow = all ? null : state.sections[state.active]; const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
   on('#mCopy', () => copyUnit(sNow, unitsOf(sNow).find(u => u.current))); on('#mDigest', () => openDigest(sNow));
-  on('#mQuarters', openQuarters); on('#mBoardSave', () => saveBoardFile()); on('#mFullSave', () => saveFull()); on('#mSettings', () => { if (view.mode === 'settings') return; openSettings(sNow ? sNow.key : undefined); });
+  on('#mQuarters', openQuarters); on('#mBoardSave', () => saveBoardFile()); on('#mFullSave', () => saveFull()); on('#mClassLists', openClassLists); on('#mSettings', () => { if (view.mode === 'settings') return; openSettings(sNow ? sNow.key : undefined); });
 }
 /* The class's inbox (7 Nov 2026, phase 2 of the navigation redesign): the one list of things to fix and notes, the same
    items the Overview groups and the rail counts, here with the fuller sentence and the button that fixes each. Above
@@ -2406,15 +2407,99 @@ function legacyCopy(text) {
   let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); return ok;
 }
 // When nothing can reach the clipboard (a file opened from a file manager on Android, say), show the column to copy by hand.
-function showCopyBox(text, title) {
+function showCopyBox(text, title, into) {   // into: where the text goes, when it isn't a Focus column (Class lists: "a Deckhand roster box")
   const m = $('#modal'); m.classList.remove('hidden'); m.classList.add('private');
   m.innerHTML = `<div class="panel narrow"><header><h2>Copy by hand</h2><button id="mClose" aria-label="Close">×</button></header>
-    <div class="body one"><p>This browser wouldn't let Tally write to the clipboard (it happens when the file is opened from a file manager instead of a web address). Tap <b>Select all</b>, then copy, and paste into the Focus column <b>${esc(title)}</b>.</p>
+    <div class="body one"><p>This browser wouldn't let Tally write to the clipboard (it happens when the file is opened from a file manager instead of a web address). Tap <b>Select all</b>, then copy, and paste into ${into ? esc(into) : `the Focus column <b>${esc(title)}</b>`}.</p>
       <textarea id="copyBox" readonly style="width:100%;min-height:220px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px">${esc(text)}</textarea>
       <div class="rp-actions"><button class="pill" id="copySel">Select all</button><button class="pill pale" id="mCancel">Close</button></div></div></div>`;
   const close = () => { m.classList.add('hidden'); m.innerHTML = ''; };
   m._cancel = close; $('#mClose').onclick = close; $('#mCancel').onclick = close; m.onclick = e => { if (e.target === m) close(); };
   $('#copySel').onclick = () => { const ta = $('#copyBox'); ta.focus(); ta.select(); try { ta.setSelectionRange(0, text.length); } catch (e) {} };
+}
+/* ---------- Class lists (1 Dec 2026) ----------
+   Croix: "can you have tally kick out both a roster with both first names only as well as a first and last name if I need
+   it. Let me toggle." Deckhand runs from his website now, with its own browser storage, so its name picker had no class
+   lists; the rosters live here. One dialog (Settings → Files, the Actions menu, the finder) shows every class's names as
+   they will leave, with the toggle (settings.classLists: 'first' | 'full'), Copy per class (one name per line), Copy all,
+   and one file for Deckhand (classListFile; Deckhand 7.68's Settings → Rosters → "Import a class list file…" fills its
+   period boxes from it by period number). An export, not a save: Tally keeps two saves, Full and Board.
+   The names: each class's own students (classStudents, the Students tab's list: Focus order, inactive rows already gone),
+   split and cased the way Seating shows them (splitDisplay + seatParts: a "Shown as" name wins; no middle name). First
+   names: students of one class who would print the same first name get as much of the last name as tells them apart
+   ("Ben M." / "Ben R.", then "Ben Ma." / "Ben Mi."), the whole last name as the last resort; only they do. A name never
+   carries a comma or a line break (the separators downstream) and is at most 40 characters. Under Hide names no name is
+   drawn, not even into the markup, and Copy and Download are off. Never from the Board, Show student or a Board save. */
+const CL_MARK = /\s*\((ID …\w+|\d+)\)$/;   // the mark uniqueNames gives two students of one name in a gradebook
+const clTidy = s => String(s || '').replace(/[,\r\n\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+const clCap = s => { const a = [...s]; return a.length > 40 ? a.slice(0, 40).join('').trim() : s; };
+function clParts(sec, display) {
+  const d = String(display || '').replace(CL_MARK, ''); const si = sec.seatInfo || {}; const own = k => Object.prototype.hasOwnProperty.call(si, k) ? si[k] : null;
+  const info = own(display) || own(d) || {};
+  const p = seatParts({ ...splitDisplay(d), nick: clTidy(info.nick), shownLast: clTidy(info.shownLast) });
+  return { first: clTidy(p.first), last: clTidy(p.last) };
+}
+function classListNames(sec, mode) {
+  const ps = classStudents(sec).map(d => clParts(sec, d)).filter(p => p.first || p.last);
+  if (mode === 'full') return ps.map(p => clCap(`${p.first} ${p.last}`.trim()));
+  const low = s => s.toLowerCase(); const by = new Map();
+  ps.forEach((p, i) => { const k = low(p.first || p.last); if (!by.has(k)) by.set(k, []); by.get(k).push(i); });
+  return ps.map((p, i) => {
+    const twins = by.get(low(p.first || p.last)).filter(j => j !== i); if (!twins.length || !p.first || !p.last) return clCap(p.first || p.last);
+    const L = p.last, others = twins.map(j => low(ps[j].last));
+    for (let k = 1; k < L.length; k++) { if (!/[\p{L}\p{N}]/u.test(L[k - 1])) continue; const pre = low(L.slice(0, k)); if (!others.some(o => o.startsWith(pre))) return clCap(`${p.first} ${L.slice(0, k)}.`); }   // never stop on an apostrophe or a space
+    return clCap(`${p.first} ${L}`);   // the same last name too (or one that starts the other): the whole of it
+  });
+}
+// Deckhand fills its boxes by period: the class's own period, else the one number in its name; none (or two) → not in the file
+function classListPeriod(sec) { const n = Number(sec.period); if (Number.isInteger(n) && n >= 1 && n <= 99) return n; const m = String(sec.label || '').match(/\d+/g); return m && m.length === 1 && +m[0] >= 1 && +m[0] <= 99 ? +m[0] : null; }
+function classLists(mode) {
+  rowCache = new Map();   // classStudents reads through the Students screen's cache: read every class fresh
+  const out = state.order.map((k, i) => ({ s: state.sections[k], i })).filter(x => x.s && !x.s.placeholder)
+    .map(({ s, i }) => ({ key: s.key, label: String(s.label || s.key), sec: s, period: classListPeriod(s), names: classListNames(s, mode), i })).filter(c => c.names.length);
+  out.sort((a, b) => (a.period == null) - (b.period == null) || (a.period || 0) - (b.period || 0) || a.i - b.i);
+  const taken = new Set(); out.forEach(c => { c.inFile = c.period != null && !taken.has(c.period); if (c.inFile) taken.add(c.period); });   // one class a period: Deckhand has one box for it
+  return out;
+}
+const classListName = mode => `Tally class lists (${mode === 'full' ? 'first and last' : 'first names'}).json`;
+function classListFile(mode, lists) {
+  return { tool: 'Tally', kind: 'class-lists', v: 1, made: localDay(new Date().toISOString()), names: mode === 'full' ? 'full' : 'first',
+    classes: (lists || classLists(mode)).filter(c => c.inFile).map(c => ({ period: c.period, label: c.label, names: c.names.slice() })) };
+}
+const classListsText = lists => lists.map(c => `${c.period != null ? 'Period ' + c.period : c.label}\n${c.names.join('\n')}`).join('\n\n');
+async function clCopy(text, msg) {
+  let ok = legacyCopy(text);   // synchronous first, while the tap still counts (the tablet)
+  if (!ok && window.isSecureContext && navigator.clipboard) { try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {} }
+  if (ok) toast(msg, false, 4500); else showCopyBox(text, '', 'a Deckhand roster box, or wherever the list goes');
+  return ok;
+}
+function openClassLists() {
+  if (state.board || document.body.classList.contains('lbMode') || document.body.classList.contains('showMode')) return;   // a teacher screen: never from a student-facing one
+  const m = $('#modal'); m.classList.remove('hidden'); m.classList.add('private'); $('#toast').classList.remove('show');
+  const close = () => { m.classList.add('hidden'); m.classList.remove('private'); m.innerHTML = ''; };
+  const draw = refocus => {
+    const mode = state.settings.classLists === 'full' ? 'full' : 'first', H = !!state.settings.hideNames; const lists = classLists(mode);
+    const body = m.querySelector('.body'); const top = body ? body.scrollTop : 0;
+    const out = lists.filter(c => !c.inFile), inFile = lists.length - out.length;
+    const why = c => c.period == null ? 'no period number in its name' : `another class is Period ${c.period}`;
+    const seg = `<div class="seg" id="clMode" role="group" aria-label="Names">${[['first', 'First names'], ['full', 'First and last']].map(([k, n]) => `<button data-clm="${k}" class="${mode === k ? 'on' : ''}" aria-pressed="${mode === k}">${n}</button>`).join('')}</div>`;
+    const card = (c, j) => `<section class="clCard" style="--cc:${classColor(c.sec)}" aria-label="${esc(c.label)}"><div class="clHead"><span class="dot"></span><b title="${esc(c.label)}">${esc(labShort(c.label))}</b><small>${plural(c.names.length, 'student')}</small><button class="pill pale small" data-clcopy="${j}" ${H ? 'disabled' : ''} aria-label="Copy ${esc(labShort(c.label))}">Copy</button></div>${H ? '' : `<ol class="clNames">${c.names.map(n => `<li>${esc(n)}</li>`).join('')}</ol>`}</section>`;
+    m.innerHTML = `<div class="panel clPanel"><header><h2>Class lists <span class="hsub">Every class's names, to paste or to open in Deckhand</span></h2><button id="mClose" aria-label="Close">×</button></header>
+      ${lists.length ? `<div class="body cl"><div class="clBar">${seg}<p class="ghint" id="clHint">${mode === 'full' ? 'First and last name, no middle names.' : 'Two students with the same first name get a last initial.'}</p></div>
+        ${H ? '<p class="warnline" id="clHidden">Names are hidden. Turn on Show names to see, copy or download the class lists.</p>' : ''}
+        <div class="clGrid">${lists.map(card).join('')}</div></div>
+      <footer><small class="ghint clNote" id="clNote">${out.length ? `Not in the Deckhand file: ${out.map(c => `${esc(labShort(c.label))} (${why(c)})`).join('; ')}.` : 'In Deckhand: Settings → Rosters → Import a class list file.'}</small><span class="spacer"></span><button class="pill pale" id="clCopyAll" ${H ? 'disabled' : ''}>Copy all</button><button class="pill" id="clSave" ${H || !inFile ? 'disabled' : ''}>Download for Deckhand</button></footer>`
+      : `<div class="body one"><p id="clEmpty">No class lists yet. Drop a Focus gradebook on Tally, or paste a roster in a class's Settings, first.</p><div class="rp-actions"><button class="pill pale" id="mCancel">Close</button></div></div>`}</div>`;
+    const nb = m.querySelector('.body'); if (nb) nb.scrollTop = top;
+    m._cancel = close; $('#mClose').onclick = close; const mc = $('#mCancel'); if (mc) mc.onclick = close; m.onclick = e => { if (e.target === m) close(); };
+    m.querySelectorAll('[data-clm]').forEach(b => b.onclick = () => { if (state.settings.classLists === b.dataset.clm) return; state.settings.classLists = b.dataset.clm; save(); draw(b.dataset.clm); });
+    if (refocus) { const b = m.querySelector(`[data-clm="${refocus}"]`); if (b) b.focus({ preventScroll: true }); }   // the toggle was redrawn under the finger: keep the focus on it
+    if (H) return;
+    m.querySelectorAll('[data-clcopy]').forEach(b => b.onclick = () => { const c = lists[+b.dataset.clcopy]; clCopy(c.names.join('\n'), `<b>${esc(c.label)}</b> copied: ${plural(c.names.length, 'name')}, one per line.`); });
+    const ca = $('#clCopyAll'); if (ca) ca.onclick = () => clCopy(classListsText(lists), `Copied ${plural(lists.length, 'class')}: a period line, then its names.`);
+    const sv = $('#clSave'); if (sv) sv.onclick = () => { const f = classListFile(mode, lists), name = classListName(mode); downloadJson(f, name); toast(`Saved <b>${esc(name)}</b>: ${plural(f.classes.length, 'class')}. In Deckhand: Settings → Rosters → Import a class list file.`, false, 6000); };
+  };
+  draw();
 }
 async function copyUnit(sec, unit) {
   if (sec.placeholder) { toast('Copy is disabled for this export because it has no student names.', true); return; }
@@ -2935,7 +3020,7 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
         <div class="field"><label>Copy puts on the clipboard</label><div class="seg" id="copyMode">${[['points', 'Points only'], ['names', 'Name + points'], ['ids', 'ID + points']].map(([k, n]) => `<button data-cm="${k}" class="${state.settings.copyMode === k ? 'on' : ''}">${n}</button>`).join('')}</div><p style="margin-top:4px">Roster students missing from IXL get a blank line so the column stays aligned. Students on a modified list get their own "out of" after the points.</p></div>
       </section>
       <section class="scope stab ${settingsTab === 'files' ? 'on' : ''}" data-stab="files">
-        <div class="scopeHead"><b>Files</b><span>saves, pages for the Board, this computer</span></div>
+        <div class="scopeHead"><b>Files</b><span>saves, class lists, pages for the Board, this computer</span></div>
         <h3>Saving</h3>
         <p class="ghint"><b>Full save</b>: everything, names and grades included. Keep it in your school Drive. <b>Board save</b>: only what the Race and Data Lab draw, no names. A Tally that opens it shows the Board and nothing else.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pill small" id="exportFull">Full save</button><button class="pill pale small" id="exportBoard">Board save</button><button class="pill pale small" id="importCfg">Open a save</button><input type="file" id="cfgFile" class="hidden"><small id="lastBk" class="ghint" style="margin:0">${state.lastBackup ? `Last full save ${esc(ageDays(localDay(state.lastBackup)) === 0 ? 'today' : fmtDate(localDay(state.lastBackup)))}.` : 'No full save from this browser yet.'}</small></div>
@@ -2948,6 +3033,9 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
         <h3 class="mt">Share</h3>
         <p class="ghint">The Race or the Data Lab as a page of its own. Class totals and values only, no names.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pill pale small" id="saveRace">Save Race</button><button class="pill pale small" id="saveLab">Save Data Lab</button></div>
+        <h3 class="mt">Class lists</h3>
+        <p class="ghint">Every class's names (first names, or first and last) to copy, or to open in Deckhand. Names only: not a save.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pill pale small" id="exportLists">Class lists…</button></div>
         <h3 class="mt">This computer</h3>
         ${(() => { const u = storageUse(); return `<p class="storeLine ${u.pct >= 80 ? 'full' : ''}" id="storeLine"><span class="storeBar"><i style="width:${Math.min(100, Math.max(2, u.pct))}%"></i></span>Storage: <b>${u.mb(u.total)} of about ${u.mb(u.quota)} MB</b> used in this browser${u.other > 20000 ? `: Tally ${u.mb(u.tally)} MB, other saved pages ${u.mb(u.other)} MB` : ''}.${u.pct >= 80 ? (u.other > u.tally ? ' Nearly full, mostly from other saved pages: save a backup, then clear those pages\' data.' : ' Nearly full: save a backup, then remove an old class or gradebook.') : ''}</p>`; })()}
         <p class="ghint">Everything Tally shows is saved in this browser. On a shared computer, clear it when you're done.</p>
@@ -3038,7 +3126,7 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
     drawPin(false); }
   m.querySelectorAll('[data-priv]').forEach(b => b.onclick = () => { state.settings.privacy = Number(b.dataset.priv); lastUse = Date.now(); save(); m.querySelectorAll('[data-priv]').forEach(x => x.classList.toggle('on', x === b)); });
   m.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { state.settings.autosave = Number(b.dataset.auto); save(); m.querySelectorAll('[data-auto]').forEach(x => x.classList.toggle('on', x === b)); renderKeep(); });
-  $('#exportBoard').onclick = () => saveBoardFile(); $('#exportFull').onclick = () => { saveFull(); const lb = $('#lastBk'); if (lb) lb.textContent = 'Last full save today.'; };
+  $('#exportBoard').onclick = () => saveBoardFile(); $('#exportLists').onclick = openClassLists; $('#exportFull').onclick = () => { saveFull(); const lb = $('#lastBk'); if (lb) lb.textContent = 'Last full save today.'; };
   $('#importCfg').onclick = () => $('#cfgFile').click();
   $('#cfgFile').onchange = async e => {
     const f = e.target.files[0]; if (!f) return; e.target.value = '';
@@ -3197,7 +3285,7 @@ function finderItems(q) {
   const qd = quarterDue(); act(qd ? `Close ${Q_NAMES[qd - 1]}` : 'Quarters', qd ? 'ended ' + fmtDate(quarters().ends[qd - 1]) : 'dates and closed quarters', () => openQuarters(), 'close quarter end');
   if (here) { const u = unitsOf(here).find(u => u.current); if (u && !here.placeholder) act(`Copy ${u.short} to Focus`, where, () => copyUnit(here, u), 'clipboard points');
     act('What changed this week', where, () => openDigest(here), 'digest'); act('Signed reports', `${where} · Reports`, () => { retEditing = null; openPrintMenu(here, false); }, 'back out'); act('Test dates', here.prep === 'acc' ? 'accelerated' : 'on-level', () => openTestDates(here.prep, () => render()), 'assessment'); }
-  act('Board save', 'no names', () => saveBoardFile(), 'file panel'); act('Full save', 'everything, for Drive', () => saveFull(), 'backup download');
+  act('Board save', 'no names', () => saveBoardFile(), 'file panel'); act('Class lists', 'names for Deckhand', () => openClassLists(), 'roster first names last names export copy deckhand'); act('Full save', 'everything, for Drive', () => saveFull(), 'backup download');
   act('Import', 'IXL and Focus exports', () => $('#file').click(), 'open file drop');
   act(state.settings.hideNames ? 'Show names' : 'Hide names', 'the eye button', () => $('#btnHide').click(), 'initials project'); act('Hide the screen now', 'privacy screen', () => setTimeout(() => veil('now'), 0), 'blur lock privacy away'); act(state.settings.details ? 'Details view off' : 'Details view on', 'every count and legend', () => { state.settings.details = !state.settings.details; save(); render(); }, 'dense');
   if (!qn) { const rank = { page: 0, action: 1, class: 2 }; return out.filter(it => it.kind in rank).sort((a, b) => rank[a.kind] - rank[b.kind]); }   // nothing typed: where you can go and what you can do, not the whole unit list

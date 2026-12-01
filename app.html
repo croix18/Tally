@@ -602,6 +602,16 @@ th.skill .rot{white-space:normal;width:auto;max-width:calc(var(--skw,56px) - 4px
 #modal .panel.narrow{width:min(560px,94vw)}
 #modal .body.one{display:block}
 #modal .body.one p{color:var(--navy);font-size:var(--t-m);font-weight:var(--w-reg);margin:0 0 12px}
+/* Class lists (1 Dec 2026): one card a class, the names in two columns, the toggle above, Copy all and Download in the footer */
+#modal .panel.clPanel{width:min(1000px,94vw)}
+#modal .body.cl{display:flex;flex-direction:column;gap:12px}
+.clBar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}#modal .clBar p.ghint{margin:0;color:var(--ink-soft)}#modal .body.cl p.warnline{margin:0}
+.clGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start}
+.clCard{border:1px solid var(--grid);border-radius:var(--r-m);padding:8px 10px 10px 14px;background:var(--white);min-width:0}
+.clHead{display:flex;align-items:center;gap:8px;margin:0 0 4px;min-width:0}.clHead .dot{width:10px;height:10px;border-radius:var(--r-pill);background:var(--cc);flex:none}
+.clHead b{font-weight:var(--w-heavy);color:var(--navy);font-size:var(--t-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.clHead small{color:var(--ink-soft);font-size:var(--t-s);font-weight:var(--w-med);white-space:nowrap}.clHead .pill{margin-left:auto;flex:none}
+.clNames{list-style:none;margin:0;padding:0;columns:2;column-gap:16px;font-size:var(--t-s);color:var(--navy)}.clNames li{padding:2px 0;break-inside:avoid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modal footer .clNote{margin:0;flex:1 1 260px;min-width:0}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
 .chip{background:var(--white);color:var(--navy);border:1px solid var(--grid);border-radius:var(--r-pill);font-weight:var(--w-bold);font-size:var(--t-s);padding:7px 14px;min-height:var(--h-m)}
 .chip.on{background:var(--navy);color:var(--white);border-color:var(--navy)}

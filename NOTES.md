@@ -2128,6 +2128,85 @@ The full suite: 78 suites, 2557 passed, 0 failed before the change (run on an un
 2582 passed, 0 failed after (the 25 new checks; `shipped-build.js` run with `ALLOW_DIRTY=1` because the commit came after
 the run). Implemented by a delegated Opus 5.5 session from a written spec; the diff was read and the suites run here.
 
+## Class lists: names for Deckhand (1 Dec 2026)
+
+Deckhand (his classroom board) runs from his website now, where it has its own browser storage, so its name picker had
+no class lists; Tally is where the rosters live. Croix: *"can you have tally kick out both a roster with both first names
+only as well as a first and last name if I need it. Let me toggle."*
+
+**What was built** (`openClassLists` and the helpers above it in `app.js`, after `showCopyBox`; CSS `.clPanel` / `.clCard` in
+`app.html`): one dialog, **Class lists**, with a two-option toggle **First names | First and last** (default First names),
+one card per class that has students, in period order (the period label, the student count, the names as they will
+leave), and three ways out: **Copy** per class (one name per line: Deckhand's roster boxes take commas or new lines),
+**Copy all** (a "Period N" line, its names, a blank line between classes; a class with no period number heads its block
+with its label), and **Download for Deckhand** (one file for every class). Copy goes through `legacyCopy` then the
+clipboard API, and falls back to `showCopyBox` (which now takes a third argument for where the text goes) as every other
+copy does; the file goes through `downloadJson`, the Full save's own path.
+- **Where it lives:** Actions → **Class lists…** (both a class's menu and All classes'), **Settings → Files** under its own
+  "Class lists" heading (after Share, before This computer; the Files tab's subtitle names it), and the search box
+  ("Class lists", an action). It is an export, not a save: the Files tab still offers exactly two saves, Full and Board,
+  and the button and its line never say "save".
+- **The toggle** is `settings.classLists` (`'first'` | `'full'`, anything else reads as first), in `migrate()`'s whitelist,
+  so it survives a reload and rides the Full save with the other settings. Not in the Board save (whose settings are a
+  list of their own and hold no names) and not in `workPrint()`: flipping it is a view choice, like Hide names and
+  Details view, so it does not count as unsaved work (and never sets off an autosave on the Google Site).
+- **The names** (`classListNames`): each class's own students as the Students tab lists them (`classStudents`: the roster
+  rows, which follow the Focus gradebook, in Focus order, plus any gradebook name the roster lacks; IXL-only names left
+  out; inactive rows were already dropped at import; a class with no roster lists its IXL names by last name, as its grid
+  does). The mark two same-name students carry in a gradebook ("(ID …1234)") is taken off. Split and cased by Seating's
+  helpers, `splitDisplay` + `seatParts` (`titleCase`: McDonald, O'Brien, De La Cruz, Smith-Jones; the same casing as
+  `niceName` on the student page, which the suite checks name by name), so the middle name never shows and a student's
+  **"Shown as"** first and last name in Seating (`sec.seatInfo[display].nick` / `.shownLast`, the only goes-by name Tally
+  has) wins in both modes. A comma or line break becomes a space, spaces collapse, 40 characters at most.
+- **The collision rule (First names):** within one class, students who would print the same first name (case ignored) get
+  the shortest start of their last name that no other one of them shares, with a period: "Ben M." / "Ben R."; "Ben Ma." /
+  "Ben Mi." when the initials match; the start never ends on an apostrophe or a space ("Cal O'B." / "Cal Or."). When no
+  start tells them apart (one last name starts the other: "Gus Mill" / "Gus Mille.", or the same name twice: "Hal Moss"
+  twice), the whole last name; it never loops. Only the students who collide get a suffix. First and last mode is
+  "First Last".
+- **The file for Deckhand** (`classListFile`), exactly this shape (Deckhand's reader is built to it; do not change it
+  without changing Deckhand):
+  ```json
+  {
+    "tool": "Tally",
+    "kind": "class-lists",
+    "v": 1,
+    "made": "2026-12-01",
+    "names": "first",
+    "classes": [
+      { "period": 1, "label": "Period 1", "names": ["Ava", "Ben M.", "Ben R.", "Cal"] }
+    ]
+  }
+  ```
+  `names` is `"first"` or `"full"`; `made` is the local date; `label` is the class's label as Tally shows it ("1st Period ·
+  Accelerated"); `period` is an integer 1–99: the class's own period (`sec.period`), else the one number in its label.
+  A class with neither (or a second class on a period already taken) is left out of the file, and the dialog's footer
+  says so in one line ("Not in the Deckhand file: Team Wolf (no period number in its name)."). File name `Tally class lists
+  (first names).json` or `Tally class lists (first and last).json`. **What Deckhand does with it:** Deckhand 7.68's
+  Settings → Rosters → "Import a class list file…" fills its period boxes from it by period number; pasting a class's
+  Copy into a box works too.
+- **Hide names:** the dialog draws no name and no initials, not even into its markup: each card keeps its label and count,
+  a line says "Names are hidden. Turn on Show names to see, copy or download the class lists.", and Copy, Copy all and
+  Download are disabled (and their handlers are not wired). What Hide names shows elsewhere is unchanged (item 4 is
+  still parked).
+- **Privacy:** nothing leaves the browser but the file he downloads and what he copies; no network. The dialog is a
+  `#modal` with the `private` backdrop, so the privacy screen and the PIN cover it like any teacher screen.
+  `openClassLists()` returns at once on the Board (`lbMode`), on a student's Show page (`showMode`) and in a Tally that
+  holds a Board save, so nothing student-facing can reach it.
+- **Empty:** with no class that has students, the dialog is one line: "No class lists yet. Drop a Focus gradebook on
+  Tally, or paste a roster in a class's Settings, first."
+- New suite `tests/class-lists.js` (51 checks, invented names only). Screenshots for review were taken at 1366×768 and
+  1920×1080 outside the repo.
+- The new Actions item moved three expectations (expectations only): `header.js` and `shell.js` list the menus;
+  `saving.js` lists All classes' menu and now also checks that only Board save and Full save in it say "save";
+  `hardening.js` reaches Quarters from the class menu by keyboard (End, then three ArrowUps, was two).
+- Suite runs: before the change, on an untouched copy of `0b2eb97` (`git archive`, run beside the other run on 2 cores):
+  **79 suites · 2,579 passed · 0 failed**, `exam-invariant.js` stopped at its 1,200 s limit with 8 of 10 passed; alone it
+  passed 10 of 10 (738 s). After: **80 suites · 2,628 passed · 5 failed**: the three expectations above, GRD-01 round 2
+  (the timing check: 6,283 ms against 4,000 under the doubled load) and `shipped-build.js` (the shipped pages are
+  uncommitted); rerun with the expectations moved and `ALLOW_DIRTY=1`, those five suites and `class-lists` passed
+  (154 passed, 0 failed), so **2,633 passed, 0 failed** in all.
+
 ## Weekly routine
 
 1. Export both IXL Score Grids (accelerated, on-level) and the five Focus gradebooks.

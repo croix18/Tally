@@ -52,7 +52,7 @@ const { chromium, fs, path, exe, check, done, tmp, pick, APP } = require('./lib'
   check(await p.locator('#actMenu.hidden').count()===1,'the Actions menu is closed until asked for');
   await p.click('#actBtn'); await p.waitForTimeout(200);
   const items=await p.evaluate(()=>[...document.querySelectorAll('#actMenu button')].map(x=>x.firstChild.textContent.trim()).join(' | ').replace(/Close Quarter \d/,'Quarters'));
-  check(items==='Quarters | Board save | Full save | Settings' && await p.getAttribute('#actBtn','aria-expanded')==='true','All classes\' Actions: Quarters, Board save, Full save, Settings: '+items);
+  check(items==='Quarters | Board save | Full save | Class lists… | Settings' && await p.getAttribute('#actBtn','aria-expanded')==='true','All classes\' Actions: Quarters, Board save, Full save, Class lists (1 Dec 2026), Settings: '+items);
   check(await p.evaluate(()=>document.activeElement.id)==='mQuarters','focus moves to the first item');
   await p.keyboard.press('ArrowDown'); check(await p.evaluate(()=>document.activeElement.id)==='mBoardSave','arrow keys move through it');
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);

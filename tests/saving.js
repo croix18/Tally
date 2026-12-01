@@ -15,7 +15,7 @@ const { chromium, fs, path, exe, check, done, tmp, APP, pick, more, fullSave } =
   // ---- 1. only two saves ----------------------------------------------------------------------------------------------------
   await p.click('#btnHome'); await p.waitForTimeout(200); await p.click('#actBtn'); await p.waitForTimeout(150);
   const items=await p.evaluate(()=>[...document.querySelectorAll('#actMenu button')].map(x=>x.firstChild.textContent.trim()).join(' | ').replace(/Close Quarter \d/,'Quarters'));
-  check(items==='Quarters | Board save | Full save | Settings' && await p.locator('#rail #btnFullSave').count()===1,'the saves are Full save (the rail, Actions) and Board save (Actions): '+items); await p.keyboard.press('Escape');
+  check(items==='Quarters | Board save | Full save | Class lists… | Settings' && items.split(' | ').filter(x=>/save/i.test(x)).join('|')==='Board save|Full save' && await p.locator('#rail #btnFullSave').count()===1,'the saves are Full save (the rail, Actions) and Board save (Actions); Class lists (1 Dec 2026) is an export, not a save: '+items); await p.keyboard.press('Escape');
   await more(p,'#btnSettings'); await p.waitForTimeout(300);
   const st=await p.evaluate(()=>({ cfg:!!document.querySelector('#exportCfg'), row:[...document.querySelector('#exportFull').parentElement.querySelectorAll('button')].map(x=>x.textContent.trim()), saves:[...document.querySelectorAll('#modal button')].map(x=>x.textContent.trim()).filter(t=>/save|backup/i.test(t)), text:document.querySelector('#modal').textContent }));
   check(!st.cfg && st.row.join(' | ')==='Full save | Board save | Open a save' && !/backup/i.test(st.text),'Settings saves with Full save and Board save (and opens a save); the word "backup" is gone: '+st.row.join(' | '));

@@ -81,7 +81,7 @@ const { act, chromium, fs, path, exe, check, done, tmp, APP, pick, more , fullSa
   check(await p.evaluate(()=>window.__tally.view.mode==='settings' && !!document.activeElement.closest('#stabs')),'Settings (a page since phase 4) opens with focus on its tabs');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   check(await p.evaluate(()=>document.activeElement&&document.activeElement.id)==='actBtn','focus returns to the menu button on leaving');
-  await p.focus('#actBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); await p.keyboard.press('End'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  await p.focus('#actBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); await p.keyboard.press('End'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);   // Class settings, Class lists… (1 Dec 2026), Board save, Quarters
   const inModal=await p.evaluate(()=>document.querySelector('#modal').contains(document.activeElement)); check(inModal && /Quarter/.test(await p.textContent('#modal')),'focus moves into a dialog on open (Quarters)');
   check(await p.getAttribute('#modal','aria-labelledby')==='mTitle','dialog is named by its own heading');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
