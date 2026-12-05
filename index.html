@@ -4685,8 +4685,10 @@ function todayISO() { const t = new Date(); return `${t.getFullYear()}-${pad2(t.
    state.testDates[prep] is a list of { unit: 'Unit 4', title, from, to } (to: the last day of a test given over more
    than one day, else ''). A new Tally starts from the 2026-27 lists below; Settings → Course → Test dates edits them. */
 const TEST_DATES = {
+  /* A7's Unit 11 test is Mon 14 Dec, not Fri 11 Dec (Croix, 4 Dec 2026: the class began 11.03 a day behind the plan) —
+     the plan as A7's tools/scope_calendar.py lays it. A Tally that already has its list keeps it (Settings → Course). */
   acc: [['Unit 3', 'Exponents and Scientific Notation', '2026-10-15'], ['Unit 4', 'Solving Problems with Rational Numbers', '2026-10-26'], ['Unit 5', 'Multi-Step Proportional Relationships', '2026-11-05'], ['Unit 6', 'Relationships in Triangles', '2026-11-17'],
-    ['Unit 11', '', '2026-12-11'], ['Unit 7', '', '2027-01-14'], ['Unit 10', '', '2027-01-28'], ['Unit 12', '', '2027-02-09'], ['Units 8–9', '', '2027-02-18'], ['Unit 13', '', '2027-03-01'], ['Unit 14', '', '2027-03-11'], ['Units 15–16', '', '2027-04-12'], ['Unit 17', '', '2027-04-15']],
+    ['Unit 11', '', '2026-12-14'], ['Unit 7', '', '2027-01-14'], ['Unit 10', '', '2027-01-28'], ['Unit 12', '', '2027-02-09'], ['Units 8–9', '', '2027-02-18'], ['Unit 13', '', '2027-03-01'], ['Unit 14', '', '2027-03-11'], ['Units 15–16', '', '2027-04-12'], ['Unit 17', '', '2027-04-15']],
   /* M7 ruling 57 (Croix, 18 Nov 2026): Unit 10 tested after Thanksgiving, Unit 13 before the winter break (its grade in Q3),
      Unit 8 last — the plan as M7's tools/mkscope.py lays it. A Tally that already has its list keeps it (Settings → Course). */
   on: [['Unit 3', 'Operations with Rational Numbers', '2026-09-24', '2026-09-25'], ['Unit 4', 'Area', '2026-10-19', '2026-10-20'], ['Unit 9', 'Algebraic Expressions', '2026-11-02', '2026-11-03'], ['Unit 10', 'Equations and Inequalities', '2026-12-01', '2026-12-02'],

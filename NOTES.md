@@ -2207,6 +2207,24 @@ copy does; the file goes through `downloadJson`, the Full save's own path.
   uncommitted); rerun with the expectations moved and `ALLOW_DIRTY=1`, those five suites and `class-lists` passed
   (154 passed, 0 failed), so **2,633 passed, 0 failed** in all.
 
+## A7's Unit 11 test moved to Mon 14 Dec (4 Dec 2026; session_01W9n2X2BSmZxhWECQkTD61u)
+
+Croix, 4 Dec, 9:38 pm: *"We did one, infinitely many, and no solutions today in a7. Can you adjust the calendar and website
+and anything else needed accordingly"*. A7 began 11.03 a class day behind its plan, so its Unit 11 test moved from Fri
+11 Dec to **Mon 14 Dec** (his choice over teaching 11.07 and 11.08 in one day; A7's NOTES and Windmill's HANDOFF of
+4 Dec have the plan). `quarters.js` TEST_DATES carries that one date; with it the accelerated list is the plan's test
+days again, unit for unit (checked against Windmill's spine `a2018ff`; the on-level list already was).
+**It is only the starting list of a Tally with none saved: Croix's own Tally keeps the list he edits in Settings →
+Course → Test dates, so A7's Unit 11 row there is his to change (he was told)** — the weekly reports' test reminder
+reads that list. The test is in Q2's last week: whether Unit 11 is ticked when Q2 is closed is his call (M7's Unit 13,
+tested 15–16 Dec, is left unticked so it counts in Q3).
+
+`Tally.html` and `index.html` rebuilt: against the files before, the two lines of that list and nothing else
+(`build.py --check` held before and after). No suite pins the date. Run: the eight suites that read test dates and
+`shipped-build.js` — 293 passed, 1 failed (`shipped-build.js`, the uncommitted pages, gone once committed), and
+`round6.js` passed its 32 checks and then died at its line 114 (`page.pdf`: "Page is already being printed"); it does
+the same on the files before this change, in this session's browser. The full suite was not run.
+
 ## Weekly routine
 
 1. Export both IXL Score Grids (accelerated, on-level) and the five Focus gradebooks.
