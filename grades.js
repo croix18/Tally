@@ -175,6 +175,57 @@ const looksLikeTest = n => /\b(test|exam|assessment|quiz|benchmark)\b/i.test(Str
 function catUndoToast(prep, snap, html) { toast(`${html} <button class="tundo" id="catUndo">Undo</button>`, false, 6000); const u = $('#catUndo'); if (u) u.onclick = () => { catRestore(prep, snap); save(); render(); toast('Undone', false, 1500); }; }
 const courseWord = prep => prep === 'acc' ? 'accelerated' : 'on-level';
 
+/* ---------- Focus's Grade column behind its own scores (10 Dec 2026) ----------
+   Croix: "when I update the focus grades, upload a new copy of the gradebook, and it says those that I updated are
+   off. But they are never off. It fixes itself eventually but it almost always does that." The message was "Tally's
+   grade differs from Focus's", "but the grades are not different." Focus can write an export in which a student's new
+   scores sit beside the Grade from before they were entered: Tally worked the grade out from the scores, compared it
+   with that older Grade and raised an alert about exactly the students he had just updated. A later export, with the
+   column caught up, cleared it.
+   Proved, never guessed. The column is behind for a student when all of this holds:
+   - the gradebook this file replaces (same class, same quarter) has the student, and a counted cell changed since;
+   - the Grade in this file is exactly the grade Tally works out from the student's scores in that earlier gradebook;
+   - the scores in this file make another grade.
+   Such a Grade leaves the column (gb.overall[i] = null), so the fit, the alert, "See why" and a kept quarter's final
+   all go by the scores; what the column showed is kept in gb.behind = { row: { focus, since } } and said, quietly, in
+   the import line and under Categories. It lasts one export: the next file is judged against this one's scores, so a
+   Grade that still doesn't follow them is a difference like any other. The one exception is a file with nothing new
+   for Focus's column (the same export dropped twice, or exported again before Focus caught up): the column stays behind
+   while it shows the very number already proved old, for a day (BEHIND_MS) from the first proof. */
+const BEHIND_MS = 24 * 3600000;
+const gbCellOf = (a, i) => a ? (a.status ? a.status[i] : (a.values[i] == null ? 'blank' : 'score')) + '|' + (a.values[i] == null ? '' : Number(a.values[i])) + '|' + (a.max == null ? '' : a.max) : 'blank||';
+// Did anything about this student's row change between two gradebooks (a cell's score or status, a column's points, a column added or gone)?
+function gbRowChanged(prev, j, gb, i) {
+  const pa = new Map(prev.assignments.map(a => [a.name, a])), na = new Map(gb.assignments.map(a => [a.name, a]));
+  for (const [n, a] of na) { const b = pa.get(n); if (b ? gbCellOf(a, i) !== gbCellOf(b, j) : !/^blank\|/.test(gbCellOf(a, i))) return true; }
+  for (const [n, b] of pa) if (!na.has(n) && !/^blank\|/.test(gbCellOf(b, j))) return true;
+  return false;
+}
+// Step 1, before the categories are fitted: every Grade that may be behind leaves the column, so the fit reads only Grades that follow their scores.
+function behindCandidates(sec, prev, at) {
+  const gb = sec.grades; if (!prev || !gb || !Array.isArray(gb.overall) || !Array.isArray(prev.assignments) || !prev.assignments.length || !Array.isArray(prev.students)) return null;
+  const rowOf = gbRowMatcher(prev); const was = { ...sec, grades: { ...prev, overall: null }, _map: null, _cats: null }; const cand = {}; const kept = prev.behind && typeof prev.behind === 'object' ? prev.behind : {};
+  gb.students.forEach((n, i) => { const f = gb.overall[i]; if (f == null) return; const j = rowOf(n, (gb.ids || [])[i]); if (j == null) return;
+    const k = kept[j]; if (k && k.focus === f && new Date(at) - new Date(k.since) <= BEHIND_MS) { cand[i] = { focus: f, since: k.since }; return; }   // the column still shows the very number already proved old (the same export again, or another one before Focus caught up)
+    if (!gbRowChanged(prev, j, gb, i)) return; const r = computeGrade(was, j); if (r && r.rounded === f) cand[i] = { focus: f, since: at }; });
+  if (!Object.keys(cand).length) return null;
+  gb.overall = gb.overall.slice(); Object.keys(cand).forEach(i => { gb.overall[i] = null; }); return cand;
+}
+// Step 2, with the categories fitted on everyone else: a student whose scores in this file make the very grade the column shows was not behind
+// (the change didn't move the grade) and goes back into the column. Returns how many stay behind and whether anyone went back.
+function settleBehind(sec, cand) {
+  const gb = sec.grades; const behind = {}; let back = 0;
+  Object.keys(cand).forEach(i => { const r = computeGrade(sec, +i); if (r && r.rounded === cand[i].focus) { gb.overall[i] = cand[i].focus; back++; } else behind[i] = cand[i]; });
+  if (Object.keys(behind).length) gb.behind = behind; else delete gb.behind;
+  return { n: Object.keys(behind).length, back };
+}
+// The students whose Grade is behind in the gradebook a class is showing: [{ i, name, focus, tally }], in Focus order.
+function gradeBehind(sec) { const gb = sec && sec.grades; if (!gb || !gb.behind) return []; return Object.keys(gb.behind).map(Number).filter(i => i >= 0 && i < gb.students.length && (!gb.overall || gb.overall[i] == null)).sort((a, b) => a - b).map(i => { const r = computeGrade(sec, i); return { i, name: gb.students[i], focus: gb.behind[i].focus, tally: r ? r.rounded : null }; }); }
+// A stored gradebook's record of it, read back (migrate): rows that exist, a number and a time each.
+function cleanBehind(gb) { const b = gb && gb.behind; if (!b || typeof b !== 'object' || Array.isArray(b)) { if (gb) delete gb.behind; return; } const out = {}; const n = Array.isArray(gb.students) ? gb.students.length : 0;
+  Object.keys(b).forEach(k => { const v = b[k]; if (/^\d+$/.test(k) && +k < n && v && typeof v.focus === 'number' && isFinite(v.focus) && typeof v.since === 'string' && !isNaN(new Date(v.since))) out[+k] = { focus: v.focus, since: v.since.slice(0, 30) }; });
+  if (Object.keys(out).length) gb.behind = out; else delete gb.behind; }
+
 /* ---------- what-ifs ---------- */
 // Minimum points out of `max` on a NEW assignment in `cat` to reach `target` percent (rounded), or null if impossible.
 // `over` (optional) replaces cells first, as in computeGrade: the report starts from the grade with the IXL points in.
@@ -631,6 +682,8 @@ function renderGrades(s0) {
   const rWord = rr == null ? '' : (Math.abs(rr) < 0.3 ? 'no clear relationship between IXL work and assessment scores here' : (Math.abs(rr) < 0.5 ? 'a weak tendency for ' : Math.abs(rr) < 0.7 ? 'a moderate tendency for ' : 'a strong tendency for ') + (rr > 0 ? 'students doing more IXL to score higher on assessments' : 'students doing more IXL to score lower on assessments')) + (pts.length < 20 ? ` (${pts.length} students: treat as a hint, not proof)` : '');
   const gd = fit && !closedQ && !s._partial ? gradeDiff(s, fit) : null;
   const gq = closedQ || s !== s0 ? null : gbQuestions(s0);
+  // 10 Dec 2026: students whose Grade in this export was still the one from before their newest scores (gradeBehind): said once, here, not as an alert
+  const bh = closedQ ? [] : gradeBehind(s); const behindLine = bh.length ? `<p class="ghint gbehind">Focus's Grade column was behind the scores for ${plural(bh.length, 'student')} in this export: ${bh.slice(0, 4).map(o => `${nm(o.name)} (it showed ${o.focus}; the scores make ${o.tally == null ? '—' : o.tally})`).join(', ')}${bh.length > 4 ? ` and ${bh.length - 4} more` : ''}. Tally goes by the scores.</p>` : '';
   const guessN = closedQ ? 0 : catGuesses(s0).length;   // unchecked guesses (the banner shows them only for an export with no Grade column)
   const hist = (s.gradeHistory || []).filter(h => snapQ(h) === n); const trend = hist.length >= 2 ? hist.map(snapAverage) : null;
   const unverified = closedQ && s._closed ? `<div class="notice soft"><span>${ico('check')}</span><span><b>${esc(Q_NAMES[n - 1])} is closed.</b> This is the copy Tally kept on ${esc(fmtDate(localDayOf(quarters().closed[n].at)))}: every score and the final grades. Nothing here raises an alert.</span></div>` : closedQ ? `<div class="notice info"><span>${ico('info')}</span><span><b>${esc(Q_NAMES[n - 1])} isn't closed yet.</b> A newer export started the next quarter, so Tally kept this copy of ${esc(Q_NAMES[n - 1])} before it was replaced. Close it under <b>Quarters</b> when grades are final.</span></div>` : s._partial ? '' : !gb.overall ? (guessN ? `<div class="notice info catcheck"><span>${ico('info')}</span><span><b>${guessN === 1 ? '1 category is Tally\'s guess' : `${guessN} categories are Tally's guesses`}</b> from ${guessN === 1 ? 'its name' : 'their names'}: this export has no Grade column to check ${guessN === 1 ? 'it' : 'them'} against. Change any that are wrong under <b>Assignments</b>.</span><button class="pill small" id="catKeep">${guessN === 1 ? 'It\'s right' : 'These are right'}</button></div>` : '') : (gd ? `<div class="notice${(state.dismissed || {})[gd.key] ? ' soft' : ''} gdiff"><span>${ico((state.dismissed || {})[gd.key] ? 'info' : 'warn')}</span><span><b>Tally's grade differs from Focus's for ${gd.off.length} of ${gd.n} students</b>: ${gd.off.slice(0, 3).map(o => `${nm(o.name)} (Tally ${o.tally == null ? '—' : o.tally}, Focus ${o.focus})`).join(', ')}${gd.off.length > 3 ? ` and ${gd.off.length - 3} more` : ''}. ${gq && gq.open ? 'Decide the open items first: they are left out of the grade, and that may be the whole difference.' : gd.whole.length ? 'Tally found a setting that reproduces every grade.' : gd.many ? 'That many points to something class-wide; Tally tested what it can and none of it reproduces Focus.' : `The other ${gd.n - gd.off.length} match exactly, so it comes down to single scores, not categories or weights.`}</span><button class="pill small" id="gdWhy">See why</button></div>` : '');
@@ -656,7 +709,7 @@ function renderGrades(s0) {
     <div class="gtwo">
       <section class="gsec"><h3>Categories</h3><table class="checkTable"><thead><tr><th>Category</th><th>Weight</th><th>Assignments</th><th title="The mean of the students' grades in this category, as the course grade counts them: work not handed in (NHI) counts as 0">Class avg</th></tr></thead><tbody>
         ${catRows.map(x => `<tr><td>${esc(x.c.name)}</td><td>${x.c.w}%</td><td>${x.n}</td><td>${pct1(x.avg)}</td></tr>`).join('')}</tbody></table>
-        ${fit && fit.exact && !gradeOff(s).length ? `<p class="ghint"><b>Matches the Focus Grade column for all ${fit.n} students.</b></p>` : ''}</section>
+        ${fit && fit.exact && !gradeOff(s).length ? `<p class="ghint"><b>Matches the Focus Grade column for all ${fit.n} students.</b></p>` : ''}${behindLine}</section>
       <section class="gsec"><h3>IXL vs assessments</h3>${pts.length >= 8 && rr != null ? `<div class="scwrap">${scatterSVG(pts, 420, 260, classColor(s0))}<div class="scpop" role="status" hidden></div></div><p class="ghint">${plural(pts.length, 'student')} with both · r = ${rr.toFixed(2)}: ${rWord}. Choose a dot to see who it is.</p>` : `<p class="ghint">${!pair.units.length ? 'No unit assessment in this gradebook belongs to a unit with assigned IXL yet, so there is nothing to set side by side.' : pts.length >= 8 ? 'The scores are all the same on one side, so there is nothing to compare yet.' : `Needs at least 8 students matched to IXL with a score on a matched unit assessment (${pts.length} so far).`}</p>`}${pairWords}</section>
     </div>
     <section class="gsec" id="gAsg"><h3>Assignments</h3>${catBar}<table class="checkTable gasg"><thead><tr><th>Assignment</th><th>Category</th><th>Due</th><th>Points</th><th title="Average of the scores turned in: work not handed in is left out here (it counts as 0 in the grade)">Avg (turned in)</th><th>Missing</th><th>Excused</th><th title="Class average now minus the class average without this assignment: negative means it pulls grades down">Effect</th></tr></thead><tbody>

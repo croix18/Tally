@@ -45,7 +45,9 @@ function fastCsv(rows) {
   check(i2.Race==='H' && i2.ELL==='LY' && i2['504']==='Y' && i2.L30==='Y' && i2.Teacher && i2.GradeLevel==='07' && i2.Percentile==='30' && i2['Scale growth PM1']==='15' && Object.values(i2).every(v=>v!==''),'every other column is kept under its own heading, growth included (Croix: "I want it to log it. It\'s all important"): '+Object.keys(i2).join(', '));
   await p.setInputFiles('#file',[f1]); await p.waitForTimeout(700);
   const toast1=await p.evaluate(()=>document.querySelector('#toast').textContent);
-  check(/FAST report \(PM3 2025-26 and PM1 2026-27\): 5 students matched to your classes \(1 by ID, the rest by name\) · 1 not in your classes: STRANGER, NEW \(kept, in case they join\) · 1 row with no name or ID skipped\. Every column was kept\./.test(toast1),'the import matches by name (the one row with no name by its ID) and says so: "'+toast1+'"');
+  check(await p.evaluate(()=>!document.querySelector('#modal').classList.contains('hidden') && /FAST results without a student/.test(document.querySelector('#modal h2').textContent) && /STRANGER, NEW/.test(document.querySelector('#fastList').textContent)),'the stranger is not dropped silently: "FAST results without a student" opens after the import (10 Dec 2026)');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  check(/FAST report \(PM3 2025-26 and PM1 2026-27\): 5 students matched to your classes \(1 by ID, the rest by name\) · 1 not matched to a student: STRANGER, NEW · 1 row with no name or ID skipped\. Every column was kept\./.test(toast1),'the import matches by name (the one row with no name by its ID) and says so: "'+toast1+'"');
   const st1=await p.evaluate(()=>JSON.parse(JSON.stringify(window.__tally.state.tests)));
   const ti=await p.evaluate(()=>JSON.parse(JSON.stringify(window.__tally.state.testInfo)));
   check(st1['id:'+ids[0]] && st1['id:'+ids[0]].length===2 && st1['id:999000111'] && Object.keys(st1).some(k=>k.startsWith('n:')),'scores are kept under the student\'s roster name and ID; the stranger is kept in case they join');

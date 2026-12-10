@@ -47,6 +47,7 @@
 /* the picker dialogs */
 .xtSheet{width:100%;min-height:220px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;padding:10px;border:1px solid var(--grid);border-radius:var(--r-m)}.xtSheetSay{min-height:1.4em;color:var(--teal);font-weight:var(--w-bold);margin:6px 0}
 .xtWhos{display:flex;flex-direction:column;gap:4px;margin:8px 0}.xtWho{display:flex;align-items:center;gap:10px;text-align:left;background:var(--white);border:1px solid var(--grid);border-radius:var(--r-m);padding:8px 12px;min-height:var(--h-m);font:inherit}.xtWho:hover{border-color:var(--turq);background:var(--cream)}.xtWho .dot{width:10px;height:10px;border-radius:50%;background:var(--cc,var(--grid));flex:none}.xtWho small{color:var(--ink-soft);margin-left:auto}.xtWho .xtCode{margin-left:8px}
+/* FAST results without a student (10 Dec 2026) */.fastW{list-style:none;margin:0;padding:0}.fastW>li{padding:12px 0;border-top:1px solid var(--grid)}.fastW>li:first-child{border-top:0;padding-top:0}.fastW .ghint{margin:2px 0 0}.fastW .xtWhos{margin:8px 0 0}.fastAct{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .xtFind{width:100%;font:inherit;padding:8px 12px;border:1px solid var(--grid);border-radius:var(--r-m);margin-top:6px}.xtAll{max-height:260px;overflow:auto}
 .xtCode{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
 /* one test, whole */
@@ -2294,6 +2295,57 @@ const looksLikeTest = n => /\b(test|exam|assessment|quiz|benchmark)\b/i.test(Str
 function catUndoToast(prep, snap, html) { toast(`${html} <button class="tundo" id="catUndo">Undo</button>`, false, 6000); const u = $('#catUndo'); if (u) u.onclick = () => { catRestore(prep, snap); save(); render(); toast('Undone', false, 1500); }; }
 const courseWord = prep => prep === 'acc' ? 'accelerated' : 'on-level';
 
+/* ---------- Focus's Grade column behind its own scores (10 Dec 2026) ----------
+   Croix: "when I update the focus grades, upload a new copy of the gradebook, and it says those that I updated are
+   off. But they are never off. It fixes itself eventually but it almost always does that." The message was "Tally's
+   grade differs from Focus's", "but the grades are not different." Focus can write an export in which a student's new
+   scores sit beside the Grade from before they were entered: Tally worked the grade out from the scores, compared it
+   with that older Grade and raised an alert about exactly the students he had just updated. A later export, with the
+   column caught up, cleared it.
+   Proved, never guessed. The column is behind for a student when all of this holds:
+   - the gradebook this file replaces (same class, same quarter) has the student, and a counted cell changed since;
+   - the Grade in this file is exactly the grade Tally works out from the student's scores in that earlier gradebook;
+   - the scores in this file make another grade.
+   Such a Grade leaves the column (gb.overall[i] = null), so the fit, the alert, "See why" and a kept quarter's final
+   all go by the scores; what the column showed is kept in gb.behind = { row: { focus, since } } and said, quietly, in
+   the import line and under Categories. It lasts one export: the next file is judged against this one's scores, so a
+   Grade that still doesn't follow them is a difference like any other. The one exception is a file with nothing new
+   for Focus's column (the same export dropped twice, or exported again before Focus caught up): the column stays behind
+   while it shows the very number already proved old, for a day (BEHIND_MS) from the first proof. */
+const BEHIND_MS = 24 * 3600000;
+const gbCellOf = (a, i) => a ? (a.status ? a.status[i] : (a.values[i] == null ? 'blank' : 'score')) + '|' + (a.values[i] == null ? '' : Number(a.values[i])) + '|' + (a.max == null ? '' : a.max) : 'blank||';
+// Did anything about this student's row change between two gradebooks (a cell's score or status, a column's points, a column added or gone)?
+function gbRowChanged(prev, j, gb, i) {
+  const pa = new Map(prev.assignments.map(a => [a.name, a])), na = new Map(gb.assignments.map(a => [a.name, a]));
+  for (const [n, a] of na) { const b = pa.get(n); if (b ? gbCellOf(a, i) !== gbCellOf(b, j) : !/^blank\|/.test(gbCellOf(a, i))) return true; }
+  for (const [n, b] of pa) if (!na.has(n) && !/^blank\|/.test(gbCellOf(b, j))) return true;
+  return false;
+}
+// Step 1, before the categories are fitted: every Grade that may be behind leaves the column, so the fit reads only Grades that follow their scores.
+function behindCandidates(sec, prev, at) {
+  const gb = sec.grades; if (!prev || !gb || !Array.isArray(gb.overall) || !Array.isArray(prev.assignments) || !prev.assignments.length || !Array.isArray(prev.students)) return null;
+  const rowOf = gbRowMatcher(prev); const was = { ...sec, grades: { ...prev, overall: null }, _map: null, _cats: null }; const cand = {}; const kept = prev.behind && typeof prev.behind === 'object' ? prev.behind : {};
+  gb.students.forEach((n, i) => { const f = gb.overall[i]; if (f == null) return; const j = rowOf(n, (gb.ids || [])[i]); if (j == null) return;
+    const k = kept[j]; if (k && k.focus === f && new Date(at) - new Date(k.since) <= BEHIND_MS) { cand[i] = { focus: f, since: k.since }; return; }   // the column still shows the very number already proved old (the same export again, or another one before Focus caught up)
+    if (!gbRowChanged(prev, j, gb, i)) return; const r = computeGrade(was, j); if (r && r.rounded === f) cand[i] = { focus: f, since: at }; });
+  if (!Object.keys(cand).length) return null;
+  gb.overall = gb.overall.slice(); Object.keys(cand).forEach(i => { gb.overall[i] = null; }); return cand;
+}
+// Step 2, with the categories fitted on everyone else: a student whose scores in this file make the very grade the column shows was not behind
+// (the change didn't move the grade) and goes back into the column. Returns how many stay behind and whether anyone went back.
+function settleBehind(sec, cand) {
+  const gb = sec.grades; const behind = {}; let back = 0;
+  Object.keys(cand).forEach(i => { const r = computeGrade(sec, +i); if (r && r.rounded === cand[i].focus) { gb.overall[i] = cand[i].focus; back++; } else behind[i] = cand[i]; });
+  if (Object.keys(behind).length) gb.behind = behind; else delete gb.behind;
+  return { n: Object.keys(behind).length, back };
+}
+// The students whose Grade is behind in the gradebook a class is showing: [{ i, name, focus, tally }], in Focus order.
+function gradeBehind(sec) { const gb = sec && sec.grades; if (!gb || !gb.behind) return []; return Object.keys(gb.behind).map(Number).filter(i => i >= 0 && i < gb.students.length && (!gb.overall || gb.overall[i] == null)).sort((a, b) => a - b).map(i => { const r = computeGrade(sec, i); return { i, name: gb.students[i], focus: gb.behind[i].focus, tally: r ? r.rounded : null }; }); }
+// A stored gradebook's record of it, read back (migrate): rows that exist, a number and a time each.
+function cleanBehind(gb) { const b = gb && gb.behind; if (!b || typeof b !== 'object' || Array.isArray(b)) { if (gb) delete gb.behind; return; } const out = {}; const n = Array.isArray(gb.students) ? gb.students.length : 0;
+  Object.keys(b).forEach(k => { const v = b[k]; if (/^\d+$/.test(k) && +k < n && v && typeof v.focus === 'number' && isFinite(v.focus) && typeof v.since === 'string' && !isNaN(new Date(v.since))) out[+k] = { focus: v.focus, since: v.since.slice(0, 30) }; });
+  if (Object.keys(out).length) gb.behind = out; else delete gb.behind; }
+
 /* ---------- what-ifs ---------- */
 // Minimum points out of `max` on a NEW assignment in `cat` to reach `target` percent (rounded), or null if impossible.
 // `over` (optional) replaces cells first, as in computeGrade: the report starts from the grade with the IXL points in.
@@ -2750,6 +2802,8 @@ function renderGrades(s0) {
   const rWord = rr == null ? '' : (Math.abs(rr) < 0.3 ? 'no clear relationship between IXL work and assessment scores here' : (Math.abs(rr) < 0.5 ? 'a weak tendency for ' : Math.abs(rr) < 0.7 ? 'a moderate tendency for ' : 'a strong tendency for ') + (rr > 0 ? 'students doing more IXL to score higher on assessments' : 'students doing more IXL to score lower on assessments')) + (pts.length < 20 ? ` (${pts.length} students: treat as a hint, not proof)` : '');
   const gd = fit && !closedQ && !s._partial ? gradeDiff(s, fit) : null;
   const gq = closedQ || s !== s0 ? null : gbQuestions(s0);
+  // 10 Dec 2026: students whose Grade in this export was still the one from before their newest scores (gradeBehind): said once, here, not as an alert
+  const bh = closedQ ? [] : gradeBehind(s); const behindLine = bh.length ? `<p class="ghint gbehind">Focus's Grade column was behind the scores for ${plural(bh.length, 'student')} in this export: ${bh.slice(0, 4).map(o => `${nm(o.name)} (it showed ${o.focus}; the scores make ${o.tally == null ? '—' : o.tally})`).join(', ')}${bh.length > 4 ? ` and ${bh.length - 4} more` : ''}. Tally goes by the scores.</p>` : '';
   const guessN = closedQ ? 0 : catGuesses(s0).length;   // unchecked guesses (the banner shows them only for an export with no Grade column)
   const hist = (s.gradeHistory || []).filter(h => snapQ(h) === n); const trend = hist.length >= 2 ? hist.map(snapAverage) : null;
   const unverified = closedQ && s._closed ? `<div class="notice soft"><span>${ico('check')}</span><span><b>${esc(Q_NAMES[n - 1])} is closed.</b> This is the copy Tally kept on ${esc(fmtDate(localDayOf(quarters().closed[n].at)))}: every score and the final grades. Nothing here raises an alert.</span></div>` : closedQ ? `<div class="notice info"><span>${ico('info')}</span><span><b>${esc(Q_NAMES[n - 1])} isn't closed yet.</b> A newer export started the next quarter, so Tally kept this copy of ${esc(Q_NAMES[n - 1])} before it was replaced. Close it under <b>Quarters</b> when grades are final.</span></div>` : s._partial ? '' : !gb.overall ? (guessN ? `<div class="notice info catcheck"><span>${ico('info')}</span><span><b>${guessN === 1 ? '1 category is Tally\'s guess' : `${guessN} categories are Tally's guesses`}</b> from ${guessN === 1 ? 'its name' : 'their names'}: this export has no Grade column to check ${guessN === 1 ? 'it' : 'them'} against. Change any that are wrong under <b>Assignments</b>.</span><button class="pill small" id="catKeep">${guessN === 1 ? 'It\'s right' : 'These are right'}</button></div>` : '') : (gd ? `<div class="notice${(state.dismissed || {})[gd.key] ? ' soft' : ''} gdiff"><span>${ico((state.dismissed || {})[gd.key] ? 'info' : 'warn')}</span><span><b>Tally's grade differs from Focus's for ${gd.off.length} of ${gd.n} students</b>: ${gd.off.slice(0, 3).map(o => `${nm(o.name)} (Tally ${o.tally == null ? '—' : o.tally}, Focus ${o.focus})`).join(', ')}${gd.off.length > 3 ? ` and ${gd.off.length - 3} more` : ''}. ${gq && gq.open ? 'Decide the open items first: they are left out of the grade, and that may be the whole difference.' : gd.whole.length ? 'Tally found a setting that reproduces every grade.' : gd.many ? 'That many points to something class-wide; Tally tested what it can and none of it reproduces Focus.' : `The other ${gd.n - gd.off.length} match exactly, so it comes down to single scores, not categories or weights.`}</span><button class="pill small" id="gdWhy">See why</button></div>` : '');
@@ -2775,7 +2829,7 @@ function renderGrades(s0) {
     <div class="gtwo">
       <section class="gsec"><h3>Categories</h3><table class="checkTable"><thead><tr><th>Category</th><th>Weight</th><th>Assignments</th><th title="The mean of the students' grades in this category, as the course grade counts them: work not handed in (NHI) counts as 0">Class avg</th></tr></thead><tbody>
         ${catRows.map(x => `<tr><td>${esc(x.c.name)}</td><td>${x.c.w}%</td><td>${x.n}</td><td>${pct1(x.avg)}</td></tr>`).join('')}</tbody></table>
-        ${fit && fit.exact && !gradeOff(s).length ? `<p class="ghint"><b>Matches the Focus Grade column for all ${fit.n} students.</b></p>` : ''}</section>
+        ${fit && fit.exact && !gradeOff(s).length ? `<p class="ghint"><b>Matches the Focus Grade column for all ${fit.n} students.</b></p>` : ''}${behindLine}</section>
       <section class="gsec"><h3>IXL vs assessments</h3>${pts.length >= 8 && rr != null ? `<div class="scwrap">${scatterSVG(pts, 420, 260, classColor(s0))}<div class="scpop" role="status" hidden></div></div><p class="ghint">${plural(pts.length, 'student')} with both · r = ${rr.toFixed(2)}: ${rWord}. Choose a dot to see who it is.</p>` : `<p class="ghint">${!pair.units.length ? 'No unit assessment in this gradebook belongs to a unit with assigned IXL yet, so there is nothing to set side by side.' : pts.length >= 8 ? 'The scores are all the same on one side, so there is nothing to compare yet.' : `Needs at least 8 students matched to IXL with a score on a matched unit assessment (${pts.length} so far).`}</p>`}${pairWords}</section>
     </div>
     <section class="gsec" id="gAsg"><h3>Assignments</h3>${catBar}<table class="checkTable gasg"><thead><tr><th>Assignment</th><th>Category</th><th>Due</th><th>Points</th><th title="Average of the scores turned in: work not handed in is left out here (it counts as 0 in the grade)">Avg (turned in)</th><th>Missing</th><th>Excused</th><th title="Class average now minus the class average without this assignment: negative means it pulls grades down">Effect</th></tr></thead><tbody>
@@ -3637,7 +3691,7 @@ function attentionGroups(secs) {
   return [...groups.filter(g => g.level === 'warn'), ...groups.filter(g => g.level !== 'warn')];
 }
 // How many things to fix the Overview lists: one line per cause across classes, a quarter past its end, a full browser.
-function fixCount(secs) { return attentionGroups(secs).filter(g => g.level === 'warn').length + (quarterDue() ? 1 : 0) + (storageUse().pct >= 80 ? 1 : 0); }
+function fixCount(secs) { return attentionGroups(secs).filter(g => g.level === 'warn').length + (quarterDue() ? 1 : 0) + (storageUse().pct >= 80 ? 1 : 0) + (fastWaiting().length ? 1 : 0); }   // FAST rows matched to nobody (10 Dec 2026)
 function renderHome() {
   const qd = quarterDue(); const cq = currentQuarter();
   const secs = state.order.map(k => state.sections[k]);
@@ -3675,8 +3729,10 @@ function renderHome() {
   const bkLine = bkDue ? `<li class="info"><button id="hBackup" title="Download a Full save: everything in Tally. Keep it in your school Drive"><i></i><span><b>Full save</b>: ${storageFragile ? 'work on this page is in no Full save yet' : lb ? `new imports since the last one (${esc(ageDays(day(lb)) === 0 ? 'earlier today' : fmtDate(day(lb)))})` : 'nothing has been saved from this browser yet'}</span><em>Save</em></button></li>` : '';
   const su = storageUse(); const stLine = su.pct >= 80 ? `<li class="warn"><button id="hStore"><i></i><span><b>This browser's storage is ${su.pct}% full</b>: ${su.other > su.tally ? `other saved pages hold most of it (${su.mb(su.other)} MB; Tally ${su.mb(su.tally)} MB). Make a Full save first` : 'make a Full save, then remove an old class or gradebook in Settings'}</span><em>›</em></button></li>` : '';
   const warns = groups.filter(g => g.level === 'warn'), notes = groups.filter(g => g.level !== 'warn');
+  /* 10 Dec 2026: FAST rows that matched nobody, counted (never named: the line shows under Hide names too) */
+  const fwN = fastWaiting().length; const fwLine = fwN ? `<li class="warn"><button id="hFast"><i></i><span><b>FAST</b>: ${fwN === 1 ? '1 result is' : fwN + ' results are'} not matched to a student</span><em>›</em></button></li>` : '';
   const noteN = notes.length + (bkLine ? 1 : 0); const noteRows = notes.map(row).join('') + bkLine;
-  const fix = stLine + qdLine + warns.map(row).join(''); const fixN = (stLine ? 1 : 0) + (qdLine ? 1 : 0) + warns.length;
+  const fix = stLine + qdLine + fwLine + warns.map(row).join(''); const fixN = (stLine ? 1 : 0) + (qdLine ? 1 : 0) + (fwLine ? 1 : 0) + warns.length;
   // One line that opens (Croix, 5 Oct: "a whole collapsible thing with a notification when I need to look at it"): closed, it is
   // a name and a count — red when something needs fixing, plain when there are only reminders (an old export, a backup due).
   // It stays as he left it while Tally is open, and starts open in Details view.
@@ -3713,6 +3769,7 @@ function renderHome() {
   const hs = $('#hStore'); if (hs) hs.onclick = () => openSettings(undefined, 'files');
   const hn = $('#hAtt'); if (hn) hn.ontoggle = () => { if (hn.isConnected && !state.settings.details) homeAttOpen = hn.open; };   /* Details view opens it without that counting as his choice */
   const hb = $('#hBackup'); if (hb) hb.onclick = () => saveFull();
+  const hf = $('#hFast'); if (hf) hf.onclick = () => openFastWaiting();
   const lh = $('#liHide'); if (lh) lh.onclick = e => { e.preventDefault(); state.lastImport = null; save(); render(); };
   const hq = $('#homeQuarters'); if (hq) hq.onclick = openQuarters; const qg = $('#qdGo'); if (qg) qg.onclick = openQuarters;
   const cr = $('#ceReopen'); if (cr) cr.onclick = () => { const n = closedEarly(); if (!n) return; reopenQuarter(n); save(); render(); toast(`<b>${esc(Q_NAMES[n - 1])} is open again.</b> Its missing work and Focus checks are back.`, false, 5000); };
@@ -5860,7 +5917,8 @@ function cleanTestInfo(o) {
 // score report PDF brings percentiles and reporting categories; each fills in what the other lacks).
 function mergeTests(a, b) { const out = { ...(a || {}) }; for (const k in b) { const old = out[k] || []; const keep = old.filter(h => !b[k].some(x => testSig(x) === testSig(h))); out[k] = keep.concat(b[k].map(x => { const was = old.find(h => testSig(h) === testSig(x)); return was ? { ...was, ...x, ...(was.cats || x.cats ? { cats: { ...(was.cats || {}), ...(x.cats || {}) } } : {}) } : x; })); } return out; }
 // Every student on every roster, for matching an imported report by name.
-function rosterPeople() { const out = []; rowCache = new Map(); state.order.forEach(k => { const s = state.sections[k]; if (!s || s.board || s.placeholder) return; classStudents(s).forEach(n => { const f = findStudent(s, n); const m = String(n).match(/^([^,]+),\s*(.+)$/);
+function rosterPeople() { rowCache = new Map(); return peopleNow(); }
+function peopleNow() { const out = []; state.order.forEach(k => { const s = state.sections[k]; if (!s || s.board || s.placeholder) return; classStudents(s).forEach(n => { const f = findStudent(s, n); const m = String(n).match(/^([^,]+),\s*(.+)$/);
   out.push({ name: n, id: f.id ? String(f.id).trim() : '', nn: norm(n), last: m ? norm(m[1]) : norm(n).split(' ').pop(), first: (m ? norm(m[2]) : norm(n)).split(' ')[0] || '' }); }); });
   const seen = new Set(); return out.filter(p => { const k = p.nn + '|' + p.id; if (seen.has(k)) return false; seen.add(k); return true; }); }
 function matchPerson(people, name, id, clash) {
@@ -5874,18 +5932,22 @@ function matchPerson(people, name, id, clash) {
 }
 function importFast(fx, file) {
   if (!fx.students.length) { toast(fx.blank ? `${esc(file)}: this FAST report has no student names or IDs, so Tally can't tell whose scores they are.` : `${esc(file)}: no FAST scores in this report.`, true, 8000); return; }
-  const people = rosterPeople(); const shared = sharedNameKeys(people); const add = {}, info = {}; const unmatched = []; let byName = 0, byId = 0; const at = new Date().toISOString();
+  const people = rosterPeople(); const shared = sharedNameKeys(people); const own = fastOwnKeys(people); const add = {}, info = {}; const unmatched = []; let byName = 0, byId = 0, byYou = 0; const at = new Date().toISOString();
   fx.students.forEach(st => {
-    const hit = matchPerson(people, st.name, st.id); if (hit) { if (hit.how === 'id') byId++; else byName++; } else unmatched.push(st);
-    const keys = (hit ? [hit.p.id ? 'id:' + hit.p.id : null, 'n:' + hit.p.nn, st.id && st.id !== hit.p.id ? 'id:' + st.id : null] : [st.id ? 'id:' + st.id : null, st.name ? 'n:' + norm(st.name) : null]).filter(k => k && !shared.has(k));
+    /* 10 Dec 2026: his earlier answer for this row ("FAST results without a student") comes first; a student no longer on a roster falls through to matching */
+    const said = fastSaid(people, fastTokens(st.id, '', st.name)); const hit = said ? { p: said, how: 'you' } : matchPerson(people, st.name, st.id);
+    if (hit) { if (hit.how === 'id') byId++; else if (hit.how === 'you') byYou++; else byName++; } else if (fastHold(fastIdent(st.id, '', st.name), st.name || 'ID ' + st.id, at)) unmatched.push(st);
+    /* an unmatched row never writes onto a roster student's name key (10 Dec 2026: an ID that clashed left the row on the same-named student) */
+    const keys = (hit ? [hit.p.id ? 'id:' + hit.p.id : null, 'n:' + hit.p.nn, st.id && st.id !== hit.p.id ? 'id:' + st.id : null] : [st.id ? 'id:' + st.id : null, st.name ? 'n:' + norm(st.name) : null].filter(k => k && !own.has(k))).filter(k => k && !shared.has(k));
     keys.forEach(k => { add[k] = (add[k] || []).filter(h => !st.tests.some(x => testSig(x) === testSig(h))).concat(st.tests.map(t => ({ ...t }))); const fl = ((((state.testInfo || {})[k] || {}).FAST || {}).fields || {}).FLEID; info[k] = { FAST: { fields: { ...st.info, ...(st.name ? { Student: st.name } : {}), ...(st.id ? { ID: st.id } : {}), ...(fl ? { FLEID: fl } : {}) }, at, file: String(file || '') } }; });   // the score report's FLEID survives a Focus re-import (audit, 25 Oct 2026)
   });
   state.tests = mergeTests(state.tests, cleanTests(add));
   state.testInfo = { ...(state.testInfo || {}), ...cleanTestInfo(info) };
   save(); const wins = fx.windows.map(w => w.pm + ' ' + w.year).join(' and ');
   const names = unmatched.slice(0, 3).map(st => esc(st.name ? shown(st.name) : 'ID ' + st.id)).join('; ');
-  toast(`FAST report (${esc(wins)}): ${plural(byName + byId, 'student')} matched to your classes${byId ? ` (${byId} by ID, the rest by name)` : ' by name'}${unmatched.length ? ` · <b>${unmatched.length} not in your classes</b>: ${names}${unmatched.length > 3 ? '…' : ''} (kept, in case they join)` : ''}${fx.blank ? ` · ${plural(fx.blank, 'row')} with no name or ID skipped` : ''}. Every column was kept.`, false, 10000);
-  render();
+  const how = byYou ? ` (${[byId ? `${byId} by ID` : '', `${byYou} as you said before`, byName ? 'the rest by name' : ''].filter(Boolean).join(', ')})` : byId ? ` (${byId} by ID, the rest by name)` : ' by name';
+  toast(`FAST report (${esc(wins)}): ${plural(byName + byId + byYou, 'student')} matched to your classes${how}${unmatched.length ? ` · <b>${unmatched.length} not matched to a student</b>: ${names}${unmatched.length > 3 ? '…' : ''}` : ''}${fx.blank ? ` · ${plural(fx.blank, 'row')} with no name or ID skipped` : ''}. Every column was kept.`, false, 10000);
+  render(); fastAfterImport();
 }
 /* ---------- the FLDOE score report, a PDF ----------
    "Score, Achievement and Points Earned on Grade N FAST Mathematics (PM1 2026-27) of All Rosters, by Student and
@@ -5931,15 +5993,18 @@ function parseFastItemsPdf(pages) {
 // window already on file, and keep the FLEID so the next report matches by it.
 function importFastItems(fx, file, collect) {
   if (!fx.students.length) { const t = `${file}: no student rows in this score report`; if (collect) collect.fails.push(t); else toast(esc(t) + '.', true, 8000); return; }
-  const people = rosterPeople(); const shared = sharedNameKeys(people); const byFleid = {}; Object.keys(state.testInfo || {}).forEach(k => { const f = ((state.testInfo[k] || {}).FAST || {}).fields || {}; if (f.FLEID) byFleid[f.FLEID] = k; });
-  const add = {}, info = {}; const unmatched = []; let matched = 0, byFl = 0; const at = new Date().toISOString();
+  const people = rosterPeople(); const shared = sharedNameKeys(people); const own = fastOwnKeys(people); const byFleid = {}; Object.keys(state.testInfo || {}).forEach(k => { const f = ((state.testInfo[k] || {}).FAST || {}).fields || {}; if (f.FLEID) (byFleid[f.FLEID] = byFleid[f.FLEID] || []).push(k); });
+  const add = {}, info = {}; const unmatched = []; let matched = 0, byFl = 0, byYou = 0; const at = new Date().toISOString();
   fx.students.forEach(st => {
     /* 15 Nov 2026 audit (CNF-07): a student whose FLEID Tally already holds is not this row when the row's FLEID differs (as idClash guards the Focus report) */
     const flOf = q => { for (const k of [q.id ? 'id:' + q.id : null, 'n:' + q.nn]) { const f = k && ((((state.testInfo || {})[k] || {}).FAST || {}).fields || {}).FLEID; if (f) return f; } return ''; };
-    let keys = null; const prev = byFleid[st.fleid]; let hit = matchPerson(people, st.name, '', q => { const f = flOf(q); return !!(f && st.fleid && f !== st.fleid); });
-    if (hit) { matched++; keys = [hit.p.id ? 'id:' + hit.p.id : null, 'n:' + hit.p.nn].filter(Boolean); }
-    else if (prev) { matched++; byFl++; keys = [prev]; }
-    else { unmatched.push(st); keys = ['n:' + norm(st.name)]; }
+    /* 10 Dec 2026: a FLEID on file counts only when the key holding it is a roster student's: the key kept for a row that matched nobody is not a match */
+    const prev = (byFleid[st.fleid] || []).map(k => own.get(k)).find(Boolean);
+    const said = fastSaid(people, fastTokens('', st.fleid, st.name));
+    let keys = null; const hit = said ? { p: said, how: 'you' } : matchPerson(people, st.name, '', q => { const f = flOf(q); return !!(f && st.fleid && f !== st.fleid); });
+    if (hit) { matched++; if (hit.how === 'you') byYou++; keys = [hit.p.id ? 'id:' + hit.p.id : null, 'n:' + hit.p.nn].filter(Boolean); }
+    else if (prev) { matched++; byFl++; keys = [prev.id ? 'id:' + prev.id : null, 'n:' + prev.nn].filter(Boolean); }
+    else { if (fastHold(fastIdent('', st.fleid, st.name), st.name, at)) unmatched.push(st); keys = ['n:' + norm(st.name), 'id:' + st.fleid].filter(k => !own.has(k)); }   // the FLEID holding key keeps the row when its name key is shared
     keys = keys.filter(k => !shared.has(k));
     const t = { test: 'FAST', pm: fx.pm, year: fx.year, grade: fx.grade }; if (st.scale != null) t.scale = st.scale; if (st.level != null) t.level = st.level; if (st.pct != null) t.pct = st.pct; if (Object.keys(st.cats).length) t.cats = st.cats;
     keys.forEach(k => { add[k] = [t]; const was = ((state.testInfo || {})[k] || {}).FAST || {}; info[k] = { FAST: { fields: { ...(was.fields || {}), FLEID: st.fleid, Student: (was.fields || {}).Student || st.name }, at, file: String(file || '') } }; });
@@ -5948,10 +6013,119 @@ function importFastItems(fx, file, collect) {
   state.testInfo = { ...(state.testInfo || {}), ...cleanTestInfo(info) };
   save();
   const names = unmatched.slice(0, 3).map(st => esc(shown(st.name))).join('; ');
-  toast(`FAST score report (${esc(fx.pm)} ${esc(fx.year)}, ${esc(fastTestName(fx.grade))}): ${plural(matched, 'student')} matched to your classes by name${byFl ? ` (${byFl} by FLEID)` : ''} · percentiles and ${fx.cats.length === 1 ? 'one reporting category' : fx.cats.length + ' reporting categories'} added${unmatched.length ? ` · <b>${unmatched.length} not in your classes</b>: ${names}${unmatched.length > 3 ? '…' : ''} (kept, in case they join)` : ''}.`, false, 10000);
-  if (collect) collect.lines.push({ label: 'FAST score report', text: `${fx.pm} ${fx.year}, ${fastTestName(fx.grade)}: ${plural(matched, 'student')} matched · percentiles and ${fx.cats.length} reporting ${fx.cats.length === 1 ? 'category' : 'categories'} added${unmatched.length ? ` · ${unmatched.length} not in your classes` : ''}` });
-  else render();
+  toast(`FAST score report (${esc(fx.pm)} ${esc(fx.year)}, ${esc(fastTestName(fx.grade))}): ${plural(matched, 'student')} matched to your classes by name${byFl || byYou ? ` (${[byFl ? `${byFl} by FLEID` : '', byYou ? `${byYou} as you said before` : ''].filter(Boolean).join(', ')})` : ''} · percentiles and ${fx.cats.length === 1 ? 'one reporting category' : fx.cats.length + ' reporting categories'} added${unmatched.length ? ` · <b>${unmatched.length} not matched to a student</b>: ${names}${unmatched.length > 3 ? '…' : ''}` : ''}.`, false, 10000);
+  if (collect) collect.lines.push({ label: 'FAST score report', text: `${fx.pm} ${fx.year}, ${fastTestName(fx.grade)}: ${plural(matched, 'student')} matched · percentiles and ${fx.cats.length} reporting ${fx.cats.length === 1 ? 'category' : 'categories'} added${unmatched.length ? ` · ${unmatched.length} not matched to a student` : ''}` });
+  else { render(); fastAfterImport(); }
 }
+/* ---------- FAST results without a student (10 Dec 2026) ----------
+   Croix, 10 Dec 2026: "I uploaded my FAST test results. Most of the students it tagged to a name but there were a few it
+   couldn't figure out but didn't give me the option to assign them." A row that matches nobody is kept as before and waits
+   for him in "FAST results without a student" (opened after the import, from the Overview and from the command palette):
+   up to two students whose names are close, Someone else, Not my student. Nothing is ever given by likeness alone.
+   state.fastWho = { token: { id, nn, name, at } }: his answer, under every token the row has (id:<report's Focus ID>,
+     fl:<FLEID>, n:<norm(report name)>), read by both imports before matching.
+   state.fastNot = { identity: at }: "not my student", quiet from then on.
+   state.fastAsk = { identity: { name, at } }: rows still waiting. Results from before this build are added once (fastSeeded).
+   A row's identity is its Focus ID, else its FLEID, else its name. All three hold names: Full save only, never the Board. */
+function cleanFastWho(o) { const out = {}; if (!o || typeof o !== 'object') return out; const s = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  for (const k of Object.keys(o).slice(0, 3000)) { const v = o[k]; if (!SAFE_KEY(k) || !/^(id|fl|n):./.test(k) || k.length > 130 || !v || typeof v !== 'object' || typeof v.nn !== 'string' || !v.nn) continue; out[k] = { id: s(v.id, 20), nn: s(v.nn, 120), name: s(v.name, 120), at: s(v.at, 30) }; }
+  return out; }
+function cleanFastNot(o) { const out = {}; if (!o || typeof o !== 'object') return out; for (const k of Object.keys(o).slice(0, 3000)) if (SAFE_KEY(k) && /^(id|fl|n):./.test(k) && k.length <= 130) out[k] = typeof o[k] === 'string' ? o[k].slice(0, 30) : ''; return out; }
+function cleanFastAsk(o) { const out = {}; if (!o || typeof o !== 'object') return out; for (const k of Object.keys(o).slice(0, 1000)) { const v = o[k]; if (SAFE_KEY(k) && /^(id|fl|n):./.test(k) && k.length <= 130 && v && typeof v === 'object') out[k] = { name: typeof v.name === 'string' ? v.name.slice(0, 120) : '', at: typeof v.at === 'string' ? v.at.slice(0, 30) : '' }; } return out; }
+const fastIdent = (id, fl, name) => id ? 'id:' + String(id).trim() : fl ? 'fl:' + String(fl).trim() : name && norm(name) ? 'n:' + norm(name) : '';
+const fastTokens = (id, fl, name) => [id ? 'id:' + String(id).trim() : null, fl ? 'fl:' + String(fl).trim() : null, name && norm(name) ? 'n:' + norm(name) : null].filter(Boolean);
+let fastNewN = 0, fastImporting = 0;   // rows this import left waiting; importFiles opens the dialog once, when the whole drop is in
+// A row that matched nobody waits for him, unless he said it is not his student. True when it waits.
+function fastHold(ident, name, at) { if (!ident || (state.fastNot || {})[ident]) return false; state.fastAsk = state.fastAsk || {}; state.fastAsk[ident] = { name: String(name || '').slice(0, 120), at }; fastNewN++; return true; }
+// His earlier answer for a row, as a person on a roster now (by Focus ID when the answer has one, else by a name only one person has)
+function fastSaid(people, tokens) { const W = state.fastWho || {}; for (const t of tokens) { const w = W[t]; if (!w) continue; const c = w.id ? people.filter(q => q.id === w.id) : people.filter(q => q.nn === w.nn); if (c.length === 1) return c[0]; } return null; }
+// The keys that belong to someone on a roster, to the person (a name two people share belongs to no one)
+function fastOwnKeys(people) { const sh = sharedNameKeys(people); const out = new Map(); people.forEach(p => { [p.id ? 'id:' + p.id : null, 'n:' + p.nn, 'n:' + looseName(p.name)].forEach(k => { if (k && !sh.has(k) && !out.has(k)) out.set(k, p); }); }); return out; }
+let fastMemo = null;   // never outlives one render, like sharedMemo
+const fastPeopleNow = () => { if (!fastMemo || fastMemo.c !== rowCache) { const people = peopleNow(); fastMemo = { c: rowCache, people }; } return fastMemo.people; };
+const fastOrder = h => (h.year || '') + '|' + (h.pm || '');
+// Every stored FAST result, one group per report row: keys with the same identity (from the kept ID, FLEID and name) are one row.
+function fastGroups() {
+  const T = state.tests || {}, I = state.testInfo || {}; const by = new Map();
+  new Set([...Object.keys(T), ...Object.keys(I)]).forEach(k => { const fi = I[k] && I[k].FAST; const hs = (Array.isArray(T[k]) ? T[k] : []).filter(h => h && /FAST/i.test(h.test)); if (!fi && !hs.length) return;
+    const f = (fi && fi.fields) || {}; const ident = fastIdent(f.ID, f.FLEID, f.Student) || k;
+    let g = by.get(ident); if (!g) by.set(ident, g = { ident, keys: [], name: '', id: '', fl: '', file: '', hist: [] });
+    g.keys.push(k); g.name = g.name || f.Student || ''; g.id = g.id || f.ID || ''; g.fl = g.fl || f.FLEID || ''; g.file = g.file || (fi && fi.file) || '';
+    hs.forEach(h => { if (!g.hist.some(x => testSig(x) === testSig(h))) g.hist.push(h); }); });
+  return [...by.values()].map(g => { g.hist.sort((a, b) => fastOrder(b).localeCompare(fastOrder(a))); if (!g.name) { const a = (state.fastAsk || {})[g.ident]; g.name = a && a.name ? a.name : g.ident.startsWith('n:') ? g.ident.slice(2).toUpperCase() : g.id ? 'ID ' + g.id : g.fl || g.ident.slice(3); } return g; });
+}
+// The rows waiting for him. The first time there are classes, results imported before this build join the list once.
+function fastWaiting() {
+  if (state.board || !state.order.length) return [];
+  const people = fastPeopleNow(); if (!people.length) return []; const own = fastOwnKeys(people); const groups = fastGroups().filter(g => !g.keys.some(k => own.has(k)));
+  const ask = state.fastAsk = state.fastAsk || {}; const not = state.fastNot || {};
+  if (!state.fastSeeded) { const at = new Date().toISOString(); groups.forEach(g => { if (!not[g.ident] && !ask[g.ident]) ask[g.ident] = { name: g.name.slice(0, 120), at }; }); state.fastSeeded = true; }   // saved with the next save, never from a render
+  return groups.filter(g => ask[g.ident] && !not[g.ident]);
+}
+const fastWords = g => { const h = g.hist[0]; return h ? [[h.pm, h.year].filter(Boolean).join(' '), h.level != null ? 'Level ' + h.level : '', h.scale != null ? String(h.scale) : ''].filter(Boolean).join(' · ') : ''; };
+// How close a roster name is to the report's: last names (equal, a shared part of a double name, one or two letters off) and
+// first names (equal, one starts the other, a letter off, the same initial). Both must be close; 0 when they aren't.
+function fastEdit(a, b) { if (a === b) return 0; if (Math.abs(a.length - b.length) > 2) return 9; let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; } return prev[b.length]; }
+const fastParts = n => { const m = String(n || '').match(/^([^,]+),\s*(.+)$/); const w = norm(n).split(' ').filter(Boolean); const last = m ? norm(m[1]) : w.length > 1 ? w[w.length - 1] : ''; const first = (m ? norm(m[2]) : w[0] || '').split(' ')[0] || ''; return { last, first, lt: last.split(' ').filter(t => t.length > 2) }; };
+function fastCloseness(a, b) {
+  const ok = (x, y) => Math.min(x.length, y.length) >= 3 && fastEdit(x, y) <= (Math.min(x.length, y.length) >= 7 ? 2 : 1);
+  const L = !a.last || !b.last ? 0 : a.last === b.last ? 50 : a.lt.some(t => b.lt.includes(t)) ? 35 : ok(a.last.replace(/ /g, ''), b.last.replace(/ /g, '')) ? 30 : 0;
+  const F = !a.first || !b.first ? 0 : a.first === b.first ? 40 : (a.first.length >= 3 && b.first.startsWith(a.first)) || (b.first.length >= 3 && a.first.startsWith(b.first)) ? 25 : ok(a.first, b.first) ? 20 : a.first[0] === b.first[0] ? 8 : 0;
+  return L && F ? L + F : 0;
+}
+// Up to two students to offer for a row: close enough by name (40 and up: a last name and an initial, or a near last name
+// and a near first name), a student with no result yet for the row's newest window first among equals.
+function fastSuggest(g) {
+  const a = fastParts(g.name); const sw = { last: a.first, first: (a.last.split(' ')[0] || ''), lt: [a.first].filter(t => t.length > 2) }; const h = g.hist[0]; const seen = new Set();
+  return examRoster().filter(r => { const k = r.sec + '|' + r.n; if (seen.has(k)) return false; seen.add(k); return true; }).map(r => { const b = fastParts(r.n); const s = Math.max(fastCloseness(a, b), fastCloseness(sw, b) - 5); const sec = state.sections[r.sec];
+      const has = h && sec ? testHistory(sec, r.n).some(x => testSig(x) === testSig(h)) : false; return { sec: r.sec, n: r.n, s, rank: s + (has ? 0 : 6) }; })
+    .filter(c => c.s >= 40).sort((x, y) => y.rank - x.rank || x.n.localeCompare(y.n)).slice(0, 2);
+}
+const fastSnap = () => JSON.stringify({ tests: state.tests || {}, testInfo: state.testInfo || {}, fastWho: state.fastWho || {}, fastNot: state.fastNot || {}, fastAsk: state.fastAsk || {} });
+function fastUndoToast(snap, html) { toast(`${html} <button class="tundo" id="fastUndo">Undo</button>`, false, 8000); const u = $('#fastUndo'); if (u) u.onclick = () => { const s = JSON.parse(snap); Object.assign(state, s); save(); render(); if (!$('#modal').classList.contains('hidden') && $('#fastList')) openFastWaiting(); toast('Undone.', false, 1500); }; }
+// He said whose it is: the row's results and columns move to that student's keys (a window already on file gains the new
+// fields; the student's own columns win, and the row's ID, FLEID and name are kept where the student has none, so the next
+// import and this grouping find them), the row's own keys go, and the answer is kept for the next import. Undoable.
+function fastGive(g, cand) {
+  const sec = state.sections[cand.sec]; if (!sec) return false; const f = findStudent(sec, cand.n); const id = f && f.id ? String(f.id).trim() : '';
+  const shared = sharedNameKeys(rosterPeople()); const keys = [id ? 'id:' + id : null, 'n:' + norm(cand.n)].filter(k => k && !shared.has(k));
+  if (!keys.length) { toast(`Two students are named ${esc(niceName(cand.n))} and neither has a Focus Student ID in Tally, so this result can't be told apart. Import their Focus gradebook first.`, true, 8000); return false; }
+  const snap = fastSnap(); const T = state.tests = { ...(state.tests || {}) }, I = state.testInfo = { ...(state.testInfo || {}) };
+  let hist = {}; g.keys.forEach(k => { if (Array.isArray(T[k])) hist = mergeTests(hist, { x: T[k] }); });
+  const row = {}; let at = '', file = ''; g.keys.forEach(k => { const v = I[k] && I[k].FAST; if (v) { Object.assign(row, v.fields || {}); at = at || v.at; file = file || v.file; } });
+  g.keys.forEach(k => { delete T[k]; if (I[k]) { const rest = { ...I[k] }; delete rest.FAST; if (Object.keys(rest).length) I[k] = rest; else delete I[k]; } });
+  const add = {}; keys.forEach(k => { add[k] = hist.x || []; const was = I[k] && I[k].FAST; I[k] = { ...(I[k] || {}), FAST: { fields: { ...row, ...((was && was.fields) || {}) }, at: (was && was.at) || at, file: (was && was.file) || file } }; });
+  state.tests = mergeTests(T, cleanTests(add)); state.testInfo = cleanTestInfo(I);
+  const now = new Date().toISOString(); state.fastWho = state.fastWho || {}; [...new Set([...fastTokens(g.id, g.fl, g.name), g.ident])].forEach(t => { if (/^(id|fl|n):./.test(t)) state.fastWho[t] = { id, nn: norm(cand.n), name: String(cand.n).slice(0, 120), at: now }; });
+  delete (state.fastAsk || {})[g.ident]; save(); render();
+  fastUndoToast(snap, `${esc(g.name)}'s FAST ${g.hist.length === 1 ? 'result is' : 'results are'} now on <b>${esc(niceName(cand.n))}</b>.`); return true;
+}
+function fastNotMine(list) { const snap = fastSnap(); const now = new Date().toISOString(); state.fastNot = state.fastNot || {}; list.forEach(g => { state.fastNot[g.ident] = now; delete (state.fastAsk || {})[g.ident]; }); save(); render();
+  fastUndoToast(snap, list.length === 1 ? `${esc(list[0].name)}: not your student. Kept, and not asked about again.` : `${plural(list.length, 'result')}: not your students. Kept, and not asked about again.`); }
+// "FAST results without a student": one row per result, with its closest students, Someone else and Not my student.
+function openFastWaiting() {
+  if (state.settings.hideNames) { toast('FAST results are hidden while names are hidden. Show names to match them to students.', false, 5000); return; }
+  const m = $('#modal'); const list = fastWaiting(); const close = () => { m.classList.add('hidden'); m.classList.remove('private'); m.innerHTML = ''; m._cancel = null; };
+  if (!list.length) { if ($('#fastList')) close(); toast('Every FAST result is matched to a student.', false, 3000); return; }
+  const sug = list.map(fastSuggest); const who = c => `<span class="dot" style="--cc:${classColor(state.sections[c.sec])}"></span><b>${esc(shown(c.n))}</b><small>${esc(labShort(state.sections[c.sec].label))}</small>`;   // as the picker shows a student, beside the report's own spelling
+  m.classList.remove('hidden'); m.classList.add('private');
+  m.innerHTML = `<div class="panel narrow"><header><h2>FAST results without a student</h2><button id="mClose" aria-label="Close">×</button></header><div class="body one"><ul class="fastW" id="fastList">${list.map((g, i) => `<li><b>${esc(g.name)}</b><div class="ghint">${esc([fastWords(g), g.file].filter(Boolean).join(' · '))}</div>
+    ${sug[i].length ? `<div class="xtWhos">${sug[i].map((c, j) => `<button class="xtWho" data-fw="${i}" data-c="${j}">${who(c)}</button>`).join('')}</div>` : ''}<div class="fastAct"><button class="pill pale small" data-fo="${i}">Someone else</button><button class="pill pale small" data-fn="${i}">Not my student</button></div></li>`).join('')}</ul>
+    <div class="rp-actions">${list.length > 1 ? '<button class="pill pale" id="fwNone">None of these are my students</button>' : ''}<button class="pill pale" id="mCancel">Close</button></div></div></div>`;
+  m._cancel = close; $('#mClose').onclick = close; $('#mCancel').onclick = close; m.onclick = e => { if (e.target === m) close(); };
+  const again = () => { if (fastWaiting().length) openFastWaiting(); else close(); };
+  m.querySelectorAll('[data-fw]').forEach(b => b.onclick = () => { fastGive(list[+b.dataset.fw], sug[+b.dataset.fw][+b.dataset.c]); again(); });
+  m.querySelectorAll('[data-fn]').forEach(b => b.onclick = () => { fastNotMine([list[+b.dataset.fn]]); again(); });
+  m.querySelectorAll('[data-fo]').forEach(b => b.onclick = () => { const g = list[+b.dataset.fo]; close();
+    const pk = xtPickStudent('Whose FAST result is this?', `<b>${esc(g.name)}</b>${fastWords(g) ? ' · ' + esc(fastWords(g)) : ''}`, sug[+b.dataset.fo].map(c => ({ sec: c.sec, n: c.n })), c => { fastGive(g, c); if (fastWaiting().length) openFastWaiting(); });
+    const back = () => { pk.close(); openFastWaiting(); }; pk.m._cancel = back; $('#mClose').onclick = back; $('#mCancel').onclick = back; pk.m.onclick = e => { if (e.target === pk.m) back(); }; });
+  const fn = $('#fwNone'); if (fn) fn.onclick = () => { fastNotMine(list); close(); };
+  const first = m.querySelector('.xtWho, [data-fo]'); if (first) first.focus();
+}
+// After an import (a single file, or a whole drop through importFiles): open the list once if rows are waiting, unless
+// another dialog is up or names are hidden (FAST is teacher-only; the Overview keeps the count).
+function fastAfterImport() { if (fastImporting || !fastNewN) return; fastNewN = 0; if (state.settings.hideNames || state.board) return; const m = $('#modal'); if (m && !m.classList.contains('hidden')) return; if (fastWaiting().length) openFastWaiting(); }
 // The reporting categories a window carries ("1. Number Sense and Operations and Algebraic Reasoning": below | near |
 // above), named without their number, in the report's order.
 const CAT_WORDS = { below: 'Below the standard', near: 'At or near the standard', above: 'Above the standard' };
@@ -7441,6 +7615,8 @@ function migrate() {
   state.exam = cleanExam(state.exam);   // Tests: Tally's keys, the site's keys, the form's responses (exams.js)
   state.tests = cleanTests(state.tests);   // FAST results, by student ID and by name
   state.testInfo = cleanTestInfo(state.testInfo);   // every other column of the FAST report
+  /* 10 Dec 2026: his answers about FAST rows that matched nobody (conference.js, "FAST results without a student"); names inside, so never on the Board */
+  state.fastWho = cleanFastWho(state.fastWho); state.fastNot = cleanFastNot(state.fastNot); state.fastAsk = cleanFastAsk(state.fastAsk); state.fastSeeded = !!state.fastSeeded;
   state.testDates = cleanTestDates(state.testDates);
   state.dismissed = cleanDismissed(state.dismissed);   // reminders dismissed by hand (home.js)   // each course's unit test dates (quarters.js): the next one prints on the weekly report
   state.assigned = state.assigned && typeof state.assigned === 'object' ? state.assigned : {}; state.assigned.acc = state.assigned.acc || {}; state.assigned.on = state.assigned.on || {};
@@ -7462,7 +7638,7 @@ function migrate() {
     if (!s || typeof s !== 'object' || !Array.isArray(s.students) || !Array.isArray(s.skills) || !Array.isArray(s.scores)) { loadLost.push({ label: s && typeof s.label === 'string' ? s.label : k, what: 'class' }); delete state.sections[k]; continue; }
     if (typeof s.label !== 'string') s.label = s.autoLabel || k;
     // A gradebook is only usable whole: assignments with values/status arrays of the students' length.
-    if (s.grades) { const gb = s.grades; const n = Array.isArray(gb.students) ? gb.students.length : -1; if (n < 0 || !Array.isArray(gb.assignments) || !gb.assignments.every(a => a && typeof a.name === 'string' && Array.isArray(a.values) && a.values.length === n && (!a.status || (Array.isArray(a.status) && a.status.length === n)))) { loadLost.push({ label: s.label, what: 'gradebook' }); delete s.grades; } else { if (gb.students.every(x => typeof x === 'string')) uniqueNames(gb.students, Array.isArray(gb.ids) ? gb.ids : []); gb.assignments.forEach(a => { a.missing = a.status ? a.status.filter(t => t === 'missing').length : Number(a.missing) || 0; a.excused = Number(a.excused) || 0; if (a.max != null && isNaN(Number(a.max))) a.max = null; }); } }
+    if (s.grades) { const gb = s.grades; const n = Array.isArray(gb.students) ? gb.students.length : -1; if (n < 0 || !Array.isArray(gb.assignments) || !gb.assignments.every(a => a && typeof a.name === 'string' && Array.isArray(a.values) && a.values.length === n && (!a.status || (Array.isArray(a.status) && a.status.length === n)))) { loadLost.push({ label: s.label, what: 'gradebook' }); delete s.grades; } else { cleanBehind(gb); if (gb.students.every(x => typeof x === 'string')) uniqueNames(gb.students, Array.isArray(gb.ids) ? gb.ids : []); gb.assignments.forEach(a => { a.missing = a.status ? a.status.filter(t => t === 'missing').length : Number(a.missing) || 0; a.excused = Number(a.excused) || 0; if (a.max != null && isNaN(Number(a.max))) a.max = null; }); } }
     examMigrateClass(s);   // Tests: a class's records from before 16 Nov's review move to state.exam.recs (exams.js)
     s.stuNotes = cleanNotes(s.stuNotes); s.family = cleanFamily(s.family); s.practice = cleanPractice(s.practice); s.confForms = cleanConfForms(s.confForms); s.reportLog = cleanReportLog(s.reportLog);
     s.best = s.best && typeof s.best === 'object' ? s.best : null; s.receipts = s.receipts || {}; s.overrides = cleanOverrides(s.overrides); s._keys = null; s.studentSkips = s.studentSkips && typeof s.studentSkips === 'object' ? s.studentSkips : {};
@@ -7839,7 +8015,9 @@ function points(sec, unit, si) {
 }
 
 /* ---------- import ---------- */
-async function importFiles(files) {
+/* 10 Dec 2026: a drop that leaves FAST rows matched to nobody opens "FAST results without a student" once, after every file and its own dialogs (conference.js) */
+async function importFiles(files) { fastImporting++; try { return await importFilesNow(files); } finally { fastImporting--; fastAfterImport(); } }
+async function importFilesNow(files) {
   let ok = [], fails = [], skipped = 0, gbImported = [], deferred = [], poolImported = [], sameData = [], courseFixed = []; const pdfOut = { lines: [], fails };   // a PDF's result joins the Overview's import lines
   for (const f of files) {
     try {
@@ -7988,11 +8166,14 @@ async function importFiles(files) {
     const newAt = f.lastModified ? new Date(f.lastModified).toISOString() : null;
     if (curGb && newQ === curQ && ((lastDue(gb) && lastDue(curGb) && lastDue(gb) < lastDue(curGb)) || (newAt && curGb.exportedAt && newAt < curGb.exportedAt && gb.assignments.length < curGb.assignments.length))
       && !await ask(`${f.name}\n\nThis gradebook looks older than the one ${sec.label} already has (its newest graded work is ${fmtDate(lastDue(gb)) || 'earlier'}, the one in Tally has ${fmtDate(lastDue(curGb)) || 'later work'}). Replace the newer gradebook with it?`, 'Replace it')) { skipped++; continue; }
+    const prevGb = curGb && newQ === curQ ? { students: curGb.students, ids: curGb.ids, assignments: curGb.assignments, behind: curGb.behind } : null;   // 10 Dec 2026: the gradebook this file replaces, as it was: what "Focus's Grade column is behind" is proved against (grades.js)
     sec.grades = sec.grades || { assignments: [], students: [] };
     const keptNote = keepOutgoing(sec, gb);   // a file that starts a new quarter mustn't take the old quarter's scores with it
     sec.grades.students = gb.students; sec.grades.ids = gb.ids || []; sec.grades.overall = gb.overall || null; sec.grades.importedAt = new Date().toISOString(); sec.grades.exportedAt = newAt; sec.grades.file = f.name; sec.grades.raw = gb.raw || {};
     sec.grades.assignments = gb.assignments;   // whole-gradebook exports replace, so stale columns and index drift can't happen
-    const cats = applyCategories(sec);
+    delete sec.grades.behind; const behindC = behindCandidates(sec, prevGb, newAt || sec.grades.importedAt);
+    let cats = applyCategories(sec); let behindN = 0;
+    if (behindC) { const r = settleBehind(sec, behindC); behindN = r.n; if (r.back) { const asked = cats.ask; cats = applyCategories(sec); const g = gradingFor(sec.prep); cats.ask = asked.filter(n => g.how[n] === 'guess'); } }   // those who went back into the column can prove a category the rest couldn't
     if (cats.ask.length) await askCategories(sec, cats.ask, cats.fit);
     const qNote = quarterAfterImport(sec);
     gradeSnapshot(sec);
@@ -8005,7 +8186,7 @@ async function importFiles(files) {
       if (sec.pool || okN >= Math.max(3, gb.students.length / 2)) { sec.roster = text; sec.rosterAt = new Date().toISOString(); sec.skipRoster = false; rosterNote = ' · roster filled in from the gradebook'; }   // only when its names really are this class
     }
     if (sec.pool) { materialize(sec); if (!ok.includes(sec)) ok.push(sec); }
-    gbImported.push({ key: sec.key, label: sec.label, text: `${plural(gb.assignments.length, 'assignment')}, ${plural(gb.students.length, 'student')}${rosterNote}${cats.proved ? ` · ${cats.proved === gb.assignments.length ? 'every category' : plural(cats.proved, 'category')} confirmed by the Focus grade column` : gb.overall ? '' : ' · no Grade column, so categories are guesses'}${keptNote}${qNote}${how}` });
+    gbImported.push({ key: sec.key, label: sec.label, text: `${plural(gb.assignments.length, 'assignment')}, ${plural(gb.students.length, 'student')}${rosterNote}${cats.proved ? ` · ${cats.proved === gb.assignments.length ? 'every category' : plural(cats.proved, 'category')} confirmed by the Focus grade column` : gb.overall ? '' : ' · no Grade column, so categories are guesses'}${behindN ? ` · Focus's Grade column was behind the scores for ${plural(behindN, 'student')}: Tally goes by the scores` : ''}${keptNote}${qNote}${how}` });
   } catch (e) { fails.push(f.name + ': ' + e.message); console.error(e); } }
   { const preps = new Set(gbImported.map(g => state.sections[g.key]).filter(x => x && x.pool).map(x => x.prep)); if (preps.size) state.order.map(k => state.sections[k]).filter(x => x && x.pool && preps.has(x.prep)).forEach(x => materialize(x)); }   /* 15 Nov 2026 audit (IMP-06): a class's carve reads the other classes' rosters, so carve every class of a course again once this drop's rosters are all in (not added to `ok`: no "IXL export" line for a class that kept its own) */
   state.order.sort((a, b) => state.sections[a].label.localeCompare(state.sections[b].label, undefined, { numeric: true }));
@@ -10635,6 +10816,7 @@ function finderItems(q) {
     act('What changed this week', where, () => openDigest(here), 'digest'); act('Signed reports', `${where} · Reports`, () => { retEditing = null; openPrintMenu(here, false); }, 'back out'); act('Test dates', here.prep === 'acc' ? 'accelerated' : 'on-level', () => openTestDates(here.prep, () => render()), 'assessment'); }
   act('Board save', 'no names', () => saveBoardFile(), 'file panel'); act('Class lists', 'names for Deckhand', () => openClassLists(), 'roster first names last names export copy deckhand'); act('Full save', 'everything, for Drive', () => saveFull(), 'backup download');
   act('Import', 'IXL and Focus exports', () => $('#file').click(), 'open file drop');
+  { const fw = fastWaiting().length; if (fw) act('FAST results without a student', plural(fw, 'result'), () => openFastWaiting(), 'fast pm unmatched match assign student report'); }   // 10 Dec 2026
   act(state.settings.hideNames ? 'Show names' : 'Hide names', 'the eye button', () => $('#btnHide').click(), 'initials project'); act('Hide the screen now', 'privacy screen', () => setTimeout(() => veil('now'), 0), 'blur lock privacy away'); act(state.settings.details ? 'Details view off' : 'Details view on', 'every count and legend', () => { state.settings.details = !state.settings.details; save(); render(); }, 'dense');
   if (!qn) { const rank = { page: 0, action: 1, class: 2 }; return out.filter(it => it.kind in rank).sort((a, b) => rank[a.kind] - rank[b.kind]); }   // nothing typed: where you can go and what you can do, not the whole unit list
   const starts = it => fnorm(it.label).startsWith(qn) ? 0 : 1;

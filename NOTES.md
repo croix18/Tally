@@ -2225,6 +2225,96 @@ tested 15–16 Dec, is left unticked so it counts in Q3).
 `round6.js` passed its 32 checks and then died at its line 114 (`page.pdf`: "Page is already being printed"); it does
 the same on the files before this change, in this session's browser. The full suite was not run.
 
+## Focus's Grade column behind its scores; FAST results without a student (10 Dec 2026; session_01W9n2X2sfECQyD3u9dc18PD)
+
+Croix, 10 Dec, 7:51 am: *"There's a bug in tally where when I update the focus grades, upload a new copy of the gradebook,
+and it says those that I updated are off. But they are never off. It fixes itself eventually but it almost always does
+that. Also, I uploaded my fast test results. Most of the students it tagged to a name but there were a few it couldn't
+figure out but didn't give me the option to assign them."*
+
+### "Those that I updated are off"
+
+**What it was not.** Read first as the Focus check (IXL points against the Focus column). The weekly loop was run in
+Tally: five classes over both course exports, weeks of IXL scores going up and down, units copied, Focus made to agree
+with Tally for every flagged student, the gradebooks dropped again (all in one drop, and one at a time). Every updated
+student matched every time, and a gradebook import never moved a student's points. That loop is now a suite,
+`tests/focus-recheck.js` (12 checks), so it stays true. A new assignment entered for a few students and then for all of
+them was tried too (three names, three true categories): the fit placed it every time.
+
+**What it was** (Croix, 8:22 am, asked which message: *"Tallys grade differs from focus is the message I get, but the
+grades are not different"*). That notice compares two things in the same export: the grade Tally works out from the
+scores, and Focus's own Grade column. Focus can write an export in which a student's new scores sit beside the Grade
+from before they were entered, so Tally flagged exactly the students he had just updated; a later export, with the
+column caught up, cleared it. Reproduced with the scrubbed real class: three students given a new score, their Grades
+left as they were, gives "Tally's grade differs from Focus's for 3 students". **How long Focus's column lags, and what
+makes it catch up, is not known** (he has not been asked to time it).
+
+**What was built** (`grades.js`, the section "Focus's Grade column behind its own scores"; called from the gradebook
+import in `app.js`). Proved, never guessed. At import the gradebook being replaced (same class, same quarter) is held
+for a moment as `prevGb`. A student's Grade is *behind* when a counted cell of theirs changed since that gradebook, the
+Grade in the new file is exactly the grade Tally works out from their scores in the old one, and the scores in the new
+file make another grade.
+- `behindCandidates` runs before the categories are fitted and takes every such Grade out of `gb.overall` (null), so the
+  fit reads only Grades that follow their scores. `settleBehind` runs after: a candidate whose new scores make the very
+  grade the column shows was never behind (the change didn't move the grade) and goes back, and the categories are
+  fitted once more with them in. What stays is `gb.behind = { row: { focus, since } }`.
+- With the Grade out of the column, everything that reads it goes by the scores for that student: the fit, `gradeOff`
+  and the Overview notice, "See why", and a kept quarter's final. The Grade the column showed is kept in `gb.behind`.
+- **Said, not hidden:** the import line gains "Focus's Grade column was behind the scores for N students: Tally goes by
+  the scores", and Grades → Categories lists them with both numbers ("it showed 79; the scores make 82"). No alert.
+- **It lasts one export.** The next file is judged against this one's scores, so a Grade that still doesn't follow them
+  is flagged as before. The exception is a column still showing the very number already proved old (the same file
+  dropped twice, or exported again before Focus caught up): it stays behind for a day (`BEHIND_MS`) from the first
+  proof, then it is a difference like any other.
+- **What this costs, on purpose:** a new column that Focus does not count toward the grade looks the same on its first
+  export (old Grade, new scores), so that real difference is now raised one export, or at most a day, later than it used
+  to be, and is named in the import line meanwhile.
+- No proof without a gradebook to compare with: the first import of a class or of a quarter flags as before.
+- `migrate()` reads `gb.behind` back through `cleanBehind`. It rides the Full save inside the gradebook.
+- `tests/grade-behind.js` (19 checks): the three updated students proved behind and not flagged; the other 20 still
+  prove every category; the import line and the Grades line; the same file again; a reload; Focus catching up; a Grade
+  that changed with no score behind it (flagged); new scores beside a Grade that is neither grade (flagged); a change too
+  small to move the grade (not behind, stays in the column); the 26-hour bound; a new quiz for the whole class.
+
+### FAST results without a student
+
+Both FAST imports (`importFast`, the Focus report; `importFastItems`, the score report PDF) named a row that matched
+nobody in a 10-second toast ("N not in your classes … kept, in case they join") and offered nothing. Built by a
+delegated Opus session to a written brief, reviewed and run here (`conference.js`, the section "FAST results without a
+student"; `home.js`; `app.js`):
+- **The list.** "FAST results without a student" opens by itself when an import leaves a row waiting (after the whole
+  drop and its own dialogs; never under Hide names), and from an Overview line ("FAST: N results are not matched to a
+  student", counted in the rail badge) and the search box. Each row shows the report's spelling, its newest result and
+  the file, up to two students whose names are close as one-press buttons, **Someone else** (the Tests picker), and
+  **Not my student**; with more than one row, **None of these are my students**. Every answer has Undo.
+- **Nothing is given by likeness.** A suggestion is a button. Scores: last name equal 50, a shared part of a double
+  name 35, a letter off 30 (two for seven letters and up); first name equal 40, one starts the other 25, a letter off
+  20, the same initial 8; both must score and the total must reach 40; "FIRST LAST" order is tried at −5.
+- **It remembers.** `state.fastWho` keeps his answer under every token the row has (`id:` the report's Focus ID, `fl:`
+  the FLEID, `n:` the report's name); both imports read it before matching. `state.fastNot` is "not my student";
+  `state.fastAsk` is what still waits. All three hold names: Full save only, never the Board (checked in the suite).
+- **Results already in Tally** from before this build join the list once (`state.fastSeeded`, set the first time the
+  list is worked out with classes present), so he does not import again.
+- **Assigning** moves the row's results and columns onto the student's keys (a window already on file gains the new
+  fields; the student's own columns win; the row's ID, FLEID and name are kept where the student has none) and deletes
+  the row's own keys.
+- **Two defects fixed on the way.** A second import of the same score report counted a row that had matched nobody as
+  "matched by FLEID", because the key kept for that row held the FLEID: a FLEID now counts only when the key belongs to
+  a student on a roster. And an unmatched Focus row whose name was a roster student's but whose ID clashed was written
+  onto that student's name key.
+- Not covered by a check: the toast for two same-named students with no Focus ID; the rule that the list waits while
+  another dialog is up; suggestion scores beyond the suite's one-letter misspelling.
+- `tests/fast-assign.js` (45 checks); `tests/conference.js` expects the new toast wording and the list opening.
+
+### Suite runs
+- Before the Grade-column change, with the FAST work in: **82 suites · 2,615 passed · 3 failed · 3 crashed**. Crashed:
+  `conference.js`, `fast-pdf.js`, `round6.js` at `page.pdf` ("Page is already being printed"), as on the files before
+  (this session's browser; recorded for `round6.js` on 4 Dec). Failed: `design-oct23.js` twice (the Quarters dialog; the
+  same two with the changes stashed) and `shipped-build.js` (pages not yet rebuilt and committed).
+- After it, both changes in, shipped pages rebuilt: **83 suites · 2,634 passed · 3 failed · 3 crashed · 0 skipped**: the
+  same three crashes and the same three failures (`shipped-build.js` fails only "no uncommitted change to a shipped
+  page", gone once committed). New: `grade-behind.js` 19, `focus-recheck.js` 12, `fast-assign.js` 45.
+
 ## Weekly routine
 
 1. Export both IXL Score Grids (accelerated, on-level) and the five Focus gradebooks.

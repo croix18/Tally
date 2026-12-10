@@ -93,6 +93,8 @@ function migrate() {
   state.exam = cleanExam(state.exam);   // Tests: Tally's keys, the site's keys, the form's responses (exams.js)
   state.tests = cleanTests(state.tests);   // FAST results, by student ID and by name
   state.testInfo = cleanTestInfo(state.testInfo);   // every other column of the FAST report
+  /* 10 Dec 2026: his answers about FAST rows that matched nobody (conference.js, "FAST results without a student"); names inside, so never on the Board */
+  state.fastWho = cleanFastWho(state.fastWho); state.fastNot = cleanFastNot(state.fastNot); state.fastAsk = cleanFastAsk(state.fastAsk); state.fastSeeded = !!state.fastSeeded;
   state.testDates = cleanTestDates(state.testDates);
   state.dismissed = cleanDismissed(state.dismissed);   // reminders dismissed by hand (home.js)   // each course's unit test dates (quarters.js): the next one prints on the weekly report
   state.assigned = state.assigned && typeof state.assigned === 'object' ? state.assigned : {}; state.assigned.acc = state.assigned.acc || {}; state.assigned.on = state.assigned.on || {};
@@ -114,7 +116,7 @@ function migrate() {
     if (!s || typeof s !== 'object' || !Array.isArray(s.students) || !Array.isArray(s.skills) || !Array.isArray(s.scores)) { loadLost.push({ label: s && typeof s.label === 'string' ? s.label : k, what: 'class' }); delete state.sections[k]; continue; }
     if (typeof s.label !== 'string') s.label = s.autoLabel || k;
     // A gradebook is only usable whole: assignments with values/status arrays of the students' length.
-    if (s.grades) { const gb = s.grades; const n = Array.isArray(gb.students) ? gb.students.length : -1; if (n < 0 || !Array.isArray(gb.assignments) || !gb.assignments.every(a => a && typeof a.name === 'string' && Array.isArray(a.values) && a.values.length === n && (!a.status || (Array.isArray(a.status) && a.status.length === n)))) { loadLost.push({ label: s.label, what: 'gradebook' }); delete s.grades; } else { if (gb.students.every(x => typeof x === 'string')) uniqueNames(gb.students, Array.isArray(gb.ids) ? gb.ids : []); gb.assignments.forEach(a => { a.missing = a.status ? a.status.filter(t => t === 'missing').length : Number(a.missing) || 0; a.excused = Number(a.excused) || 0; if (a.max != null && isNaN(Number(a.max))) a.max = null; }); } }
+    if (s.grades) { const gb = s.grades; const n = Array.isArray(gb.students) ? gb.students.length : -1; if (n < 0 || !Array.isArray(gb.assignments) || !gb.assignments.every(a => a && typeof a.name === 'string' && Array.isArray(a.values) && a.values.length === n && (!a.status || (Array.isArray(a.status) && a.status.length === n)))) { loadLost.push({ label: s.label, what: 'gradebook' }); delete s.grades; } else { cleanBehind(gb); if (gb.students.every(x => typeof x === 'string')) uniqueNames(gb.students, Array.isArray(gb.ids) ? gb.ids : []); gb.assignments.forEach(a => { a.missing = a.status ? a.status.filter(t => t === 'missing').length : Number(a.missing) || 0; a.excused = Number(a.excused) || 0; if (a.max != null && isNaN(Number(a.max))) a.max = null; }); } }
     examMigrateClass(s);   // Tests: a class's records from before 16 Nov's review move to state.exam.recs (exams.js)
     s.stuNotes = cleanNotes(s.stuNotes); s.family = cleanFamily(s.family); s.practice = cleanPractice(s.practice); s.confForms = cleanConfForms(s.confForms); s.reportLog = cleanReportLog(s.reportLog);
     s.best = s.best && typeof s.best === 'object' ? s.best : null; s.receipts = s.receipts || {}; s.overrides = cleanOverrides(s.overrides); s._keys = null; s.studentSkips = s.studentSkips && typeof s.studentSkips === 'object' ? s.studentSkips : {};
@@ -491,7 +493,9 @@ function points(sec, unit, si) {
 }
 
 /* ---------- import ---------- */
-async function importFiles(files) {
+/* 10 Dec 2026: a drop that leaves FAST rows matched to nobody opens "FAST results without a student" once, after every file and its own dialogs (conference.js) */
+async function importFiles(files) { fastImporting++; try { return await importFilesNow(files); } finally { fastImporting--; fastAfterImport(); } }
+async function importFilesNow(files) {
   let ok = [], fails = [], skipped = 0, gbImported = [], deferred = [], poolImported = [], sameData = [], courseFixed = []; const pdfOut = { lines: [], fails };   // a PDF's result joins the Overview's import lines
   for (const f of files) {
     try {
@@ -640,11 +644,14 @@ async function importFiles(files) {
     const newAt = f.lastModified ? new Date(f.lastModified).toISOString() : null;
     if (curGb && newQ === curQ && ((lastDue(gb) && lastDue(curGb) && lastDue(gb) < lastDue(curGb)) || (newAt && curGb.exportedAt && newAt < curGb.exportedAt && gb.assignments.length < curGb.assignments.length))
       && !await ask(`${f.name}\n\nThis gradebook looks older than the one ${sec.label} already has (its newest graded work is ${fmtDate(lastDue(gb)) || 'earlier'}, the one in Tally has ${fmtDate(lastDue(curGb)) || 'later work'}). Replace the newer gradebook with it?`, 'Replace it')) { skipped++; continue; }
+    const prevGb = curGb && newQ === curQ ? { students: curGb.students, ids: curGb.ids, assignments: curGb.assignments, behind: curGb.behind } : null;   // 10 Dec 2026: the gradebook this file replaces, as it was: what "Focus's Grade column is behind" is proved against (grades.js)
     sec.grades = sec.grades || { assignments: [], students: [] };
     const keptNote = keepOutgoing(sec, gb);   // a file that starts a new quarter mustn't take the old quarter's scores with it
     sec.grades.students = gb.students; sec.grades.ids = gb.ids || []; sec.grades.overall = gb.overall || null; sec.grades.importedAt = new Date().toISOString(); sec.grades.exportedAt = newAt; sec.grades.file = f.name; sec.grades.raw = gb.raw || {};
     sec.grades.assignments = gb.assignments;   // whole-gradebook exports replace, so stale columns and index drift can't happen
-    const cats = applyCategories(sec);
+    delete sec.grades.behind; const behindC = behindCandidates(sec, prevGb, newAt || sec.grades.importedAt);
+    let cats = applyCategories(sec); let behindN = 0;
+    if (behindC) { const r = settleBehind(sec, behindC); behindN = r.n; if (r.back) { const asked = cats.ask; cats = applyCategories(sec); const g = gradingFor(sec.prep); cats.ask = asked.filter(n => g.how[n] === 'guess'); } }   // those who went back into the column can prove a category the rest couldn't
     if (cats.ask.length) await askCategories(sec, cats.ask, cats.fit);
     const qNote = quarterAfterImport(sec);
     gradeSnapshot(sec);
@@ -657,7 +664,7 @@ async function importFiles(files) {
       if (sec.pool || okN >= Math.max(3, gb.students.length / 2)) { sec.roster = text; sec.rosterAt = new Date().toISOString(); sec.skipRoster = false; rosterNote = ' · roster filled in from the gradebook'; }   // only when its names really are this class
     }
     if (sec.pool) { materialize(sec); if (!ok.includes(sec)) ok.push(sec); }
-    gbImported.push({ key: sec.key, label: sec.label, text: `${plural(gb.assignments.length, 'assignment')}, ${plural(gb.students.length, 'student')}${rosterNote}${cats.proved ? ` · ${cats.proved === gb.assignments.length ? 'every category' : plural(cats.proved, 'category')} confirmed by the Focus grade column` : gb.overall ? '' : ' · no Grade column, so categories are guesses'}${keptNote}${qNote}${how}` });
+    gbImported.push({ key: sec.key, label: sec.label, text: `${plural(gb.assignments.length, 'assignment')}, ${plural(gb.students.length, 'student')}${rosterNote}${cats.proved ? ` · ${cats.proved === gb.assignments.length ? 'every category' : plural(cats.proved, 'category')} confirmed by the Focus grade column` : gb.overall ? '' : ' · no Grade column, so categories are guesses'}${behindN ? ` · Focus's Grade column was behind the scores for ${plural(behindN, 'student')}: Tally goes by the scores` : ''}${keptNote}${qNote}${how}` });
   } catch (e) { fails.push(f.name + ': ' + e.message); console.error(e); } }
   { const preps = new Set(gbImported.map(g => state.sections[g.key]).filter(x => x && x.pool).map(x => x.prep)); if (preps.size) state.order.map(k => state.sections[k]).filter(x => x && x.pool && preps.has(x.prep)).forEach(x => materialize(x)); }   /* 15 Nov 2026 audit (IMP-06): a class's carve reads the other classes' rosters, so carve every class of a course again once this drop's rosters are all in (not added to `ok`: no "IXL export" line for a class that kept its own) */
   state.order.sort((a, b) => state.sections[a].label.localeCompare(state.sections[b].label, undefined, { numeric: true }));
@@ -3287,6 +3294,7 @@ function finderItems(q) {
     act('What changed this week', where, () => openDigest(here), 'digest'); act('Signed reports', `${where} · Reports`, () => { retEditing = null; openPrintMenu(here, false); }, 'back out'); act('Test dates', here.prep === 'acc' ? 'accelerated' : 'on-level', () => openTestDates(here.prep, () => render()), 'assessment'); }
   act('Board save', 'no names', () => saveBoardFile(), 'file panel'); act('Class lists', 'names for Deckhand', () => openClassLists(), 'roster first names last names export copy deckhand'); act('Full save', 'everything, for Drive', () => saveFull(), 'backup download');
   act('Import', 'IXL and Focus exports', () => $('#file').click(), 'open file drop');
+  { const fw = fastWaiting().length; if (fw) act('FAST results without a student', plural(fw, 'result'), () => openFastWaiting(), 'fast pm unmatched match assign student report'); }   // 10 Dec 2026
   act(state.settings.hideNames ? 'Show names' : 'Hide names', 'the eye button', () => $('#btnHide').click(), 'initials project'); act('Hide the screen now', 'privacy screen', () => setTimeout(() => veil('now'), 0), 'blur lock privacy away'); act(state.settings.details ? 'Details view off' : 'Details view on', 'every count and legend', () => { state.settings.details = !state.settings.details; save(); render(); }, 'dense');
   if (!qn) { const rank = { page: 0, action: 1, class: 2 }; return out.filter(it => it.kind in rank).sort((a, b) => rank[a.kind] - rank[b.kind]); }   // nothing typed: where you can go and what you can do, not the whole unit list
   const starts = it => fnorm(it.label).startsWith(qn) ? 0 : 1;

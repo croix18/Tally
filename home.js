@@ -73,7 +73,7 @@ function attentionGroups(secs) {
   return [...groups.filter(g => g.level === 'warn'), ...groups.filter(g => g.level !== 'warn')];
 }
 // How many things to fix the Overview lists: one line per cause across classes, a quarter past its end, a full browser.
-function fixCount(secs) { return attentionGroups(secs).filter(g => g.level === 'warn').length + (quarterDue() ? 1 : 0) + (storageUse().pct >= 80 ? 1 : 0); }
+function fixCount(secs) { return attentionGroups(secs).filter(g => g.level === 'warn').length + (quarterDue() ? 1 : 0) + (storageUse().pct >= 80 ? 1 : 0) + (fastWaiting().length ? 1 : 0); }   // FAST rows matched to nobody (10 Dec 2026)
 function renderHome() {
   const qd = quarterDue(); const cq = currentQuarter();
   const secs = state.order.map(k => state.sections[k]);
@@ -111,8 +111,10 @@ function renderHome() {
   const bkLine = bkDue ? `<li class="info"><button id="hBackup" title="Download a Full save: everything in Tally. Keep it in your school Drive"><i></i><span><b>Full save</b>: ${storageFragile ? 'work on this page is in no Full save yet' : lb ? `new imports since the last one (${esc(ageDays(day(lb)) === 0 ? 'earlier today' : fmtDate(day(lb)))})` : 'nothing has been saved from this browser yet'}</span><em>Save</em></button></li>` : '';
   const su = storageUse(); const stLine = su.pct >= 80 ? `<li class="warn"><button id="hStore"><i></i><span><b>This browser's storage is ${su.pct}% full</b>: ${su.other > su.tally ? `other saved pages hold most of it (${su.mb(su.other)} MB; Tally ${su.mb(su.tally)} MB). Make a Full save first` : 'make a Full save, then remove an old class or gradebook in Settings'}</span><em>›</em></button></li>` : '';
   const warns = groups.filter(g => g.level === 'warn'), notes = groups.filter(g => g.level !== 'warn');
+  /* 10 Dec 2026: FAST rows that matched nobody, counted (never named: the line shows under Hide names too) */
+  const fwN = fastWaiting().length; const fwLine = fwN ? `<li class="warn"><button id="hFast"><i></i><span><b>FAST</b>: ${fwN === 1 ? '1 result is' : fwN + ' results are'} not matched to a student</span><em>›</em></button></li>` : '';
   const noteN = notes.length + (bkLine ? 1 : 0); const noteRows = notes.map(row).join('') + bkLine;
-  const fix = stLine + qdLine + warns.map(row).join(''); const fixN = (stLine ? 1 : 0) + (qdLine ? 1 : 0) + warns.length;
+  const fix = stLine + qdLine + fwLine + warns.map(row).join(''); const fixN = (stLine ? 1 : 0) + (qdLine ? 1 : 0) + (fwLine ? 1 : 0) + warns.length;
   // One line that opens (Croix, 5 Oct: "a whole collapsible thing with a notification when I need to look at it"): closed, it is
   // a name and a count — red when something needs fixing, plain when there are only reminders (an old export, a backup due).
   // It stays as he left it while Tally is open, and starts open in Details view.
@@ -149,6 +151,7 @@ function renderHome() {
   const hs = $('#hStore'); if (hs) hs.onclick = () => openSettings(undefined, 'files');
   const hn = $('#hAtt'); if (hn) hn.ontoggle = () => { if (hn.isConnected && !state.settings.details) homeAttOpen = hn.open; };   /* Details view opens it without that counting as his choice */
   const hb = $('#hBackup'); if (hb) hb.onclick = () => saveFull();
+  const hf = $('#hFast'); if (hf) hf.onclick = () => openFastWaiting();
   const lh = $('#liHide'); if (lh) lh.onclick = e => { e.preventDefault(); state.lastImport = null; save(); render(); };
   const hq = $('#homeQuarters'); if (hq) hq.onclick = openQuarters; const qg = $('#qdGo'); if (qg) qg.onclick = openQuarters;
   const cr = $('#ceReopen'); if (cr) cr.onclick = () => { const n = closedEarly(); if (!n) return; reopenQuarter(n); save(); render(); toast(`<b>${esc(Q_NAMES[n - 1])} is open again.</b> Its missing work and Focus checks are back.`, false, 5000); };
