@@ -2225,6 +2225,21 @@ tested 15–16 Dec, is left unticked so it counts in Q3).
 `round6.js` passed its 32 checks and then died at its line 114 (`page.pdf`: "Page is already being printed"); it does
 the same on the files before this change, in this session's browser. The full suite was not run.
 
+## A7's Unit 11 test moved to Thu 7 Jan (10 Dec 2026, night; session_01W9n2X2HBoyvweBzE8ZapYV)
+
+Croix, 10 Dec, 10:35 pm: *"I'm going to move the a7 test back to after break. I want the students to focus on missing
+assignments and makeup work. However lessons will still continue and students who want to test before break may."*
+A7's ruling 62 (A7's NOTES and Windmill's HANDOFF of 10 Dec have the plan): the Unit 11 test is **Thu 7 Jan**, open on
+request any day of 14–18 Dec, its grade and IXL in **Q3**; Unit 7's test is **Fri 15 Jan** and Unit 10's **Fri 29 Jan**.
+`quarters.js` TEST_DATES carries those three dates; the accelerated list is the plan's test days again, unit for unit
+(checked against Windmill's spine `7395c7c`). **It is only the starting list of a Tally with none saved: Croix's own
+Tally keeps the list he edits in Settings → Course → Test dates, so those three rows there are his to change (he was
+told)**, and Unit 11 is left unticked when Q2 is closed so it counts in Q3.
+
+`Tally.html` and `index.html` rebuilt: against the files before, the comment and the line of that list and nothing
+else (`build.py --check` held before and after). No suite pins the dates. Run: `test-dates`, `weekly-layout` and
+`report-redesign` — 79 passed, 0 failed. The full suite was not run.
+
 ## Focus's Grade column behind its scores; FAST results without a student (10 Dec 2026; session_01W9n2X2sfECQyD3u9dc18PD)
 
 Croix, 10 Dec, 7:51 am: *"There's a bug in tally where when I update the focus grades, upload a new copy of the gradebook,
