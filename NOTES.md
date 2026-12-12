@@ -2507,6 +2507,9 @@ page ending between two finish times), the after/cont rules.
 - **After** (`tickets`, ba94af8): **87 suites · 2,796 passed · 2 failed · 3 crashed · 1 skipped**. Every suite that was there before has
   exactly the counts it had on main; the 161 new passes are `sit-core.js` 52, `sit-e2e.js` 95, `sit-privacy.js` 14; `sit-real.js`
   skips unless asked (22 of 22 when run against the real engine, above).
+- **After the fresh-eyes fix round** (f01115a: random tags, the L4 words, digits 2–9, the site's fix round): **87 suites · 2,819
+  passed · 2 failed · 3 crashed · 1 skipped**; every older suite again exactly as on main; `sit-core.js` 67, `sit-e2e.js` 103,
+  `sit-privacy.js` 14; `sit-real.js` 26 of 26 against the site's `tickets` at 6614efb (run on request).
 - The same five fail on main's code too, each run alone as well as in the full run, so they are neither this branch nor the machine's
   load: `conference.js`, `fast-pdf.js` and `round6.js` crash at `page.pdf` ("Page is already being printed": this session's headless
   Chromium after a page has called `print()`, recorded here since 4 Dec); `design-oct23.js` fails its first two checks because it sets
