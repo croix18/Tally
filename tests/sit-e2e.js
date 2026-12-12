@@ -18,6 +18,7 @@ const SHEET_MEASURE = () => [...document.querySelectorAll('.tk')].map(t => { con
   return { nm: nm.innerText.replace(/\s+/g, ' ').trim(), nmF, lines: Math.round(h / (nmF * 1.2)), lastWhole: !nb || nb.getClientRects().length === 1, whole: nm.scrollWidth <= nm.clientWidth + 1 && nm.scrollHeight <= nm.clientHeight + 1 && !/…|\.\.\./.test(nm.innerText),
     cd: cd.innerText, cdF, cdOne: cd.scrollWidth <= cd.clientWidth + 1 && cd.getBoundingClientRect().height <= cdF * 1.4 + 1, inTicket: t.scrollHeight <= t.clientHeight + 1 && [...t.children].every(c => c.getBoundingClientRect().bottom <= r.bottom - parseFloat(getComputedStyle(t).paddingBottom) + 1),
     inPage: r.left >= sh.left - 0.5 && r.right <= sh.right + 0.5 && r.top >= sh.top - 0.5 && r.bottom <= sh.bottom + 0.5, tag: t.querySelector('.tag').innerText, as: t.querySelector('.as').innerText, url: t.querySelector('.url').innerText }; });
+module.exports.SHEET_MEASURE = SHEET_MEASURE;
 // 6th Period, synthetic: first names that several share, last names a letter apart, twins told apart by a middle initial, twins with
 // none (the tag tells them apart), and the longest realistic names, hyphenated and two-part
 const P6 = [['RODRIGUEZ, BOBBY JAMES', 'Bobby J. Rodriguez'], ['RODRIGUES, BOBBY', 'Bobby Rodrigues'], ['RODRIGUEZ, BOBBY LEE', 'Bobby L. Rodriguez'], ['RODRIQUEZ, ROBERTO', 'Roberto Rodriquez'],
@@ -29,7 +30,7 @@ function gradebookP6() { const hdr = (n, pts, a, d) => `"${n}\n \n\n \n ${pts} P
     ...P6.map(([d], i) => `"${3333300600 + i}","","${d}","81% B","24.0 - 80 % - A","9.0 - 90 % - A"`)].join('\n') + '\n'; }
 async function setup(o = {}) {
   const site = await SITE.start(); const browser = await chromium.launch({ executablePath: exe }); const errs = [], sent = [];
-  const ctx = await browser.newContext({ viewport: o.vp || { width: 1366, height: 768 }, acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport: o.vp || { width: 1366, height: 768 }, deviceScaleFactor: o.dpr || 1, acceptDownloads: true });
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   ctx.on('request', q => { if (!/^(file|data|blob|about):/.test(q.url())) sent.push({ url: q.url(), method: q.method(), headers: q.headers(), body: q.postData() }); });
   await p.goto('file://' + path.resolve(APP)); await p.waitForTimeout(400);
