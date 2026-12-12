@@ -2480,6 +2480,17 @@ and placed by its ticket, the code spent, Void from Tally, and the privacy audit
 on it: the flat catalog, `{pass, ends}` with the inner `kind: "tally-pass"`, 404 `off`, records paged by finish time (inclusive, a
 page ending between two finish times), the after/cont rules.
 
+### Suite runs (12 Dec 2026)
+- **Before** (main, 38a0915, in its own worktree): **83 suites · 2,635 passed · 2 failed · 3 crashed · 0 skipped**.
+- **After** (`tickets`, ba94af8): **87 suites · 2,796 passed · 2 failed · 3 crashed · 1 skipped**. Every suite that was there before has
+  exactly the counts it had on main; the 161 new passes are `sit-core.js` 52, `sit-e2e.js` 95, `sit-privacy.js` 14; `sit-real.js`
+  skips unless asked (22 of 22 when run against the real engine, above).
+- The same five fail on main's code too, each run alone as well as in the full run, so they are neither this branch nor the machine's
+  load: `conference.js`, `fast-pdf.js` and `round6.js` crash at `page.pdf` ("Page is already being printed": this session's headless
+  Chromium after a page has called `print()`, recorded here since 4 Dec); `design-oct23.js` fails its first two checks because it sets
+  Quarter 1's end to Dec 1, 2026 and assumes today is before it (written in October; true until Dec 1). Tickets never call `print()`
+  by themselves (the sheet opens with its Print button).
+
 ### Not done / unsure
 - The laptop's real printer was not tried; the sheet was measured in Chromium's print layout and as a PDF.
 - The tablet (`content://`) was not tried.
