@@ -2366,7 +2366,7 @@ the tickets body and the board rows, `parts` is the count). I found the `parts` 
 - `students.js`: the student's page has a "Tests on the site" section (`sitProfileSection` / `sitProfileWire`).
 - `app.js`: `state.sit = cleanSit(state.sit)` in `migrate()`; the splice marker. `app.html`: CSS under "Tickets"; the head comment.
 - `build.py`: splices tickets.js. `README.md`: Tickets and the network line.
-- Tests: `tests/sit-core.js` (Node, 67), `tests/sit-e2e.js` (Chromium, 103), `tests/sit-real.js` (the real engine under wrangler dev, 26, on request), `tests/sit-privacy.js` (the audit + its own 14 checks),
+- Tests: `tests/sit-core.js` (Node, 67), `tests/sit-e2e.js` (Chromium, 114), `tests/sit-real.js` (the real engine under wrangler dev, 26, on request), `tests/sit-privacy.js` (the audit + its own 14 checks),
   `tests/exam/sit.js` (the stand-in for every `/api/tally/` address, mounted by `tests/exam/site.js`).
 
 ### The data model (`state.sit`, Full save only)
@@ -2402,8 +2402,15 @@ one, else `sec\u0001name`; Standard is no entry.
   twice; past 90 tickets of one period in one Make, 100–999. A later part shares its Part 1's tag (the site's check needs it); a
   continue ticket keeps the kept ticket's tag and period (`sitContinue`, no roster lookup); New code and a dup's new code keep the tag.
   No period → just `NN`. Pinned on the ticket when made.
-- **The printed name**: first name (or the nickname Seating has) and as much of the last name as tells two of the class apart
-  ("Bobby R.", the mockup; `sitShortName`, the same rule as Class lists).
+- **The printed name** (changed 12 Dec 2026, 3:37 pm; Croix: *"I need the students full name on the ticket. I have several with the
+  same name and similar last names."*; the first build printed "Bobby R."): the full name, the first name (or the nickname Seating
+  has) and the whole last name, as Class lists' "First and last" has it, no middle name (`sitNameParts` / `sitFullName`). Where two
+  students of the class would still print the same, the middle initial when Tally has one ("Bobby J. Rodriguez", "Bobby L. Rodriguez";
+  "Jordan E. Smith" beside "Jordan Smith"); twins with no middle name print the same, and their tags differ. Never cut, shortened or
+  ellipsized: the name keeps the largest size that fits on one line, down to 16 px; below that it wraps to a second line, between the
+  first name and the whole last name while the last name fits a line (else within it), and if a ticket's lines are ever taller than
+  the ticket the code gives way a pixel at a time, so nothing is clipped. The same for every print (a batch, a class, one student, a
+  reprint): one function, `sitSheetHtml`. Hide names on screen is unchanged.
 - **Batch**: 12 random hex characters for each Make (the contract does not shape it). One PUT per batch, 400 at most a request; parts
   sorted Part 1 first.
 - **Parts**: Part k carries `after` = Part k−1's tid (the contract names only Part 2 → Part 1). Only for the unit test (`scope ""`) and
@@ -2425,8 +2432,8 @@ one, else `sec\u0001name`; Standard is no entry.
   ticket's `mult`). Tickets made pin it; changing it later changes no ticket made before (make a new code for that).
 - **Hide names** also masks the codes on screen (`•••• 4-03`) and the room code: a projected Tally must not show a working code.
 - **Print** opens the sheet in its own window with its Print button (no automatic print, like Class lists). Font sizes start at name
-  28 px, assessment 19 px, code 44 px (the mockup's 26/18/36, larger where the 2 in height allows) and each line shrinks by half pixels
-  until it fits on one line (`SIT_FIT`, run after the fonts load; `window.__paged`). Cut lines: the left column's right border and the
+  28 px, assessment 19 px, code 44 px (the mockup's 26/18/36, larger where the 2 in height allows); the assessment and the code shrink by
+  half pixels until each fits on one line, the name as above (`SIT_FIT`, run after the fonts load; `window.__paged`). Cut lines: the left column's right border and the
   first four rows' bottom border, 2 px dotted; padding .24 in × .27 in inside each ticket; .2 in page margin.
 - **Records** are asked for (`?since=` 15 minutes before the newest `finished` Tally holds, because a record can be locked minutes after
   its finish (the site's SIT_NOTES 18); pages followed by `next` while it grows; each code kept once) when Tests
@@ -2515,6 +2522,17 @@ page ending between two finish times), the after/cont rules.
   Chromium after a page has called `print()`, recorded here since 4 Dec); `design-oct23.js` fails its first two checks because it sets
   Quarter 1's end to Dec 1, 2026 and assumes today is before it (written in October; true until Dec 1). Tickets never call `print()`
   by themselves (the sheet opens with its Print button).
+
+### Full names on the ticket (12 Dec 2026, 3:37 pm)
+Checked in `tests/sit-e2e.js` (section 6a, 114 checks in all): a synthetic 6th Period of 14 (Bobby Rodriguez twice with different
+middle names, Bobby Rodrigues, Roberto Rodriquez, Jordan Smith twice, Jordan Smyth, Jordyn Smith, Anh Nguyen twice with no middle name,
+and the longest realistic names: María Fernández-Castellanos, Alexandria Van Der Berg-Whittington, Maximilian Montgomery-Fitzgerald,
+Jacqueline Okonkwo-Abernathy) imported, a ticket each made and printed, and every name measured: whole, the expected full name, one
+line unless at 16 px, two lines at most and the last name kept whole, the code on one line, nothing outside the ticket; plus the
+unrealistic 59-character name on the long-name page. One page of it at 2× (the address as the shipped Tally prints it) is
+`/home/claude/build/ticket-sheet-fullnames.png` when the suite is run with `TICKET_PNG=` that path. Run for this change: sit-core,
+sit-e2e, sit-privacy, shipped-build and `python3 build.py --check`. **The full `npm test` waits until before publishing** (Croix's
+coordinator, 12 Dec): run it then, and expect the same five old failures (see Suite runs).
 
 ### Not done / unsure
 - The laptop's real printer was not tried; the sheet was measured in Chromium's print layout and as a PDF.

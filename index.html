@@ -7837,15 +7837,22 @@ const sitPer = sec => { const p = classListPeriod(sec); return p == null ? '' : 
 // ticket of the period in one Make; a later part shares its Part 1's tag (the site checks it) and a continue ticket keeps the kept
 // ticket's. Never a roster place, never a name or part of one. The numbers the period's live tickets hold are used last.
 const sitTagNum = (t, per) => { const m = new RegExp('^' + (per ? per.replace(/[^A-Za-z0-9]/g, '') + '-' : '') + '(\\d{2,3})$').exec(t.tag || ''); return m ? +m[1] : null; };
-// the name a ticket prints: first name (or what they go by) and as much of the last name as tells them apart in the class ("Bobby R.")
-function sitShortName(sec, n) {
+/* the name a ticket prints (Croix, 12 Dec 2026, 3:37 pm: "I need the students full name on the ticket. I have several with the same name and
+   similar last names."): the first name (or what they go by) and the whole last name, as Class lists' "First and last" has it (no middle
+   name); where two students of the class would still print the same, the middle initial when Tally has one ("Bobby J. Rodriguez").
+   Never cut: the sheet makes it smaller to fit one line, down to 16 px, and wraps it below that (SIT_FIT). */
+// → {lead: the first name (and the middle initial when it is needed), last: the whole last name}
+function sitNameParts(sec, n) {
   if (typeof sec === 'string') sec = state.sections[sec];
-  const ps = classStudents(sec).map(d => ({ d, ...clParts(sec, d) })); const me = ps.find(p => p.d === n) || { ...clParts(sec, n) };
-  const low = s => String(s || '').toLowerCase(); if (!me.last) return clCap(me.first || n);
-  const twins = ps.filter(p => p.d !== n && low(p.first) === low(me.first));
-  for (let k = 1; k < me.last.length; k++) { if (!/[\p{L}\p{N}]/u.test(me.last[k - 1])) continue; const pre = low(me.last.slice(0, k)); if (!twins.some(p => low(p.last).startsWith(pre))) return clCap(`${me.first} ${me.last.slice(0, k)}.`); }
-  return clCap(`${me.first} ${me.last}`);
+  const tidy = x => String(x || '').replace(/\s+/g, ' ').trim();
+  if (!sec) { const m = niceName(n).split(' '); return { lead: m[0] || '', last: m.slice(1).join(' ') }; }
+  const full = d => { const p = clParts(sec, d); return tidy(`${p.first} ${p.last}`); }, low = x => x.toLocaleLowerCase();
+  const p = clParts(sec, n), me = full(n);
+  const twin = classStudents(sec).some(d => d !== n && low(full(d)) === low(me));
+  const mid = twin ? splitDisplay(String(n).replace(CL_MARK, '')).middle.trim() : '';
+  return { lead: tidy(p.first + (mid ? ` ${mid[0].toLocaleUpperCase()}.` : '')), last: tidy(p.last) };
 }
+function sitFullName(sec, n) { const x = sitNameParts(sec, n); return `${x.lead} ${x.last}`.trim(); }
 const sitCourseOf = sec => sec.prep === 'acc' ? 'a7' : 'm7';
 
 /* ---------------------------------------------------------------- making */
@@ -8011,21 +8018,27 @@ const SIT_SHEET_CSS = `@page{size:letter;margin:0}*{box-sizing:border-box}html,b
 .tk{display:flex;flex-direction:column;justify-content:space-between;padding:.24in .27in;min-width:0;min-height:0;overflow:hidden}
 .tk.l{border-right:2px dotted #555}.tk.a{border-bottom:2px dotted #555}
 .tk .top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0}
-.tk .nm{font-size:28px;font-weight:700;line-height:1.2;white-space:nowrap;min-width:0;overflow:hidden}
+.tk .nm{font-size:28px;font-weight:700;line-height:1.2;white-space:nowrap;min-width:0;overflow:hidden}.tk .nm.wrap{white-space:normal;overflow:visible;overflow-wrap:anywhere}.tk .nm.wrap .nb{white-space:nowrap}.tk .nm.wrap.loose .nb{white-space:normal}
 .tk .tag{font-size:15px;font-weight:700;letter-spacing:.08em;color:#444;white-space:nowrap;flex:none}
 .tk .as{font-size:19px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden}
 .tk .cd{font-size:44px;font-weight:700;line-height:1.15;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
 .tk .url{font-size:17px;line-height:1.3;color:#444;white-space:nowrap}
 @media screen{body{background:#e8e6e0}.sheet{background:#fff;margin:12px auto;box-shadow:0 1px 6px rgba(0,0,0,.2)}}
 @media print{.tprint{display:none!important}}`;
-// each line made smaller until it fits on one line (never wrapped, never clipped); then the page may print
-const SIT_FIT = `<script>(function(){function fit(){var els=document.querySelectorAll('.tk .nm,.tk .as,.tk .cd');for(var i=0;i<els.length;i++){var e=els[i],s=parseFloat(getComputedStyle(e).fontSize),g=0;while(e.scrollWidth>e.clientWidth+0.5&&s>8&&g++<80){s-=0.5;e.style.fontSize=s+'px';}}document.body.setAttribute('data-fit','1');}window.__paged=(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(fit);})();<\/script>`;
+/* After the fonts load: the name at the largest size that fits on one line, down to 16 px; a name longer than that wraps (never cut,
+   never shortened), between the first name and the last while the whole last name fits a line, else within it. The assessment and the code each at the largest size that fits one line. Then, should a ticket's lines still be
+   taller than the ticket (a name of three lines), the code gives way a pixel at a time, so nothing is clipped. Then the page may print. */
+const SIT_FIT = `<script>(function(){function shrink(e,floor){var s=parseFloat(getComputedStyle(e).fontSize),g=0;while(e.scrollWidth>e.clientWidth+0.5&&s>floor&&g++<120){s=Math.max(floor,s-0.5);e.style.fontSize=s+'px';}return e.scrollWidth<=e.clientWidth+0.5;}
+function fit(){var i,ns=document.querySelectorAll('.tk .nm');for(i=0;i<ns.length;i++){if(!shrink(ns[i],16)){ns[i].classList.add('wrap');if(ns[i].scrollWidth>ns[i].clientWidth+0.5)ns[i].classList.add('loose');}}
+var ls=document.querySelectorAll('.tk .as,.tk .cd');for(i=0;i<ls.length;i++)shrink(ls[i],8);
+var ts=document.querySelectorAll('.tk');for(i=0;i<ts.length;i++){var t=ts[i],cd=t.querySelector('.cd'),g=0;while(t.scrollHeight>t.clientHeight+0.5&&g++<40){var s=parseFloat(getComputedStyle(cd).fontSize);if(s<=20)break;cd.style.fontSize=(s-1)+'px';}}
+document.body.setAttribute('data-fit','1');}window.__paged=(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(fit);})();<\/script>`;
 function sitSheetHtml(list) {
   const host = (() => { try { return new URL(examS().site).host; } catch (e) { return 'mrshaffer.org'; } })();
   const cells = sitSortForPrint(list).map(t => { const w = sitStudent(t) || t.student; const sec = state.sections[w.sec];
-    return { name: sec ? sitShortName(w.sec, w.n) : niceName(w.n), tag: t.tag, line: EX().ticketLine(t, t.scopeName), code: t.code }; });
+    return { name: sitNameParts(sec || w.sec, w.n), tag: t.tag, line: EX().ticketLine(t, t.scopeName), code: t.code }; });
   const pages = []; for (let i = 0; i < cells.length; i += 10) pages.push(cells.slice(i, i + 10));
-  const body = pages.map(pg => `<section class="sheet">${pg.map((c, i) => `<div class="tk${i % 2 === 0 ? ' l' : ''}${i < 8 ? ' a' : ''}"><div class="top"><div class="nm">${esc(c.name)}</div><div class="tag">${esc(c.tag)}</div></div><div class="as">${esc(c.line)}</div><div class="cd">${esc(c.code)}</div><div class="url">${esc(host)}/test</div></div>`).join('')}</section>`).join('');
+  const body = pages.map(pg => `<section class="sheet">${pg.map((c, i) => `<div class="tk${i % 2 === 0 ? ' l' : ''}${i < 8 ? ' a' : ''}"><div class="top"><div class="nm">${esc(c.name.lead)}${c.name.lead && c.name.last ? ' ' : ''}<span class="nb">${esc(c.name.last)}</span></div><div class="tag">${esc(c.tag)}</div></div><div class="as">${esc(c.line)}</div><div class="cd">${esc(c.code)}</div><div class="url">${esc(host)}/test</div></div>`).join('')}</section>`).join('');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Tickets</title><style>${printFontCss()}</style><style>${SIT_SHEET_CSS}</style></head><body>${body}${SIT_FIT}</body></html>`;
 }
 function sitPrint(list, what) {

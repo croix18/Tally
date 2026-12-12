@@ -10,6 +10,23 @@ const SHOTS = process.env.SHOTS || tmp; fs.mkdirSync(SHOTS, { recursive: true })
 const FX = n => path.resolve('fixtures', 'exams', n);
 const ctl = (site, p, body) => new Promise((res, rej) => { const d = JSON.stringify(body || {}); const r = http.request(site.url + p, { method: 'POST', headers: { 'Content-Type': 'application/json' } }, x => { let t = ''; x.on('data', c => t += c); x.on('end', () => { try { res(JSON.parse(t)); } catch (e) { rej(e); } }); }); r.on('error', rej); r.end(d); });
 module.exports.setup = setup;
+// a printed sheet, measured in the page: each ticket's name (whole: nothing hidden sideways or below; how many lines; its size), the
+// code on one line, every line inside the ticket, the ticket inside its page
+const SHEET_MEASURE = () => [...document.querySelectorAll('.tk')].map(t => { const nm = t.querySelector('.nm'), cd = t.querySelector('.cd'), r = t.getBoundingClientRect(), sh = t.closest('.sheet').getBoundingClientRect();
+  const nmF = parseFloat(getComputedStyle(nm).fontSize), h = nm.getBoundingClientRect().height, cdF = parseFloat(getComputedStyle(cd).fontSize);
+  const nb = nm.querySelector('.nb');
+  return { nm: nm.innerText.replace(/\s+/g, ' ').trim(), nmF, lines: Math.round(h / (nmF * 1.2)), lastWhole: !nb || nb.getClientRects().length === 1, whole: nm.scrollWidth <= nm.clientWidth + 1 && nm.scrollHeight <= nm.clientHeight + 1 && !/…|\.\.\./.test(nm.innerText),
+    cd: cd.innerText, cdF, cdOne: cd.scrollWidth <= cd.clientWidth + 1 && cd.getBoundingClientRect().height <= cdF * 1.4 + 1, inTicket: t.scrollHeight <= t.clientHeight + 1 && [...t.children].every(c => c.getBoundingClientRect().bottom <= r.bottom - parseFloat(getComputedStyle(t).paddingBottom) + 1),
+    inPage: r.left >= sh.left - 0.5 && r.right <= sh.right + 0.5 && r.top >= sh.top - 0.5 && r.bottom <= sh.bottom + 0.5, tag: t.querySelector('.tag').innerText, as: t.querySelector('.as').innerText, url: t.querySelector('.url').innerText }; });
+// 6th Period, synthetic: first names that several share, last names a letter apart, twins told apart by a middle initial, twins with
+// none (the tag tells them apart), and the longest realistic names, hyphenated and two-part
+const P6 = [['RODRIGUEZ, BOBBY JAMES', 'Bobby J. Rodriguez'], ['RODRIGUES, BOBBY', 'Bobby Rodrigues'], ['RODRIGUEZ, BOBBY LEE', 'Bobby L. Rodriguez'], ['RODRIQUEZ, ROBERTO', 'Roberto Rodriquez'],
+  ['FERNÁNDEZ-CASTELLANOS, MARÍA GUADALUPE', 'María Fernández-Castellanos'], ['VAN DER BERG-WHITTINGTON, ALEXANDRIA', 'Alexandria Van Der Berg-Whittington'], ['MONTGOMERY-FITZGERALD, MAXIMILIAN ALEXANDER', 'Maximilian Montgomery-Fitzgerald'],
+  ['OKONKWO-ABERNATHY, JACQUELINE', 'Jacqueline Okonkwo-Abernathy'], ['SMITH, JORDAN', 'Jordan Smith'], ['SMITH, JORDAN ELIZABETH', 'Jordan E. Smith'], ['SMYTH, JORDAN', 'Jordan Smyth'], ['SMITH, JORDYN', 'Jordyn Smith'],
+  ['NGUYEN, ANH', 'Anh Nguyen'], ['NGUYEN, ANH', 'Anh Nguyen']];
+function gradebookP6() { const hdr = (n, pts, a, d) => `"${n}\n \n\n \n ${pts} Points\n \n \n\n \n Assigned ${a}\n Due ${d}"`;
+  return ['"Student ID","Local ID","Student","Grade",' + [hdr('Unit 9 Assessment', 30, '11/03', '11/04'), hdr('10.1 Worksheet', 10, '11/06', '11/07')].join(','),
+    ...P6.map(([d], i) => `"${3333300600 + i}","","${d}","81% B","24.0 - 80 % - A","9.0 - 90 % - A"`)].join('\n') + '\n'; }
 async function setup(o = {}) {
   const site = await SITE.start(); const browser = await chromium.launch({ executablePath: exe }); const errs = [], sent = [];
   const ctx = await browser.newContext({ viewport: o.vp || { width: 1366, height: 768 }, acceptDownloads: true });
@@ -149,7 +166,7 @@ if (require.main === module) (async () => {
   check(M.other === 0 && /DM Sans/.test(M.font), 'nothing else on the page; in the app\'s type (DM Sans)');
   check(M.tks.every(t => /mrshaffer\.org\/test|127\.0\.0\.1:\d+\/test/.test(t.text) && !/Time and a half|Double|Standard|good for|expires/i.test(t.text)), 'each says where to go; no time setting, no expiry');
   const firstT = M.tks[0].text.split('\n').map(x => x.trim()).filter(Boolean);
-  check(/^[A-Z][a-z]+ [A-Z][a-z]*\.$/.test(firstT[0]) && firstT[1] === mine.find(t => t.student.n === sorted4[0]).tag && firstT[2] === 'M7 · Unit 10 Test' && /^[a-z]+-[a-z]+-[2-9]{2}$/.test(firstT[3]), 'a ticket reads: name, tag, assessment, code (' + firstT.join(' | ') + ')');
+  check(firstT[0] === 'Kofi Abara' && firstT[1] === mine.find(t => t.student.n === sorted4[0]).tag && firstT[2] === 'M7 · Unit 10 Test' && /^[a-z]+-[a-z]+-[2-9]{2}$/.test(firstT[3]), 'a ticket reads: the full name, tag, assessment, code (' + firstT.join(' | ') + ')');
   await pop.screenshot({ path: path.join(SHOTS, 't08-print.png'), fullPage: false }); await pop.close();
   X = await T.sit(); check(Object.values(X.tickets).filter(t => t.batch === batch4).every(t => !!t.printed), 'printing marks those tickets printed');
   // the longest name and code the lists can make, on one page with others
@@ -157,14 +174,47 @@ if (require.main === module) (async () => {
   const html = await A(([k, code]) => { const A = window.__all; const base = Object.values(A.sitS().tickets).filter(t => t.student.sec === k).slice(0, 9);
     const long = { ...base[0], code, student: { sec: k, n: 'WOLFESCHLEGELSTEINHAUSEN-BERGERDORFF, MAXIMILIANA-JOSEPHINE' }, tag: '4-99', kind: 'retake', parts: 3, part: 3, scope: '' }; return A.sitSheetHtml(base.concat([long])); }, [S4, longest]);
   const pg = await T.ctx.newPage(); await pg.setContent(html); await pg.waitForFunction(() => document.body.getAttribute('data-fit') === '1'); await pg.emulateMedia({ media: 'print' });
-  const L = await pg.evaluate(() => [...document.querySelectorAll('.tk')].map(t => ({ fit: [...t.querySelectorAll('.nm,.as,.cd')].every(e => e.scrollWidth <= e.clientWidth + 1), nm: t.querySelector('.nm').innerText, nmF: parseFloat(getComputedStyle(t.querySelector('.nm')).fontSize), cdF: parseFloat(getComputedStyle(t.querySelector('.cd')).fontSize), cd: t.querySelector('.cd').innerText })));
-  const lt = L.find(x => /MAXIMILIANA|Maximiliana/.test(x.nm));
-  check(L.length === 10 && L.every(x => x.fit) && lt && lt.nmF < 28 && lt.nmF >= 12 && lt.cd === longest, `the longest name and code shrink to fit on one line (name ${lt && lt.nmF}px, code ${lt && lt.cdF}px: "${longest}")`);
-  const tight = await pg.evaluate(() => [...document.querySelectorAll('.tk .nm,.tk .as,.tk .cd')].every(e => { const f = parseFloat(getComputedStyle(e).fontSize), base = { nm: 28, as: 19, cd: 44 }[e.className]; if (f >= base) return true; e.style.fontSize = (f + 0.5) + 'px'; const over = e.scrollWidth > e.clientWidth + 0.5; e.style.fontSize = f + 'px'; return over; }));
-  check(tight, 'every line is at its full size, or only as much smaller as it needs to fit (half a pixel more would not)');
+  const L = await pg.evaluate(SHEET_MEASURE);
+  const lt = L.find(x => /Maximiliana/.test(x.nm));
+  check(L.length === 10 && L.every(x => x.whole && x.cdOne && x.inTicket) && lt && lt.nm === 'Maximiliana-Josephine Wolfeschlegelsteinhausen-Bergerdorff' && lt.nmF === 16 && lt.lines >= 2 && lt.cd === longest, `a name too long for one line at 16 px wraps rather than shrinking further or being cut; the longest code stays on one line (name ${lt && lt.nmF} px on ${lt && lt.lines} lines, code ${lt && lt.cdF} px: "${longest}")`);
+  const tight = await pg.evaluate(() => [...document.querySelectorAll('.tk .nm,.tk .as,.tk .cd')].every(e => { const f = parseFloat(getComputedStyle(e).fontSize), base = { nm: 28, as: 19, cd: 44 }[e.classList[0]]; if (e.classList.contains('wrap')) return f === 16; if (f >= base) return true; e.style.fontSize = (f + 0.5) + 'px'; const over = e.scrollWidth > e.clientWidth + 0.5; e.style.fontSize = f + 'px'; return over; }));
+  check(tight, 'every line is at its full size, or only as much smaller as it needs to fit (half a pixel more would not); a wrapped name is at the 16 px floor');
   const pdf = await pg.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true }).catch(e => null);
   { const n = pdf ? (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length : 0; check(n === 1, 'as a PDF it is one Letter page (' + (pdf ? n : 'no PDF made') + ')'); }
   await pg.screenshot({ path: path.join(SHOTS, 't09-print-longest.png') }); await pg.close();
+
+  /* ---- 6a. full names (Croix, 12 Dec, 3:37 pm: "I need the students full name on the ticket. I have several with the same name and similar
+     last names."): a synthetic 6th Period of shared first names, near last names, twins, and the longest realistic names ---- */
+  const gb6 = path.join(tmp, 'focus_gradebook_p6.csv'); fs.writeFileSync(gb6, gradebookP6());
+  await p.setInputFiles('#file', [gb6]); await T.idle(700); await pick(p, '[data-sec="__new__"]'); await T.idle(250);
+  await p.click('#ncPeriod [data-p="6"]'); await p.click('#ncPrep [data-prep="on"]'); await p.click('#ncMake'); await T.idle(900); if (await p.locator('#askSave').count()) { await p.click('#askSave'); await T.idle(300); } if (await p.locator('#askApply').count()) { await p.click('#askApply'); await T.idle(300); }
+  const S6 = await A(() => window.__tally.state.order.find(k => /6/.test(window.__tally.state.sections[k].label)));
+  const studs6 = await A(k => window.__all.classStudents(window.__tally.state.sections[k]), S6);
+  check(!!S6 && studs6.length === P6.length, '6th Period, synthetic, imported: ' + studs6.length + ' students');
+  await T.toTests('6th'); await T.view('tickets'); await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(700); await p.selectOption('#skUnit', '10'); await T.idle(200); await p.click('#skGo'); await T.idle(2500);
+  X = await T.sit(); const t6 = Object.values(X.tickets).filter(t => t.student.sec === S6); const b6 = t6[0].batch;
+  check(t6.length === P6.length && t6.every(t => /^6-\d\d$/.test(t.tag)), 'a ticket each, tags 6-NN');
+  const [pop6] = await Promise.all([T.ctx.waitForEvent('page'), p.click(`[data-skpb="${b6}"]`)]);
+  await pop6.waitForLoadState('load'); await pop6.waitForFunction(() => document.body.getAttribute('data-fit') === '1', null, { timeout: 8000 }); await pop6.emulateMedia({ media: 'print' });
+  const N6 = await pop6.evaluate(SHEET_MEASURE);
+  const want6 = P6.map(x => x[1]).sort(), got6 = N6.map(x => x.nm).sort();
+  check(N6.length === P6.length && JSON.stringify(got6) === JSON.stringify(want6), 'every ticket prints the student\'s full name, first and the whole last name: ' + N6.map(x => x.nm).join(' · '));
+  check(N6.filter(x => /Rodrigu[ez]s?|Rodriquez/.test(x.nm)).length === 4 && N6.some(x => x.nm === 'Bobby J. Rodriguez') && N6.some(x => x.nm === 'Bobby L. Rodriguez') && N6.some(x => x.nm === 'Jordan E. Smith') && N6.filter(x => x.nm === 'Jordan Smith').length === 1,
+    'two students who would print the same full name are told apart by the middle initial (Bobby J. / Bobby L. Rodriguez, Jordan E. Smith beside Jordan Smith); Bobby Rodrigues and Roberto Rodriquez print as they are');
+  { const tw = N6.filter(x => x.nm === 'Anh Nguyen'); check(tw.length === 2 && tw[0].tag !== tw[1].tag, 'twins with no middle name print the same name, with different tags (' + tw.map(x => x.tag).join(', ') + ')'); }
+  check(N6.every(x => x.whole), 'no name is cut, shortened or ellipsized');
+  check(N6.every(x => x.nmF >= 16 && (x.lines === 1 || x.nmF === 16)), 'each name keeps the largest size that fits on one line, down to 16 px, and wraps only at 16 px (' + N6.map(x => x.nmF + 'px' + (x.lines > 1 ? '×' + x.lines : '')).join(', ') + ')');
+  check(N6.some(x => x.lines > 1) && N6.filter(x => x.lines > 1).every(x => x.lines <= 2 && x.lastWhole), 'the longest wraps to a second line, no more, between the first name and the whole last name: ' + N6.filter(x => x.lines > 1).map(x => x.nm).join(', '));
+  check(N6.every(x => x.cdOne && x.cdF >= 30 && x.inTicket && x.inPage), 'the code stays on one line, large; nothing is clipped inside the 4 by 2 inch ticket; every ticket inside its page');
+  check(N6.every(x => x.as === 'M7 · Unit 10 Test' && /\/test$/.test(x.url) && /^6-\d\d$/.test(x.tag)), 'the tag, the test, the address unchanged');
+  // one printed page at 2x, as it prints (print media, white page)
+  { const html6 = await pop6.content(); const c2 = await T.browser.newContext({ viewport: { width: 816, height: 1056 }, deviceScaleFactor: 2 }); const pp = await c2.newPage(); await pp.setContent(html6); await pp.waitForFunction(() => document.body.getAttribute('data-fit') === '1'); await pp.emulateMedia({ media: 'print' });
+    const out = process.env.TICKET_PNG || path.join(SHOTS, 'ticket-sheet-fullnames.png'); fs.mkdirSync(path.dirname(out), { recursive: true });
+    await pp.evaluate(() => document.querySelectorAll('.url').forEach(e => { e.textContent = 'mrshaffer.org/test'; }));   // the address as the shipped Tally prints it (this run's site is the stand-in on 127.0.0.1)
+    if (process.env.TICKET_PNG2) { const b2 = await pp.evaluate(() => { const r = document.querySelectorAll('.sheet')[1].getBoundingClientRect(); return { x: r.left, y: r.top + window.scrollY, width: r.width, height: r.height }; }); await pp.screenshot({ path: process.env.TICKET_PNG2, clip: b2, fullPage: true }); }
+    const box = await pp.evaluate(() => { const r = document.querySelector('.sheet').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
+    await pp.screenshot({ path: out, clip: box }); const png = fs.readFileSync(out); check(png.readUInt32BE(16) === 1632 && png.readUInt32BE(20) === 2112, 'one printed page saved at 2x (1632 × 2112): ' + out); await c2.close(); }
+  await pop6.close(); await T.toTests('4th'); await T.view('tickets');
 
   /* ---- 6b. tickets off on the site: every /api/tally/ address 404 {error: 'off'} ---- */
   await T.ctl('/__ctl/sit/off', { off: true }); await A(async () => { await window.__all.sitGetPass(true); });
@@ -336,7 +386,7 @@ if (require.main === module) (async () => {
 
   /* ---- 13. every request this suite's Tally sent: the privacy check ---- */
   const audit = require('./sit-privacy.js').audit;
-  const names = [...P4, ...P5]; const ids = await A(() => window.__all.examRoster().map(r => r.id).filter(Boolean));
+  const names = [...P4, ...P5, ...P6.map(x => x[0])]; const ids = await A(() => window.__all.examRoster().map(r => r.id).filter(Boolean));
   const bad = audit(T.sent, names, ids); if (bad.some(b => /referer/.test(b))) console.log('referers:', [...new Set(T.sent.filter(x => x.headers.referer).map(x => x.headers.referer))]);
   const tallyReqs = T.sent.filter(x => /\/api\/tally\//.test(x.url));
   check(tallyReqs.length > 40 && ['pass', 'catalog', 'tickets', 'void', 'board', 'row', 'records'].every(r => tallyReqs.some(x => new URL(x.url).pathname === '/api/tally/' + r)), `the check covers every address Tally calls (${tallyReqs.length} requests to /api/tally/)`);
