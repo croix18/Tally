@@ -7802,7 +7802,9 @@ const sitLive = t => t.state === 'made' || t.state === 'sent';
 /* ---------------------------------------------------------------- students: who, the time setting, the tag, the printed name */
 function sitWho(sec, n) { const x = examRoster().find(r => r.sec === sec && r.n === n); return { sec, n, ...(x && x.id ? { id: x.id } : {}) }; }
 // a ticket's student as the rosters have them now: the same Focus ID anywhere, else the same class and name; null when gone
-function sitStudent(t) { const R = examRoster(), w = t.student; if (w.id) { const h = R.filter(r => r.id === w.id); if (h.length === 1) return { sec: h[0].sec, n: h[0].n, id: w.id }; }
+let sitRosterMemo = { c: null, n: -1, r: null };   // one roster for a whole paint (a list of hundreds of tickets asks it once a ticket); any save or new paint reads it again
+const sitRoster = () => { if (!sitRosterMemo.r || sitRosterMemo.c !== rowCache || sitRosterMemo.n !== saveCount) sitRosterMemo = { c: rowCache, n: saveCount, r: examRoster() }; return sitRosterMemo.r; };
+function sitStudent(t, roster) { const R = roster || sitRoster(), w = t.student; if (w.id) { const h = R.filter(r => r.id === w.id); if (h.length === 1) return { sec: h[0].sec, n: h[0].n, id: w.id }; }
   const x = R.find(r => r.sec === w.sec && r.n === w.n); return x && !(w.id && x.id && x.id !== w.id) ? { sec: x.sec, n: x.n, ...(x.id ? { id: x.id } : {}) } : null; }
 const sitTimeKey = w => w.id ? 'id:' + w.id : w.sec + '\u0001' + w.n;
 function sitMultOf(sec, n) { const w = sitWho(sec, n), T = sitS().time; return T[sitTimeKey(w)] || T[sec + '\u0001' + n] || 100; }
@@ -8010,6 +8012,7 @@ function sitPrint(list, what) {
 let sitRecJob = null, sitRecAt = 0;
 async function sitRecords(force) {
   if (sitRecJob) return sitRecJob; if (!force && Date.now() - sitRecAt < 60000) return; if (!sitConnected() || !examCan()) return;
+  if (!force && !sitAwaited()) return;   // no request at all until a ticket on the site still waits for its record
   sitRecAt = Date.now();
   sitRecJob = (async () => { const X = sitS(), E = examS(); let since = Math.max(0, (X.since || 0) - 15 * 60000)   /* a record can be locked minutes after its finish (SIT_NOTES 18): ask from 15 minutes before the newest finish held; each code is kept once */, got = 0, pages = 0, nocode = 0;
     while (pages++ < 50) {
@@ -8027,10 +8030,13 @@ async function sitRecords(force) {
     if (got) { examRefile(); } save(); if (got && view.mode === 'tests') render(); return { got, nocode }; })().finally(() => { sitRecJob = null; });
   return sitRecJob;
 }
+// a ticket on the site (sent or started) whose record Tally doesn't hold yet, made in the last 15 days (an unused ticket lapses in 14)
+function sitAwaited() { const have = new Set(); examAll().forEach(x => { if (x.e.sum && x.e.sum.ticket) have.add(x.e.sum.ticket); });
+  const old = Date.now() - 15 * 864e5; return sitAll().some(t => (t.state === 'sent' || t.state === 'used') && !have.has(t.tid) && Date.parse(t.made) > old) || Object.keys(sitS().kept).length > 0; }
 // examRefile calls this first: a ticket's record goes on the ticket's student (how 'ticket'), unless he has said otherwise
 function sitPlace() {
-  const X = examS(), T = sitS().tickets; for (const code of Object.keys(X.recs)) { const e = X.recs[code], u = e.sum; if (!u || !u.ticket || e.who || e.nobody || e.gone) continue;
-    const t = T[u.ticket]; if (!t) continue; const w = sitStudent(t); if (!w || (e.no || []).some(q => q.sec === w.sec && q.n === w.n)) continue;
+  const X = examS(), T = sitS().tickets, R = examRoster(); for (const code of Object.keys(X.recs)) { const e = X.recs[code], u = e.sum; if (!u || !u.ticket || e.who || e.nobody || e.gone) continue;
+    const t = T[u.ticket]; if (!t) continue; const w = sitStudent(t, R); if (!w || (e.no || []).some(q => q.sec === w.sec && q.n === w.n)) continue;
     e.who = { ...w, how: 'ticket', at: sitIso() }; e.was = null; }
 }
 
