@@ -329,6 +329,24 @@ function keyRaw(k) {
   return s;
 }
 var VERDICTS = ['right', 'wrong', 'blank', 'unread'];
+/* A record of the ticket engine (SIT_DESIGN.md, "Ending, grading, the record"; 12 Dec 2026): today's record with v: 2 and
+   ticket (the tid), tag, kind, part, parts, window [w0, w1], reached (the front), mult, allow, used (seconds worked),
+   sittings [{room, label, tid, started, ended, how, qoff, front, away, awaySeconds, log}], acts [{at, act, by, minutes}], and
+   reached: false on each part never handed out. A v: 1 record has none of them (every one reads null / [] / false). */
+var KINDS = ['test', 'retake', 'quiz', 'check'], ACTS = ['hold', 'resume', 'keep', 'unkeep', 'time', 'move', 'end', 'final', 'unlock', 'wrap', 'unwrap', 'close'];
+function sitOf(r, started, finished) {
+  var two = r.v === 2, int = function (v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi ? v : null; };
+  if (!two) return { ticket: null, tag: null, kind: null, part: 0, parts: 0, window: null, reached: null, mult: null, allow: null, used: null, sittings: [], acts: [] };
+  var w = Array.isArray(r.window) && r.window.length === 2 && int(r.window[0], 0, 1e4) != null && int(r.window[1], 0, 1e4) != null && r.window[1] >= r.window[0] ? [r.window[0], r.window[1]] : null;
+  var sit = arr(r.sittings).filter(function (x) { return x && typeof x === 'object'; }).slice(0, 20).map(function (x) {
+    return { room: num(x.room), label: typeof x.label === 'string' ? clip(x.label, 24) : '', tid: typeof x.tid === 'string' && /^[0-9a-f]{16}$/.test(x.tid) ? x.tid : null, started: num(x.started), ended: num(x.ended), how: typeof x.how === 'string' ? clip(x.how, 20) : '', qoff: num(x.qoff), front: num(x.front), away: num(x.away), awaySeconds: num(x.awaySeconds) }; });
+  var acts = arr(r.acts).filter(function (x) { return x && typeof x === 'object' && num(x.at) != null && ACTS.indexOf(x.act) >= 0; }).slice(0, 200).map(function (x) {
+    return { at: x.at, act: x.act, by: typeof x.by === 'string' ? clip(x.by, 20) : '', minutes: num(x.minutes) }; });
+  var parts = int(r.parts, 2, 4) || int(r.nparts, 2, 4) || 0;   // the count: `parts` already names the answer list in today's record, so a site may send it as nparts (see NOTES)
+  return { ticket: typeof r.ticket === 'string' && /^[0-9a-f]{16}$/.test(r.ticket) ? r.ticket : null, tag: typeof r.tag === 'string' && TAG_RE.test(r.tag) ? r.tag : null,
+    kind: KINDS.indexOf(r.kind) >= 0 ? r.kind : 'test', part: parts ? int(r.part, 1, parts) || 0 : 0, parts: parts, window: w, reached: int(r.reached, 0, 1e4), mult: [100, 150, 200].indexOf(r.mult) >= 0 ? r.mult : null,
+    allow: num(r.allow), used: num(r.used) != null && r.used >= 0 ? r.used : null, sittings: sit, acts: acts };
+}
 /* → the record as the screens read it (never the record itself changed) */
 function readRecord(r) {
   r = r && typeof r === 'object' ? r : {};
@@ -336,7 +354,7 @@ function readRecord(r) {
   var started = num(site.started), finished = num(site.finished);
   var parts = arr(r.parts).filter(function (p) { return p && typeof p === 'object'; }).map(function (p) {
     var v = VERDICTS.indexOf(p.v) >= 0 ? p.v : 'unread', lp = log && log.parts && typeof log.parts === 'object' && own(log.parts, String(p.id)) ? log.parts[String(p.id)] : null;
-    return { id: String(p.id == null ? '' : p.id), q: qOf(p.id), type: str(p.type) || 'text', typed: own(p, 'typed') ? p.typed : null, v: v, almost: !!p.almost, key: own(p, 'key') ? p.key : null,
+    return { id: String(p.id == null ? '' : p.id), q: qOf(p.id), type: str(p.type) || 'text', typed: own(p, 'typed') ? p.typed : null, v: v, almost: !!p.almost, key: own(p, 'key') ? p.key : null, reached: p.reached !== false,
       vals: lp && Array.isArray(lp.vals) ? lp.vals.filter(Array.isArray).slice(0, 12) : [], n: lp ? num(lp.n) : null, pastes: lp ? num(lp.pastes) : null };
   });
   var qs = [], byQ = dict();
@@ -368,12 +386,14 @@ function readRecord(r) {
   var drop = log && log.drop && typeof log.drop === 'object' ? log.drop : {};
   var t0 = log ? num(log.t0) : null, t1 = log ? num(log.t1) : null;
   var sum = function (l) { return l.reduce(function (a, e) { return a + (e.sec || 0); }, 0); };
+  var T = sitOf(r, started, finished);
   return {
+    v: r.v === 2 ? 2 : 1, ticket: T.ticket, tag: T.tag, kind: T.kind, part: T.part, nparts: T.parts, window: T.window, reached: T.reached, mult: T.mult, allow: T.allow, used: T.used, sittings: T.sittings, acts: T.acts,
     code: str(r.code) || '', id: str(r.id) || '', trial: r.trial === true, course: str(r.course) || '', unit: num(r.unit), cv: r.cv, kit: str(r.kit), seed: str(r.seed),
     scope: typeof r.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(r.scope) ? r.scope : '', scopeName: typeof r.scope === 'string' && r.scope && typeof r.scopeName === 'string' ? clip(r.scopeName, 120) : '',
-    started: started, finished: finished, seconds: started != null && finished != null && finished >= started ? Math.round((finished - started) / 1000) : null,
+    started: started, finished: finished, seconds: T.used != null ? Math.round(T.used) : started != null && finished != null && finished >= started ? Math.round((finished - started) / 1000) : null,
     saves: num(site.saves), timeline: arr(site.timeline).filter(function (e) { return Array.isArray(e) && num(e[0]) != null; }).slice(0, 1500).map(function (e) { return { at: e[0], part: e[1] == null ? '' : String(e[1]) }; }),
-    rule: r.rule && typeof r.rule === 'object' ? { leave: str(r.rule.leave) || 'count', after: num(r.rule.after) } : null, ended: r.ended === 'left' || r.ended === 'teacher' || r.ended === 'time' ? r.ended : null, limit: num(site.limit), unlocks: num(r.unlocks),
+    rule: r.rule && typeof r.rule === 'object' ? { leave: str(r.rule.leave) || 'count', after: num(r.rule.after) } : null, ended: r.ended === 'left' || r.ended === 'teacher' || r.ended === 'time' || (r.v === 2 && r.ended === 'day') ? r.ended : null, limit: num(site.limit), unlocks: num(r.unlocks),
     points: num(r.points), of: num(r.of), parts: parts, questions: qs,
     log: log ? { t0: t0, t1: t1, deviceSeconds: t0 != null && t1 != null && t1 >= t0 ? Math.round((t1 - t0) / 1000) : null, fails: num(log.fails), shaped: own(log, 'v') && Array.isArray(log.visits) } : null,
     opened: num(site.opened),
@@ -412,10 +432,14 @@ var courseName = function (c) { return COURSES[c] ? COURSES[c].name : String(c |
    testName: short, for lists ("On-level Unit 10 · Lesson 10.03"); testFull: with the lesson's own name, for its page. */
 var scopeShort = function (scope, scopeName) { if (!scope) return ''; var n = String(scopeName || '').split(' · ')[0].trim(); if (n) return n.slice(0, 40);
   var m = /^lesson-(t-)?(.+)$/.exec(scope); return m ? (m[1] ? 'Thread ' + m[2].toUpperCase() : 'Lesson ' + m[2]) : String(scope).slice(0, 40); };
-var testName = function (course, unit, scope, scopeName) { return courseName(course) + ' Unit ' + (unit == null ? '?' : unit) + (scope ? ' · ' + scopeShort(scope, scopeName) : ''); };
-var testFull = function (course, unit, scope, scopeName) { return courseName(course) + ' Unit ' + (unit == null ? '?' : unit) + (scope ? ' · ' + (String(scopeName || '').trim() || scopeShort(scope)) : ''); };
-var testKey = function (course, unit, scope) { return String(course || '') + '/' + (unit == null ? '' : unit) + (scope ? '#' + scope : ''); };
-var sameTest = function (a, b) { return !!a && !!b && a.course === b.course && a.unit === b.unit && (a.scope || '') === (b.scope || ''); };
+var KINDW = { quiz: 'Quiz', check: 'Check' };
+var testName = function (course, unit, scope, scopeName, kind) { return courseName(course) + ' Unit ' + (unit == null ? '?' : unit) + (scope ? ' · ' + scopeShort(scope, scopeName) : '') + (KINDW[kind] ? ' · ' + KINDW[kind] : ''); };
+var testFull = function (course, unit, scope, scopeName, kind) { return courseName(course) + ' Unit ' + (unit == null ? '?' : unit) + (scope ? ' · ' + (String(scopeName || '').trim() || scopeShort(scope)) : '') + (KINDW[kind] ? ' · ' + KINDW[kind] : ''); };
+/* TICKETS (12 Dec 2026): a quiz or a check of a unit is another assessment than its test, so its key carries the kind; a retake is
+   the test again (the class's "two tests" choice decides which counts). A test's key is exactly as it was. */
+var kindGroup = function (k) { return k === 'quiz' || k === 'check' ? k : ''; };
+var testKey = function (course, unit, scope, kind) { return String(course || '') + '/' + (unit == null ? '' : unit) + (scope ? '#' + scope : '') + (kindGroup(kind) ? '!' + kindGroup(kind) : ''); };
+var sameTest = function (a, b) { return !!a && !!b && a.course === b.course && a.unit === b.unit && (a.scope || '') === (b.scope || '') && kindGroup(a.kind) === kindGroup(b.kind); };
 
 /* ---------------------------------------------------------------- what does not add up
    Pure on purpose: the screens hand in what Tally holds and get back every flag with what is wrong and what to do.
@@ -479,7 +503,7 @@ function flags(c) {
   var rows = c.rows || [], recs = c.recs || [], fails = c.fails || {}, held = dict(), shownName = c.show || function (n) { return n; };
   /* a flag's id: kind | code | names | the test | what makes it this one and no other (R2-M2): dismissing one never silences
      another, and a note whose cause changes (other codes failing, other tests turned in) comes back as a new one */
-  var tk = testKey(c.course, c.unit, c.scope), rowId = function (r) { return r ? (r.at || r.when || '') + '#' + r.line + '#' + (r.codes || []).join(',') + '#' + (r.raw || '') : ''; };
+  var tk = testKey(c.course, c.unit, c.scope, c.kind), rowId = function (r) { return r ? (r.at || r.when || '') + '#' + r.line + '#' + (r.codes || []).join(',') + '#' + (r.raw || '') : ''; };
   var push = function (f) { f.id = f.id || [f.kind, f.code || '', (f.names || []).join(','), tk, f.uniq != null ? f.uniq : f.rows && f.rows[0] ? rowId(f.rows[0]) : ''].join('|'); out.push(f); };
   recs.forEach(function (x) { held[x.code] = x; });
   var P = placeAll(rows, recs.map(function (x) { return { code: x.code, who: x.sec && x.n ? { sec: x.sec, n: x.n, how: x.how || (x.pin ? 'you' : 'exact') } : x.pin ? { sec: x.pin.sec, n: x.pin.n, how: 'you' } : null, no: x.no, nobody: x.nobody, gone: x.gone }; }));
@@ -519,10 +543,11 @@ function flags(c) {
   if (netN) push({ kind: 'net', level: 'info', id: 'net|||' + tk + '|' + c.sec + ':' + netC.sort().join(','), n: netN, text: (netN === 1 ? '1 code' : netN + ' codes') + ' couldn\'t reach the site\'s test records.', todo: 'The network was down, or something between Tally and the site (a school filter, the site not answering) answered instead. Try again when the network is back, or open the cockpit\'s results file.' });
   // records held for this class
   var mineRecs = recs.filter(function (x) { return x.sec === c.sec && x.n && x.ok !== false; });   // only records checked this session
-  var byStu = dict(); mineRecs.filter(here).forEach(function (x) { (byStu[x.n] = byStu[x.n] || []).push(x); });
-  Object.keys(byStu).forEach(function (n) { var l = byStu[n]; if (l.length < 2) return; var pk = (c.picks || {})[c.sec + '|' + n + '|' + testKey(c.course, c.unit, c.scope)];
+  // parts of one assessment (tickets, 12 Dec 2026) are one test that adds up: two records are "two tests" only when they are the same part
+  var byStu = dict(); mineRecs.filter(here).forEach(function (x) { var k = x.n + '\u0001' + (x.parts ? x.part || 0 : 0); (byStu[k] = byStu[k] || []).push(x); });
+  Object.keys(byStu).forEach(function (k) { var l = byStu[k], n = l[0].n; if (l.length < 2) return; var pk = (c.picks || {})[c.sec + '|' + n + '|' + testKey(c.course, c.unit, c.scope, c.kind) + (l[0].parts ? '|p' + l[0].part : '')];
     if (pk && l.some(function (x) { return x.code === pk; })) return;
-    push({ kind: 'twice', level: 'warn', names: [n], uniq: l.map(function (x) { return x.code; }).sort().join(','), codes: l.map(function (x) { return x.code; }), text: shownName(n) + ' has ' + l.length + ' tests for ' + testName(c.course, c.unit, c.scope, c.scopeName) + ' (' + l.map(function (x) { return hm(x.started) + '–' + hm(x.finished) + (x.points != null ? ', ' + x.points + ' / ' + x.of : ''); }).join('; ') + ').',
+    push({ kind: 'twice', level: 'warn', names: [n], part: l[0].parts ? l[0].part : 0, uniq: l.map(function (x) { return x.code; }).sort().join(','), codes: l.map(function (x) { return x.code; }), text: shownName(n) + ' has ' + l.length + ' tests for ' + testName(c.course, c.unit, c.scope, c.scopeName, c.kind) + (l[0].parts ? ' Part ' + l[0].part : '') + ' (' + l.map(function (x) { return hm(x.started) + '–' + hm(x.finished) + (x.points != null ? ', ' + x.points + ' / ' + x.of : ''); }).join('; ') + ').',
       todo: 'Each was a separate sitting on the site. Choose the one that counts; the other stays in Tally, marked. If one isn\'t theirs, open it and press Not theirs.' }); });
   mineRecs.filter(here).forEach(function (x) {
     if (x.ended === 'left') push({ kind: 'left', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test ended itself: they left it ' + (x.after || x.awayN || 'too many') + ' times.',
@@ -600,10 +625,136 @@ function flags(c) {
       todo: 'Ask the student for the code on their results screen; or find their test among the ones nobody turned in.' }); });
   return out;
 }
+
+/* ---------------------------------------------------------------- tickets (12 Dec 2026; the site's SIT_DESIGN.md is the contract)
+   Croix: "Tally create a unique ticket/username for each student for each test. Id print them out before each test." A ticket is
+   two words and two digits (maple-otter-42). The site never sees the code: Tally sends its tid, the first 16 hex characters of
+   SHA-256 of "sit-ticket|" + norm(code), and the site hashes a typed code the same way. Everything here is pure (the random
+   source is passed in), so tests/sit-core.js checks it under Node with fixed vectors. */
+var TAG_RE = /^[A-Za-z0-9][A-Za-z0-9 .-]{0,11}$/, PER_RE = /^[A-Za-z0-9]{0,3}$/, TID_RE = /^[0-9a-f]{16}$/, TEST_RE = /^[0-9a-f]{16}$/;
+// the words: plain nature, color and weather words, then animals; 3-7 letters, easy to read and type at 12, nothing rude,
+// embarrassing or easily misspelled, no word in both lists. 128 each (a power of two: one random byte's top 7 bits pick one evenly).
+var WORDS1 = ('amber apple aspen autumn bay beach berry birch bloom blue breeze brook cedar cherry cliff cloud clover coral cotton creek ' +
+  'daisy dawn delta dew dune dusk ember fern field flame forest frost garden gold grass green grove harbor hazel hill honey ice indigo ' +
+  'island ivy jade jungle lake lava leaf lemon lilac lily lime lunar maple marsh meadow mint misty moon moss olive orange orchid pebble ' +
+  'peach pine plum pond rain nectar red reef ridge river rose ruby sage sand shore silver sky snow spring spruce star stone storm stream ' +
+  'summer sun sunset tulip thunder tide valley violet wave willow wind winter yellow acorn polar bright canyon cobalt comet copper ' +
+  'crystal spark golden lagoon mango ocean pearl pasture puddle rocky scarlet shadow solar tundra velvet aurora cosmic petal').split(' ');
+var WORDS2 = ('otter falcon puffin badger heron walrus hound finch gecko bison bobcat camel cheetah coyote crane cricket deer dingo dolphin ' +
+  'dove eagle egret elk emu ferret fox frog cobra gerbil beagle goat goose gopher gorilla hamster hare hawk ibis iguana impala jaguar jay ' +
+  'kiwi koala lemur leopard lion lizard llama lobster magpie moose moth mouse newt bulldog octopus orca osprey ostrich owl panda panther ' +
+  'parrot pelican penguin pigeon pony possum puma python quail rabbit poodle raven robin salmon seal shark sparrow spider squid stork swan ' +
+  'tapir tiger toucan trout turtle wallaby wolf wombat yak zebra alpaca beetle bunny crab crow gull kitten lamb mink narwhal rhino wren ' +
+  'bear condor macaw manatee marlin meerkat mustang oriole lark kestrel jackal hyena gibbon marmot bat ant bee puppy colt minnow ladybug firefly').split(' ');
+function sitNorm(code) { return String(code == null ? '' : code).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); }
+function hex(buf) { var b = new Uint8Array(buf), o = ''; for (var i = 0; i < b.length; i++) o += (b[i] < 16 ? '0' : '') + b[i].toString(16); return o; }
+// → Promise<the 16 hex characters>
+function sitTid(code) { var C = (typeof globalThis !== 'undefined' ? globalThis : root).crypto; return C.subtle.digest('SHA-256', new TextEncoder().encode('sit-ticket|' + sitNorm(code))).then(function (b) { return hex(b).slice(0, 16); }); }
+/* one number below n, evenly, from rand(k) → k random bytes (crypto.getRandomValues in the page): a 32-bit draw is taken only
+   when it is below the largest multiple of n, so no remainder favors the small numbers */
+function evenly(n, rand) { var lim = Math.floor(4294967296 / n) * n; for (var t = 0; t < 1000; t++) { var b = rand(4), v = ((b[0] << 24) >>> 0) + (b[1] << 16) + (b[2] << 8) + b[3]; if (v < lim) return v % n; } throw new Error('random source'); }
+function sitCode(rand) { var d = evenly(100, rand); return WORDS1[evenly(WORDS1.length, rand)] + '-' + WORDS2[evenly(WORDS2.length, rand)] + '-' + (d < 10 ? '0' : '') + d; }
+// a code that reads as a ticket's (words from the lists, two digits)
+function sitIsCode(c) { var m = /^([a-z]+)-([a-z]+)-(\d\d)$/.exec(sitNorm(c)); return !!m && WORDS1.indexOf(m[1]) >= 0 && WORDS2.indexOf(m[2]) >= 0; }
+
+/* The catalog (GET /api/tally/catalog): the contract names what is in it (per course and unit: title, sections with title,
+   points and questions, lessons with scope and name, kit, cv; the engine's on; the site's time) but not its JSON layout, so the
+   reader takes {courses: [{course, units: [{unit, …}]}]} and the obvious variants (courses or units keyed by name or number) and
+   keeps only what it can read. → {on, now, courses: {m7: [{unit, title, sections: [{title, points, questions}], lessons: [{scope, name}], kit, cv}]}} */
+function readCatalog(j) {
+  var out = { on: !!(j && j.on), now: j && num(j.now), courses: {} }; if (!j || typeof j !== 'object') return out;
+  var cs = j.courses, list = [];
+  if (Array.isArray(cs)) list = cs.map(function (c) { return [c && (c.course || c.id || c.key), c]; });
+  else if (cs && typeof cs === 'object') list = Object.keys(cs).map(function (k) { return [k, cs[k]]; });
+  list.forEach(function (x) { var c = String(x[0] || '').toLowerCase(), v = x[1]; if (!COURSES[c] || !v) return;
+    var us = Array.isArray(v) ? v : Array.isArray(v.units) ? v.units : v.units && typeof v.units === 'object' ? Object.keys(v.units).map(function (k) { var u = v.units[k]; return u && typeof u === 'object' ? Object.assign({ unit: +k }, u) : null; }) : [];
+    var units = us.filter(function (u) { return u && typeof u === 'object'; }).map(function (u) {
+      var n = num(u.unit != null ? u.unit : u.n != null ? u.n : u.num); if (n == null || Math.floor(n) !== n || n < 0 || n > 99) return null;
+      var secs = arr(u.sections).filter(function (x) { return x && typeof x === 'object'; }).slice(0, 40).map(function (x) { return { title: typeof x.title === 'string' ? clip(x.title, 80) : '', points: num(x.points) || 0, questions: num(x.questions) || 0 }; });
+      var les = arr(u.lessons).filter(function (x) { return x && typeof x.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(x.scope); }).slice(0, 80).map(function (x) { return { scope: x.scope, name: typeof x.name === 'string' ? clip(x.name, 120) : '' }; });
+      return { unit: n, title: typeof u.title === 'string' ? clip(u.title, 120) : '', sections: secs, lessons: les, kit: typeof u.kit === 'string' ? u.kit.slice(0, 40) : null, cv: u.cv == null ? null : u.cv };
+    }).filter(Boolean).sort(function (a, b) { return a.unit - b.unit; });
+    out.courses[c] = units; });
+  return out;
+}
+/* Parts (rule 11): cut = parts − 1 ascending section indices, each 1 … sections − 1; part k is sections [cut[k-1], cut[k]).
+   The proposal: each break at the section break nearest its share of the points (half for two parts), never two at one break. */
+function proposeCut(sections, parts) {
+  var n = sections.length; if (parts < 2 || n < parts) return null;
+  var pts = sections.map(function (x) { return x.points > 0 ? x.points : x.questions > 0 ? x.questions : 1; }), tot = pts.reduce(function (a, b) { return a + b; }, 0);
+  var before = [0]; for (var i = 0; i < n; i++) before.push(before[i] + pts[i]);   // before[i]: points ahead of section i
+  var cut = [];
+  for (var k = 1; k < parts; k++) { var want = tot * k / parts, lo = (cut.length ? cut[cut.length - 1] : 0) + 1, hi = n - (parts - k), best = lo;
+    for (var c = lo; c <= hi; c++) if (Math.abs(before[c] - want) < Math.abs(before[best] - want)) best = c;
+    cut.push(best); }
+  return cut;
+}
+function cutOk(cut, parts, nsec) { if (!parts) return cut == null || (Array.isArray(cut) && !cut.length); if (!Array.isArray(cut) || cut.length !== parts - 1) return false;
+  for (var i = 0; i < cut.length; i++) { if (typeof cut[i] !== 'number' || Math.floor(cut[i]) !== cut[i] || cut[i] < 1 || (nsec != null && cut[i] > nsec - 1) || (i && cut[i] <= cut[i - 1])) return false; } return true; }
+// what each part holds: [{part, from, to, points, questions}] (sections from … to − 1)
+function partsOfCut(sections, cut) { var b = [0].concat(cut || [], [sections.length]), out = [];
+  for (var k = 1; k < b.length; k++) { var s = sections.slice(b[k - 1], b[k]); out.push({ part: k, from: b[k - 1], to: b[k], points: s.reduce(function (a, x) { return a + (x.points || 0); }, 0), questions: s.reduce(function (a, x) { return a + (x.questions || 0); }, 0) }); }
+  return out; }
+/* The ticket as the site is sent it (PUT /api/tally/tickets): exactly these keys, in this order, and nothing else, so a name
+   can never ride along. The site refuses any other key. */
+var TICKET_KEYS = ['tid', 'tag', 'per', 'course', 'unit', 'scope', 'kind', 'part', 'parts', 'cut', 'mult', 'after', 'cont'];
+function wireTicket(t) {
+  return { tid: t.tid, tag: t.tag, per: t.per, course: t.course, unit: t.unit, scope: t.scope || '', kind: t.kind, part: t.parts ? t.part : 0, parts: t.parts || 0, cut: t.parts ? t.cut.slice() : [], mult: t.mult,
+    after: t.after || null, cont: t.cont || null };
+}
+// what Tally checks before sending (the contract's rules on its side); → '' or the reason in plain words
+function ticketProblem(t, cat) {
+  if (!TID_RE.test(t.tid || '')) return 'its code is not made yet';
+  if (!TAG_RE.test(t.tag || '')) return 'its tag is not one the site takes';
+  if (!PER_RE.test(t.per == null ? '' : String(t.per))) return 'its period is not one the site takes';
+  if (!COURSES[t.course]) return 'it names no course';
+  if (typeof t.unit !== 'number' || Math.floor(t.unit) !== t.unit) return 'it names no unit';
+  if (KINDS.indexOf(t.kind) < 0) return 'its kind is not test, retake, quiz or check';
+  if ([100, 150, 200].indexOf(t.mult) < 0) return 'its time setting is not one the site takes';
+  if (t.parts) { if (t.scope) return 'only a unit test is given in parts'; if (t.parts < 2 || t.parts > 4 || !(t.part >= 1 && t.part <= t.parts)) return 'its parts don\'t add up'; }
+  var u = cat && cat.courses && (cat.courses[t.course] || []).filter(function (x) { return x.unit === t.unit; })[0];
+  if (t.parts && !cutOk(t.cut, t.parts, u && u.sections.length ? u.sections.length : null)) return 'its parts are not cut at section breaks';
+  if (u && t.scope && !u.lessons.some(function (l) { return l.scope === t.scope; })) return 'the site does not list that lesson for the unit';
+  if (t.after != null && !TID_RE.test(t.after)) return 'its first part is not a ticket';
+  if (t.cont != null && !TEST_RE.test(t.cont)) return 'the test it continues is not one the site named';
+  return '';
+}
+// the site's answer to PUT /api/tally/tickets, read strictly: → {ok, added, dup: Set, bad: Map(i → error)} or null when it isn't one
+function readSent(j, n) {
+  if (!j || typeof j !== 'object' || j.ok !== true) return null;
+  var dup = arr(j.dup).filter(function (x) { return typeof x === 'string' && TID_RE.test(x); }), bad = new Map();
+  arr(j.bad).forEach(function (b) { if (b && typeof b.i === 'number' && b.i >= 0 && b.i < n && Math.floor(b.i) === b.i) bad.set(b.i, typeof b.error === 'string' ? b.error.slice(0, 120) : 'refused'); });
+  return { ok: true, added: num(j.added), dup: new Set(dup), bad: bad };
+}
+// a refusal, in plain words (the site's error words are its own; the likely ones are said plainly, any other is shown as sent)
+var BADW = { key: 'it carried a field the site does not take', tid: 'its code is not one the site takes', tag: 'its tag is not one the site takes', per: 'its period is not one the site takes', course: 'the site has no such course', unit: 'the site does not publish that unit', scope: 'the site does not list that lesson for the unit', kind: 'its kind is not one the site takes', parts: 'its parts are not ones the site takes', part: 'its parts are not ones the site takes', cut: 'its parts are not cut where the unit has section breaks', mult: 'its time setting is not one the site takes', after: 'its first part is not a ticket the site has', cont: 'the site has no kept test by that name', many: 'too many tickets in one request' };
+function badWords(e) { var k = String(e || '').toLowerCase().replace(/[^a-z]/g, ' ').trim().split(/\s+/)[0]; return BADW[k] || ('the site said "' + clip(String(e || 'refused'), 60) + '"'); }
+/* The board (GET /api/tally/board), each row read in the contract's shape; a row from an earlier day can come without its tag or
+   tid (the site drops them at the 4:15 close). → {on, now, room, rows: [...], needs, forms} */
+var STATUS = ['new', 'open', 'held', 'kept', 'finished', 'sealed'], LOOKS = ['time', 'away', 'idle', 'net', 'late'];
+function readBoard(j) {
+  var o = { on: !!(j && j.on), now: j && num(j.now), room: null, rows: [] }; if (!j || typeof j !== 'object') return o;
+  var R = j.room; if (R && typeof R === 'object') o.room = { id: num(R.id), code: typeof R.code === 'string' ? R.code.slice(0, 8) : '', label: typeof R.label === 'string' ? clip(R.label, 24) : '', per: typeof R.per === 'string' && PER_RE.test(R.per) ? R.per : '', ends: num(R.ends), base: num(R.base), wrap: !!R.wrap, hold: !!R.hold };
+  o.rows = arr(j.rows).filter(function (r) { return r && typeof r === 'object'; }).slice(0, 400).map(function (r) {
+    var parts = [2, 3, 4].indexOf(r.parts) >= 0 ? r.parts : 0;
+    return { id: typeof r.id === 'string' && TEST_RE.test(r.id) ? r.id : null, tid: typeof r.tid === 'string' && TID_RE.test(r.tid) ? r.tid : null, tag: typeof r.tag === 'string' && TAG_RE.test(r.tag) ? r.tag : null,
+      per: typeof r.per === 'string' && PER_RE.test(r.per) ? r.per : '', course: COURSES[r.course] ? r.course : '', unit: num(r.unit), scope: typeof r.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(r.scope) ? r.scope : '',
+      name: typeof r.name === 'string' ? clip(r.name, 120) : '', kind: KINDS.indexOf(r.kind) >= 0 ? r.kind : 'test', part: parts && typeof r.part === 'number' ? r.part : 0, parts: parts,
+      status: STATUS.indexOf(r.status) >= 0 ? r.status : 'new', cur: r.cur == null ? null : typeof r.cur === 'number' ? r.cur : clip(String(r.cur), 8), front: num(r.front), total: num(r.total), answered: num(r.answered), flagged: num(r.flagged),
+      left: num(r.left), allow: num(r.allow), mult: [100, 150, 200].indexOf(r.mult) >= 0 ? r.mult : null, away: num(r.away), awaySec: num(r.awaySec), seen: num(r.seen), net: typeof r.net === 'string' ? clip(r.net, 24) : '', keep: !!r.keep,
+      look: arr(r.look).filter(function (x) { return LOOKS.indexOf(x) >= 0; }) };
+  });
+  return o;
+}
+// the line a ticket prints: "A7 · Unit 4 Test · Retake", "M7 · Unit 5 Test · Part 1", "M7 · Unit 10 · Lesson 10.03 · Quiz"
+function ticketLine(t, scopeName) {
+  var k = t.kind === 'quiz' ? 'Quiz' : t.kind === 'check' ? 'Check' : 'Test';
+  return String(t.course || '').toUpperCase() + ' · Unit ' + t.unit + (t.scope ? ' · ' + scopeShort(t.scope, scopeName) + ' ·' : '') + ' ' + k + (t.kind === 'retake' ? ' · Retake' : '') + (t.parts ? ' · Part ' + t.part : '') + (t.cont ? ' · Continue' : '');
+}
 var fmtCode = function (c) { return SEAL.showCode(c); };
 function hm(ms) { if (ms == null) return '?'; var d = new Date(ms); var h = d.getHours(), m = d.getMinutes(); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); }
 
-var api = { acctAgrees: acctAgrees, nameStrength: nameStrength, addrOf: addrOf, acctRank: acctRank, acctReads: acctReads, acctFit: acctFit, acctCands: acctCands, acctLocal: acctLocal, teacherPayload: teacherPayload, teacherLink: teacherLink, b64u: b64u, NICKNAMES: NICKNAMES, osa: osa, rival: rival, COURSES: COURSES, clip: clip, placeAll: placeAll, flags: flags, hm: hm, clock: clock, dur: dur, rowsOf: rowsOf, readWhen: readWhen, readSheet: readSheet, tokens: tokens, partsOf: partsOf, edit: edit, matchName: matchName, nameKey: nameKey,
+var api = { sitNorm: sitNorm, sitTid: sitTid, sitCode: sitCode, sitIsCode: sitIsCode, evenly: evenly, WORDS1: WORDS1, WORDS2: WORDS2, readCatalog: readCatalog, proposeCut: proposeCut, cutOk: cutOk, partsOfCut: partsOfCut, TICKET_KEYS: TICKET_KEYS, wireTicket: wireTicket, ticketProblem: ticketProblem, readSent: readSent, badWords: badWords, readBoard: readBoard, ticketLine: ticketLine, kindGroup: kindGroup, TAG_RE: TAG_RE, PER_RE: PER_RE, TID_RE: TID_RE, KINDS: KINDS, acctAgrees: acctAgrees, nameStrength: nameStrength, addrOf: addrOf, acctRank: acctRank, acctReads: acctReads, acctFit: acctFit, acctCands: acctCands, acctLocal: acctLocal, teacherPayload: teacherPayload, teacherLink: teacherLink, b64u: b64u, NICKNAMES: NICKNAMES, osa: osa, rival: rival, COURSES: COURSES, clip: clip, placeAll: placeAll, flags: flags, hm: hm, clock: clock, dur: dur, rowsOf: rowsOf, readWhen: readWhen, readSheet: readSheet, tokens: tokens, partsOf: partsOf, edit: edit, matchName: matchName, nameKey: nameKey,
   qOf: qOf, answerText: answerText, keyText: keyText, readRecord: readRecord, courseName: courseName, testName: testName, testFull: testFull, testKey: testKey, sameTest: sameTest, scopeShort: scopeShort, minutes: minutes, outsidePeriod: outsidePeriod, distance: distance, nearCodes: nearCodes };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ExamCore = api;
 })(typeof self !== 'undefined' ? self : this);
