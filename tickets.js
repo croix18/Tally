@@ -286,9 +286,10 @@ async function sitRecords(force) {
     if (got) { examRefile(); } save(); if (got && view.mode === 'tests') render(); return { got, nocode }; })().finally(() => { sitRecJob = null; });
   return sitRecJob;
 }
-// a ticket on the site (sent or started) whose record Tally doesn't hold yet, made in the last 15 days (an unused ticket lapses in 14)
+// a ticket on the site (sent or started) whose record Tally doesn't hold yet, made in the last 45 days: an unused ticket is good for
+// 10 school days (the site counts school days since the review's M2, so over winter break that is three weeks and more)
 function sitAwaited() { const have = new Set(); examAll().forEach(x => { if (x.e.sum && x.e.sum.ticket) have.add(x.e.sum.ticket); });
-  const old = Date.now() - 15 * 864e5; return sitAll().some(t => (t.state === 'sent' || t.state === 'used') && !have.has(t.tid) && Date.parse(t.made) > old) || Object.keys(sitS().kept).length > 0; }
+  const old = Date.now() - 45 * 864e5; return sitAll().some(t => (t.state === 'sent' || t.state === 'used') && !have.has(t.tid) && Date.parse(t.made) > old) || Object.keys(sitS().kept).length > 0; }
 // examRefile calls this first: a ticket's record goes on the ticket's student (how 'ticket'), unless he has said otherwise
 function sitPlace() {
   const X = examS(), T = sitS().tickets, R = examRoster(); for (const code of Object.keys(X.recs)) { const e = X.recs[code], u = e.sum; if (!u || !u.ticket || e.who || e.nobody || e.gone) continue;

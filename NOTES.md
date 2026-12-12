@@ -2431,7 +2431,7 @@ one, else `sec\u0001name`; Standard is no entry.
 - **Records** are asked for (`?since=` 15 minutes before the newest `finished` Tally holds, because a record can be locked minutes after
   its finish (the site's SIT_NOTES 18); pages followed by `next` while it grows; each code kept once) when Tests
   opens (at most once a minute), from Tickets, and while Live is open, but only while a ticket on the site (sent or started, made in
-  the last 15 days) waits for its record or a kept test is known: a Tally with no tickets out asks the site nothing new. Each goes through `examOpen` / `examPut` / the session's check
+  the last 45 days: the site's 10 school days run past three weeks over a break) waits for its record or a kept test is known: a Tally with no tickets out asks the site nothing new. Each goes through `examOpen` / `examPut` / the session's check
   unchanged; `sitPlace` puts it on the ticket's student (by Focus ID, else class and name) as `how: 'ticket'`, unless he said Not theirs,
   Nobody, or the student left the roster. A record whose code isn't one is skipped and counted.
 - **Kept tests** are learned from the board (`state.sit.kept`, by test id, with the time left) and dropped when the board shows them
