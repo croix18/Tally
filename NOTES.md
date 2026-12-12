@@ -2540,35 +2540,58 @@ coordinator, 12 Dec): run it then, and expect the same five old failures (see Su
 ### Retakes by score (12 Dec 2026, 4:59 pm; for the retake week of 14–18 Dec, mostly in HOWL)
 Croix: *"Can I get an option for tally to auto create all the tickets for all the students that scored a certain grade on a test like
 everyone who flunked a ticket I can auto generate a report and tickets."* The fourth way in the Make tickets sheet, **Retakes by score**
-(`tickets.js`: `sitUnitScore`, `sitUnder`, `sitHasRetake`, `sitReportHtml`, the sheet's mode `score`):
+(`tickets.js`: `SIT_UNITCOL`, `sitUnitScore`, `sitRetakeOf`, `sitUnder`, `sitReportData`, `sitReportHtml`, the sheet's mode `score`).
+Built in e7595d2; changed the same evening on the coordinator's review (five changes: the column reader, students who already retook,
+the report of everyone under the cutoff, Print report at any time, Tick all):
 - **What he picks:** the course (M7 / A7), one of its unit tests the catalog publishes (it opens on the one whose Focus column is newest:
   A7's tests are not in unit order), and "Scored under N %": a number field with one tap for 60 and 70; 60 the first time, then the
   cutoff he last made tickets with (`state.sit.cutoff`, in the Full save).
-- **The score** is the one Tally reads for that unit test: the Focus gradebook's column for it (named for the unit and Assessment or
-  Test; never a quiz, check, retake, practice or IXL column; with two, the one most of the class has a score in; newest quarter first),
-  else, where the student's cell holds no score (blank, not handed in) or no gradebook has the column, the newest checked record of that
-  unit test from the site (marked "from the site"). Excused, or no score anywhere: not listed (a student who never sat it needs the
-  test, not a retake). Decided here: a "not handed in" cell is no score (Focus counts it 0, but the student never took the test).
+- **The score** is the one Tally reads for that unit test, with grades.js's own readers (the correlation chart's, hardened in the
+  Nov 13–15 audit): a column with points that `isUnitAssessment` takes (assessment, test or exam; never a quiz, vocabulary, notebook,
+  practice, review, corrections, retake or re-test), not `isPretest`, and named for that one unit (`asgUnitNums` exactly `[unit]`:
+  "Units 8-9 Test" is not Unit 9's). With two, the one most of the class has a score in; newest quarter first. Where the student's cell
+  holds no score (blank, not handed in) or no gradebook has the column: the newest checked record of that unit test from the site (kind
+  test, whole; marked "from the site"). Excused, or no score anywhere: not listed (a student who never sat it needs the test, not a
+  retake). A "not handed in" cell is no score (Focus counts it 0, but the student never took the test). The retake suggestions (the
+  Retakes way) read the same score through the same reader.
 - **The list:** every student of the course's classes under the cutoff, by class then name, with the score (percent, and points of the
-  total). Those the retake rule clears are ticked; those it does not are unticked with the reason in a few words, and ticking one is an
-  override, written to the ticket's log with the time, as in Retakes. A student who already holds a live, unused retake ticket for that
-  test is shown "has a retake ticket", unticked and can't be ticked (no duplicates).
+  total) and where they stand:
+  - **has a retake ticket · made Dec 8**: a live, unused retake ticket for the test; unticked and can't be ticked (no duplicates).
+  - **retook · 72%**: a used retake ticket for the test (same course and unit, no scope; void ones don't count), or a retake record
+    back; the score is the retake's, from its record (kind retake, whole, newest), "retook" alone until the record is back. Unticked by
+    default; ticking one is a **second retake**, chipped "Second retake" and written to the new ticket's log ("Second retake: already
+    retook the Unit 9 test (72%)", marker `second`, as an override is), and listed with the overrides on the student's page.
+  - **cleared** (ticked by default), or what the retake rule wants, in its few words (unticked; ticking one is an **override**, chipped
+    and logged as in Retakes). A student who retook and is not cleared shows both, and ticking them logs both.
+  - **Tick all**, above the list, ticks everyone who can be ticked (the flagged become overrides, the ones who retook second retakes;
+    a live ticket's holder stays unticked); with everyone ticked it reads **Untick all**.
 - **One press** makes a retake ticket for each ticked student (kind `retake`, the student's time setting pinned, a random tag as now),
-  sends them when connected (as every Make does), and the sheet then offers **Print tickets** (those new tickets: the full-name sheet)
-  and **Print report**.
-- **The report** (`sitReportHtml`, Tally's print look, one Letter page for a course unless it runs over): "Retakes · M7 · Unit 9 Test",
-  "Scored under 60 % · Saturday, December 12, 2026", then each class with someone retaking: its name and count, and each student's full
-  name (as the ticket prints it), score, and "override" where he gave the retake against his rule (now, or on the ticket he gave
-  before); the total. Who is on it: the students under the cutoff who now hold a retake ticket for the test (the ones just ticked and
-  the ones who already had one). No ticket code, no time setting, no accommodation: he may hand it to other teachers whose students come
-  to HOWL.
-- **Checked** in `tests/sit-retakes.js` (new, 41 checks, Chromium, the test build against the stand-in): 4th and 5th Period's Unit 9
-  scores set above and below the cutoff (one not cleared and overridden, one already holding a retake ticket, one blank, one not handed
-  in, one excused, one whose only score is a record from the site), the list, the ticks, the reasons, 60 / 70 / a typed 50, the tickets
-  made (only the ticked, kind retake, the override logged once, none twice), the report measured (the test, cutoff and date, each class
-  and count, the full names, the scores, "override" once, no code, no time setting, every name whole, one Letter page) and the ticket
-  sheet measured; then a second pass at 70 (the earlier ones show "has a retake ticket"; only the 60–70 band ticked) and the cutoff
-  remembered; and the privacy audit over every request.
+  sends them when connected (as every Make does), and the sheet then offers **Print tickets** (those new tickets: the full-name sheet),
+  **Print report** and **Done**.
+- **The report** (`sitReportData` → `sitReportHtml`): **Print report** is there at any time, beside "Make N retake tickets" and with
+  nothing to make, and prints the list as it stands (a ticked student with no ticket yet is as they are). "Retakes · M7 · Unit 9 Test",
+  "Scored under 60% · Saturday, December 12, 2026", then each class: its name and how many of it are under the cutoff, and **everyone
+  under the cutoff** by name: Name | Score | Status, the status one of **Retake ticket** (" · override", " · second retake" when its
+  ticket's log says so), **Retook · 72%** (or **Retook**), **Not cleared:** and the retake rule's words, **Cleared · no ticket**. Totals
+  at the foot: "10 under 60% · 5 retake tickets · 2 retook · 2 not cleared · 1 cleared, no ticket · 2 overrides · 2 second retakes"
+  (a count of none is left out, but for the retake tickets; the four kinds of status add up to the first number). Full names as the ticket prints them, every name whole; no
+  ticket code, no time setting, no accommodation: he may hand it to the teachers whose students come to HOWL. Letter; it may run past one
+  page: a class is never split across pages (it moves whole to the next) unless it alone is longer than a page, and then it starts where
+  it falls and runs on, so the first page is never left with the heading alone (the page measures each class at the printed width:
+  `SIT_REPORT_FIT`).
+- **Checked** in `tests/sit-retakes.js` (81 checks, Chromium, the test build against the stand-in): the column reader on "Unit 9 Test
+  Corrections", "Unit 9 Re-test", "Unit 9 Test Review", "Unit 9 Pre-Test", "Unit 9 Exam", "Unit 9 Assessment", "Unit 9 Test",
+  "Units 8-9 Test" and "Unit 9 Vocabulary Quiz", for both the score and the suggestions, and two Unit 9 columns; 4th and 5th Period's
+  Unit 9 scores set above and below the cutoff, with a live retake ticket made Dec 8, two retakes back (72%, 65%), two started with no
+  record yet, one blank, one not handed in, one excused, one whose only score is a site record; the list, its order, the scores, the
+  default ticks, each status's words; 60 / 70 / a typed 50; Tick all and Untick all; the chips; the report before Make and after (every
+  status, the class counts, the totals, the full names in order, no code, no time setting, every name whole, one Letter page), a long
+  report printed to PDF and read back page by page (two classes past one page: each whole on its own page; a class longer than a page
+  starts under the heading and runs on, the next one whole); the tickets made (only the ticked, the override and the second retake each
+  logged once, none twice) and their sheet measured; a second run after one of the new tickets is used ("retook · 75%", unticked;
+  ticked, its new ticket logs "second retake" once with the score; at 70 only the cleared with no ticket are ticked); the cutoff
+  remembered; the privacy audit over every request. The sheet and the report page at 2×: `/home/claude/build/retake-sheet.png` and
+  `/home/claude/build/retake-report.png` (synthetic names; `RETAKE_SHEET_PNG=` and `RETAKE_REPORT_PNG=`).
 
 ### Not done / unsure
 - The laptop's real printer was not tried; the sheet was measured in Chromium's print layout and as a PDF.

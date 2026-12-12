@@ -22,7 +22,7 @@
 .skRet{margin:0}.skRet td{vertical-align:middle;padding:5px 8px}.skRet tr.skFlag .rtag{color:var(--bad)}.skActs{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:6px 0}.skMins{display:flex;align-items:center;gap:10px;margin:6px 0}.skMins input{width:80px;font:inherit;padding:4px 8px;border:1px solid var(--grid);border-radius:var(--r-s)}
 .skCutRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.skCutRow input{width:76px;font:inherit;font-weight:var(--w-bold);padding:6px 10px;border:1px solid var(--grid);border-radius:var(--r-s)}.skCutRow .seg{margin-left:6px}
 .skScore tr.skCls th{text-align:left;padding:12px 8px 4px;font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--teal);border-bottom:2px solid var(--grid)}.skScore tr.skCls th small{text-transform:none;letter-spacing:0;color:var(--ink-soft);font-weight:var(--w-med);margin-left:6px}
-.skScore .skSc{white-space:nowrap;font-weight:var(--w-bold)}.skScore .skSc small{display:block;font-weight:var(--w-reg);color:var(--ink-soft);font-size:var(--t-xs)}.skScore tr.skHas td{color:var(--ink-soft)}.skDone p{margin:0 0 8px}
+.skListHead{display:flex;align-items:baseline;justify-content:space-between;gap:16px}.skListHead .ghint{margin:0}.skListHead .linkbtn{flex:none}.skScore .rtag.skRetook,.skRet tr.skFlag .rtag.skRetook{color:var(--navy)}.skScore .rtag+.rtag::before{content:'·';color:var(--ink-soft);font-weight:var(--w-reg)}.skScore .skSc{white-space:nowrap;font-weight:var(--w-bold)}.skScore .skSc small{display:block;font-weight:var(--w-reg);color:var(--ink-soft);font-size:var(--t-xs)}.skScore tr.skHas td{color:var(--ink-soft)}.skDone p{margin:0 0 8px}
 #pSit .skPList{list-style:none;margin:4px 0 8px;padding:0}#pSit .skPList li{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--grid);font-size:var(--t-m)}#pSit .skPList li small{color:var(--ink-soft);font-size:var(--t-xs);flex-basis:100%}#pSit .field{margin-bottom:8px}#pSit .subh{margin:10px 0 2px}
 .xtParts{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:2px;font-size:var(--t-xs)}.xtParts .linkbtn{font-size:var(--t-xs)}
 /* ---- Tests (exams.js, 16 Nov 2026): the class's tests, one test whole, Connect ---- */
@@ -7809,7 +7809,7 @@ function cleanSitTicket(t) {
     mult: [100, 150, 200].includes(t.mult) ? t.mult : 100, tag: xtStr(t.tag, 12) || '', per: xtStr(t.per, 3) || '', batch: xtStr(t.batch, 24) || '', made: xtStr(t.made, 30) || sitIso(),
     state: ['made', 'sent', 'void', 'used'].includes(t.state) ? t.state : 'made', after: sitTidOk(t.after) ? t.after : null, cont: typeof t.cont === 'string' && /^[0-9a-f]{16}$/.test(t.cont) ? t.cont : null,
     printed: xtStr(t.printed, 30), out: xtStr(t.out, 30), bad: xtStr(t.bad, 200), unvoided: !!t.unvoided,
-    log: (Array.isArray(t.log) ? t.log : []).filter(e => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string').slice(-40).map(e => [e[0].slice(0, 30), e[1].slice(0, 300), ...(e[2] === 'override' ? ['override'] : [])]) };
+    log: (Array.isArray(t.log) ? t.log : []).filter(e => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string').slice(-40).map(e => [e[0].slice(0, 30), e[1].slice(0, 300), ...(e[2] === 'override' || e[2] === 'second' ? [e[2]] : [])]) };
 }
 function cleanSit(x) {
   x = x && typeof x === 'object' ? x : {};
@@ -7880,7 +7880,7 @@ async function sitMake(reqs, batch) {
       const { code, tid } = await sitNewCode();
       const t = { code, tid, student: who, course: q.course, unit: q.unit, scope: q.scope || '', scopeName: q.scopeName || '', kind: q.kind, part: q.parts ? k : 0, parts: q.parts || 0, cut: q.parts ? q.cut.slice() : [],
         mult: q.mult || sitMultOf(who.sec, who.n), tag: q.tag || tagOf.get(q), per: per(q), batch, made: now, state: 'made', after: prev, cont: q.cont || null, printed: null, out: null, bad: null, unvoided: false,
-        log: [[now, 'Made' + (q.cont ? ' (continues a kept test)' : '')]].concat(q.override ? [[now, 'Override: ' + q.override, 'override']] : []) };
+        log: [[now, 'Made' + (q.cont ? ' (continues a kept test)' : '')]].concat(q.override ? [[now, 'Override: ' + q.override, 'override']] : [], q.second ? [[now, 'Second retake: ' + q.second, 'second']] : []) };
       X.tickets[tid] = t; made.push(t); prev = tid;
     }
   }
@@ -8131,66 +8131,96 @@ const sitMasked = () => !!state.settings.hideNames;
 const sitCodeShown = t => sitMasked() ? '•••• ' + t.tag : t.code;
 const sitStateW = t => t.state === 'made' ? (t.bad ? 'Refused' : t.out ? 'Not confirmed' : 'Not sent') : t.state === 'sent' ? 'Ready' : t.state === 'used' ? 'Used' : 'Void';
 const sitName = w => w ? shown(w.n) : '';
-// retakes Tally can suggest: a unit test already scored under 70% whose unit the site publishes (records here, else Focus)
-function sitSuggest(sec, n) {
-  const course = sitCourseOf(sec), pub = new Set(sitUnits(course).map(u => u.unit)), out = new Map();
-  examAll().forEach(x => { const u = x.e.sum; if (x.sec === sec.key && x.n === n && u && u.course === course && !u.scope && (!u.kind || u.kind === 'test' || u.kind === 'retake') && !u.parts && u.of && xtOk(x.code) && u.points / u.of < 0.7 && pub.has(u.unit)) out.set(u.unit, Math.round(u.points / u.of * 100)); });
-  try { const f = findStudent(sec, n); const gb = sec.grades; if (gb && f.gi >= 0) gb.assignments.forEach(a => { const m = /\bunit\s*(\d+)\b.*\b(assessment|test)\b/i.exec(a.name); if (!m || !a.max) return; const st = a.status ? a.status[f.gi] : null; const v = a.values[f.gi];
-    if ((st === 'score' || st == null) && v != null && v / a.max < 0.7 && pub.has(+m[1]) && !out.has(+m[1])) out.set(+m[1], Math.round(v / a.max * 100)); }); } catch (e) {}
-  return [...out.entries()].sort((a, b) => a[0] - b[0]).map(([unit, pct]) => ({ unit, pct }));
-}
 /* RETAKES BY SCORE (Croix, 12 Dec 2026, 4:59 pm: "Can I get an option for tally to auto create all the tickets for all the students that
    scored a certain grade on a test like everyone who flunked a ticket I can auto generate a report and tickets.")
-   The score Tally reads for a unit test: its Focus column (named for the unit and Assessment or Test, never a quiz, check, retake,
-   practice or IXL column; with two, the one most of the class has a score in), newest quarter first, as the retake suggestions read
-   it; where that cell holds no score (blank, or not handed in) or no gradebook has the column, the newest checked record of that
-   unit test from the site (whole, not in parts), when Tally has one. Excused in Focus, or no score anywhere → null: the student is not
-   listed (one who never sat the test needs the test, not a retake). → {pct, points, of, from} */
-const SIT_UNITCOL = (a, unit) => { const m = /\bunit\s*(\d+)\b/i.exec(a.name || ''); return !!m && +m[1] === unit && /\b(assessment|test)\b/i.test(a.name) && !/\b(quiz|check|retake|practice|ixl)\b/i.test(a.name) && a.max > 0; };
-function sitUnitScore(sec, n, course, unit) {
-  try { for (const b of studentBooks(sec, n).slice().reverse()) {
+   The score Tally reads for a unit test: its Focus column, found by grades.js's own readers (the ones the correlation chart uses,
+   hardened in the Nov 13-15 audit): a unit assessment (assessment, test or exam; never a quiz, vocabulary, notebook, practice,
+   review, corrections, retake or re-test), not a pre-test, named for that one unit and no other, with points; with two, the one most of
+   the class has a score in; newest quarter first. Where that cell holds no score (blank, or not handed in) or no gradebook has the
+   column, the newest checked record of that unit test from the site (whole, not in parts), when Tally has one. Excused in Focus, or no
+   score anywhere → null: the student is not listed (one who never sat the test needs the test, not a retake). → {pct, points, of, from}
+   The retake suggestions (the Retakes way) read the same score, so both ways read the same column. */
+const SIT_UNITCOL = (a, unit) => { if (!a || !(a.max > 0) || !isUnitAssessment(a.name) || isPretest(a.name)) return false; const u = asgUnitNums(a.name); return u.length === 1 && u[0] === unit; };
+function sitUnitScore(sec, n, course, unit, books) {
+  try { for (const b of (books || studentBooks(sec, n)).slice().reverse()) {
     const cols = b.s.grades.assignments.filter(a => SIT_UNITCOL(a, unit)); if (!cols.length) continue;
     const scored = a => a.values.filter((v, i) => v != null && (!a.status || a.status[i] === 'score')).length;
     const a = cols.length === 1 ? cols[0] : cols.slice().sort((x, y) => scored(y) - scored(x))[0]; const c = cellOf(a, b.i);
     if (c.st === 'score' && c.v != null && isFinite(+c.v)) return { pct: +c.v / a.max * 100, points: +c.v, of: a.max, from: 'focus' };
     if (c.st === 'excused') return null; break; } } catch (e) {}
-  const r = examAll().filter(x => x.sec === sec.key && x.n === n && x.e.sum && xtOk(x.code)).map(x => x.e.sum).filter(u => u.course === course && u.unit === unit && !u.scope && !u.parts && (!u.kind || u.kind === 'test') && u.of > 0 && u.points != null)
-    .sort((x, y) => (y.finished || 0) - (x.finished || 0))[0];
+  const r = sitRecs(sec.key, n, course, unit, k => !k || k === 'test')[0];
   return r ? { pct: r.points / r.of * 100, points: r.points, of: r.of, from: 'site' } : null;
 }
+// the checked records of a student's unit test (whole, not in parts) of the kinds asked for, newest first
+const sitRecs = (sec, n, course, unit, kindOk) => examAll().filter(x => x.sec === sec && x.n === n && x.e.sum && xtOk(x.code)).map(x => x.e.sum)
+  .filter(u => u.course === course && u.unit === unit && !u.scope && !u.parts && kindOk(u.kind) && u.of > 0 && u.points != null).sort((x, y) => (y.finished || 0) - (x.finished || 0));
+// retakes Tally can suggest (the Retakes way): a unit test the site publishes, scored under 70% (the score above)
+function sitSuggest(sec, n) {
+  const course = sitCourseOf(sec); let books = null; try { books = studentBooks(sec, n); } catch (e) { books = []; }
+  return sitUnits(course).map(u => { const sc = sitUnitScore(sec, n, course, u.unit, books); return sc && sc.pct < 70 ? { unit: u.unit, pct: Math.round(sc.pct) } : null; }).filter(Boolean);
+}
 const sitPctW = x => (Math.round(x.pct * 10) / 10).toString().replace(/\.0$/, '') + '%';
-// a live, unused retake ticket of this student for this unit test (Retakes by score makes no second one)
-const sitHasRetake = (sec, n, course, unit) => sitAll().some(t => sitLive(t) && t.kind === 'retake' && t.course === course && t.unit === unit && !t.scope && (w => w.sec === sec && w.n === n)(sitStudent(t) || t.student));
-// every student of the course's classes under the cutoff, by class, then name: [{sec, n, score, r (retakeStatus), has}]
+/* A student's retakes of a unit test: the live, unused retake ticket (Retakes by score makes no second one while it lives: "has a
+   retake ticket · made Dec 14"), and whether they retook it (a used retake ticket, or a retake record), with the retake's score when
+   Tally has its record (kind retake, whole, newest). Void tickets don't count. */
+function sitRetakeOf(sec, n, course, unit) {
+  const mine = sitAll().filter(t => t.kind === 'retake' && t.course === course && t.unit === unit && !t.scope && t.state !== 'void' && (w => w.sec === sec && w.n === n)(sitStudent(t) || t.student));
+  const live = mine.filter(sitLive).sort((a, b) => String(b.made).localeCompare(String(a.made)))[0] || null;
+  const rec = sitRecs(sec, n, course, unit, k => k === 'retake')[0];
+  return { live, retook: mine.some(t => t.state === 'used') || !!rec, rscore: rec ? { pct: rec.points / rec.of * 100, points: rec.points, of: rec.of } : null };
+}
+const sitLogHas = (t, k) => !!t && t.log.some(e => e[2] === k);
+// every student of the course's classes under the cutoff, by class, then name: [{sec, n, score, r (retakeStatus), has, live, retook, rscore}]
 function sitUnder(course, unit, cutoff) {
   const out = []; state.order.map(k => state.sections[k]).filter(x => x && !x.placeholder && sitCourseOf(x) === course).forEach(x => {
     classStudents(x).slice().sort((a, b) => norm(a).localeCompare(norm(b)) || a.localeCompare(b)).forEach(n => { const sc = sitUnitScore(x, n, course, unit); if (!sc || !(sc.pct < cutoff)) return;
-      out.push({ sec: x.key, n, score: sc, r: retakeStatus(x, n), has: sitHasRetake(x.key, n, course, unit) }); }); });
+      const R = sitRetakeOf(x.key, n, course, unit); out.push({ sec: x.key, n, score: sc, r: retakeStatus(x, n), has: !!R.live, live: R.live, retook: R.retook, rscore: R.rscore }); }); });
   return out;
 }
-/* The report (one Letter page a course, more if it runs over): the test, the cutoff, the day; each class with its students' full names,
-   scores and "override" where he gave a retake his rule did not clear, and the count. No ticket code, no time setting, no accommodation:
-   he may hand it to the teachers whose students come to HOWL. */
+/* The report: everyone under the cutoff (Croix asked for a report of "everyone who flunked"), whatever was done about them, as things
+   stand when it is printed (before Make or after). Per class, by name: Name | Score | Status, the status one of
+     "Retake ticket" (+ " · override" / " · second retake" when its ticket's log says so) · "Retook · 72%" ("Retook" with no record) ·
+     "Not cleared: " + the retake rule's words · "Cleared · no ticket";
+   each class headed with how many of it are under the cutoff; the totals at the foot. No ticket code, no time setting, no
+   accommodation: he may hand it to the teachers whose students come to HOWL. Letter; a class is never split across pages unless it
+   alone is longer than one. */
+function sitReportData(course, unit, cutoff) {
+  return { course, unit, cutoff, at: sitIso(), rows: sitUnder(course, unit, cutoff).map(r => {
+    const st = r.live ? { k: 'ticket', ov: sitLogHas(r.live, 'override'), second: sitLogHas(r.live, 'second') } : r.retook ? { k: 'retook' } : !r.r.ok ? { k: 'not' } : { k: 'cleared' };
+    st.w = st.k === 'ticket' ? 'Retake ticket' + (st.ov ? ' · override' : '') + (st.second ? ' · second retake' : '') : st.k === 'retook' ? 'Retook' + (r.rscore ? ' · ' + sitPctW(r.rscore) : '') : st.k === 'not' ? 'Not cleared: ' + (retakeWhy(r.r) || 'not cleared') : 'Cleared · no ticket';
+    return { sec: r.sec, n: r.n, score: r.score, st }; }) };
+}
 const SIT_REPORT_CSS = `@page{size:letter;margin:.6in}*{box-sizing:border-box}
-body{font-family:'DM Sans',Arial,Helvetica,sans-serif;color:#000;background:#fff;margin:24px;font-size:11pt;line-height:1.35}
+body{font-family:'DM Sans',Arial,Helvetica,sans-serif;color:#000;background:#fff;margin:24px;width:7.3in;font-size:11pt;line-height:1.35}
 h1{font-size:18pt;margin:0 0 2px;letter-spacing:.01em}.meta{font-size:10pt;margin:0 0 16px}
-.cls{break-inside:avoid;page-break-inside:avoid;margin:0 0 16px}.cls h2{font-size:12.5pt;margin:0 0 4px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1.5px solid #000;padding-bottom:3px}.cls h2 small{font-size:10pt;font-weight:600}
-table{width:100%;border-collapse:collapse}td{padding:4px 6px 4px 0;border-bottom:1px solid #ccc;vertical-align:top;overflow-wrap:anywhere}td.sc{white-space:nowrap;text-align:right;width:1%;padding-left:14px;font-variant-numeric:tabular-nums}td.ov{white-space:nowrap;width:1%;padding-left:14px;font-weight:700}
+.cls{break-inside:avoid;page-break-inside:avoid;margin:0 0 16px}.cls.long{break-inside:auto;page-break-inside:auto}.cls h2{break-after:avoid;page-break-after:avoid;font-size:12.5pt;margin:0 0 4px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1.5px solid #000;padding-bottom:3px}.cls h2 small{font-size:10pt;font-weight:600}
+table{width:100%;border-collapse:collapse}tr{break-inside:avoid;page-break-inside:avoid}th{font-size:8.5pt;text-transform:uppercase;letter-spacing:.06em;text-align:left;padding:3px 6px 3px 0;color:#333;font-weight:700}th.sc{text-align:right}
+td{padding:4px 6px 4px 0;border-bottom:1px solid #ccc;vertical-align:top;overflow-wrap:anywhere}td.nm{width:42%}td.sc,th.sc{white-space:nowrap;text-align:right;width:1%;padding-left:14px;padding-right:18px;font-variant-numeric:tabular-nums}td.st{font-size:10pt}td.st b{font-weight:700}
 .tot{margin-top:10px;font-size:10pt}
-.bar{position:fixed;top:0;right:0;padding:8px;background:#fff}.bar button{font:inherit;padding:6px 14px}@media print{.bar{display:none}body{margin:0}}`;
+.bar{position:fixed;top:0;right:0;padding:8px;background:#fff}.bar button{font:inherit;padding:6px 14px}@media print{.bar{display:none}body{margin:0;width:auto}}`;
+/* A class is kept on one page (moved whole to the next when it does not fit what is left); one longer than a page by itself starts
+   where it falls and runs on, so the first page is never left with the heading alone. The body is the page's width on screen as in
+   print (Letter less its margins), so the height measured here is the printed one. */
+const SIT_REPORT_FIT = `<script>(function(){function fit(){var H=9.8*96-2;[].forEach.call(document.querySelectorAll('.cls'),function(c){c.classList.toggle('long',c.getBoundingClientRect().height>H);});document.body.setAttribute('data-fit','1');}
+window.__paged=(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(fit);})();<\/script>`;
+function sitReportTotals(rows, cutoff) {
+  const n = k => rows.filter(r => r.st.k === k).length, ov = rows.filter(r => r.st.ov).length, sr = rows.filter(r => r.st.second).length;
+  return [`${rows.length} under ${cutoff}%`, plural(n('ticket'), 'retake ticket'), n('retook') ? `${n('retook')} retook` : '', n('not') ? `${n('not')} not cleared` : '', n('cleared') ? `${n('cleared')} cleared, no ticket` : '', ov ? plural(ov, 'override') : '', sr ? plural(sr, 'second retake') : ''].filter(Boolean).join(' · ');
+}
 function sitReportHtml(rep) {
-  const C = EX(), title = `${String(rep.course).toUpperCase()} · Unit ${rep.unit} Test`, day = new Date(rep.at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const title = `${String(rep.course).toUpperCase()} · Unit ${rep.unit} Test`, day = new Date(rep.at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const by = new Map(); rep.rows.forEach(r => { if (!by.has(r.sec)) by.set(r.sec, []); by.get(r.sec).push(r); });
+  const stHtml = st => st.k === 'ticket' ? `<b>Retake ticket</b>${st.ov ? ' · override' : ''}${st.second ? ' · second retake' : ''}` : esc(st.w);
   const cls = [...by.entries()].map(([sec, rs]) => { const x = state.sections[sec];
-    return `<section class="cls"><h2><span>${esc(x ? x.label : '')}</span><small>${plural(rs.length, 'student')}</small></h2><table><tbody>${rs.map(r => `<tr><td class="nm">${esc(sitFullName(sec, r.n))}</td><td class="sc">${esc(sitPctW(r.score))}</td><td class="ov">${r.override ? 'override' : ''}</td></tr>`).join('')}</tbody></table></section>`; }).join('');
+    return `<section class="cls"><h2><span>${esc(x ? x.label : '')}</span><small>${plural(rs.length, 'student')} under ${rep.cutoff}%</small></h2><table><thead><tr><th>Name</th><th class="sc">Score</th><th>Status</th></tr></thead><tbody>${rs.map(r => `<tr><td class="nm">${esc(sitFullName(sec, r.n))}</td><td class="sc">${esc(sitPctW(r.score))}</td><td class="st">${stHtml(r.st)}</td></tr>`).join('')}</tbody></table></section>`; }).join('');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Retakes: ${esc(title)}</title><style>${printFontCss()}</style><style>${SIT_REPORT_CSS}</style></head><body><div class="bar"><button onclick="window.print()">Print</button></div>
-    <h1>Retakes · ${esc(title)}</h1><p class="meta">Scored under ${rep.cutoff}% · ${esc(day)}</p>${cls || '<p>Nobody.</p>'}<p class="tot">${plural(rep.rows.length, 'student')}${by.size > 1 ? ` in ${by.size} classes` : ''}${rep.rows.some(r => r.override) ? ` · ${rep.rows.filter(r => r.override).length} override${rep.rows.filter(r => r.override).length === 1 ? '' : 's'}` : ''}</p></body></html>`;
+    <h1>Retakes · ${esc(title)}</h1><p class="meta">Scored under ${rep.cutoff}% · ${esc(day)}</p>${cls || '<p>Nobody.</p>'}<p class="tot">${esc(sitReportTotals(rep.rows, rep.cutoff))}</p>${SIT_REPORT_FIT}</body></html>`;
 }
 function sitPrintReport(rep) { openPrint(sitReportHtml(rep), `Retakes_${String(rep.course).toUpperCase()}_Unit-${rep.unit}.html`, false); }
 // one list of a student's overrides: the site's acts on their records, Tally's own row actions and the tickets it made against his rule
 function sitOverrides(sec, n) {
   const mine = sitAll().filter(t => { const w = sitStudent(t) || t.student; return w.sec === sec && w.n === n; }); const tids = new Set(mine.map(t => t.tid)); const out = [];
-  mine.forEach(t => t.log.filter(e => e[2] === 'override').forEach(e => out.push({ at: Date.parse(e[0]), what: e[1].replace(/^Override: /, ''), on: EX().ticketLine(t, t.scopeName), by: 'Tally' })));
+  mine.forEach(t => t.log.filter(e => e[2] === 'override' || e[2] === 'second').forEach(e => out.push({ at: Date.parse(e[0]), what: e[1].replace(/^Override: /, ''), on: EX().ticketLine(t, t.scopeName), by: 'Tally' })));
   sitS().acts.filter(a => a.tid && tids.has(a.tid)).forEach(a => { const t = sitTicket(a.tid); out.push({ at: Date.parse(a.at), what: SIT_ACTW[a.act] + (a.act === 'time' ? ' ' + a.minutes + ' min' : ''), on: t ? EX().ticketLine(t, t.scopeName) : '', by: 'Tally' }); });
   examAll().forEach(x => { if (x.sec !== sec || x.n !== n || !xtOk(x.code)) return; const rec = xtOpened.get(x.code); if (!rec) return; const v = EX().readRecord(rec); if (v.v !== 2) return;
     v.acts.forEach(a => { if (out.some(o => Math.abs(o.at - a.at) < 3000 && o.what.startsWith(SIT_ACTW[a.act] || a.act))) return; out.push({ at: a.at, what: (SIT_ACTW[a.act] || a.act) + (a.minutes ? ' ' + a.minutes + ' min' : ''), on: EX().testName(v.course, v.unit, v.scope, v.scopeName, v.kind) + (v.nparts ? ' · Part ' + v.part : ''), by: a.by === 'tally' ? 'Tally' : 'the cockpit' }); }); });
@@ -8256,7 +8286,7 @@ function sitMakeSheet(s, mode, preset) {
   // Retakes by score opens on the course's unit test with the newest Focus column (A7's tests are not in unit order), else the unit worked in
   const scoreUnit = c => { let best = null, bestD = ''; state.order.map(k => state.sections[k]).filter(x => x && !x.placeholder && sitCourseOf(x) === c && x.grades).forEach(x => x.grades.assignments.forEach(a => { const u = sitUnits(c).find(v => SIT_UNITCOL(a, v.unit)); if (!u) return; const d = aDate(a, x.grades) || ''; if (best == null || d > bestD) { best = u.unit; bestD = d; } })); return best != null ? best : firstUnit(c); };
   M.sc.unit = scoreUnit(M.sc.course);
-  const scKey = r => r.sec + '\u0001' + r.n, scOn = r => !r.has && (M.sc.tick.has(scKey(r)) ? M.sc.tick.get(scKey(r)) : r.r.ok);
+  const scKey = r => r.sec + '\u0001' + r.n, scOn = r => !r.has && (M.sc.tick.has(scKey(r)) ? M.sc.tick.get(scKey(r)) : r.r.ok && !r.retook);
   const newRow = () => { const c = M.who ? sitCourseOf(state.sections[M.who.sec]) : M.course; return { course: c, unit: firstUnit(c), scope: '', kind: 'retake' }; };
   if (!M.who) { const st = classStudents(s); if (st.length) M.who = { sec: s.key, n: st[0] }; } M.rows = [newRow()];
   const studs = classStudents(s).slice().sort((a, b) => norm(a).localeCompare(norm(b)));
@@ -8290,14 +8320,16 @@ function sitMakeSheet(s, mode, preset) {
     }
     if (M.mode === 'score') {
       const S = M.sc, us = sitUnits(S.course);
-      if (S.done) { const D = S.done; return `<div class="skDone" role="status"><p><b>${plural(D.made, 'retake ticket')} made</b> for ${esc(S.course.toUpperCase())} Unit ${S.unit} (scored under ${S.cutoff}%)${D.had ? `; ${D.had} already had one` : ''}.${D.waiting ? ' They wait here until they are sent or saved as a file (Tests › Tickets).' : ''}</p><p class="ghint">The report lists who retakes, with scores and overrides: no codes and no time settings.</p></div>`; }
+      if (S.done) { const D = S.done; return `<div class="skDone" role="status"><p><b>${plural(D.made, 'retake ticket')} made</b> for ${esc(S.course.toUpperCase())} Unit ${S.unit} (scored under ${S.cutoff}%)${D.had ? `; ${D.had} already had one` : ''}.${D.waiting ? ' They wait here until they are sent or saved as a file (Tests › Tickets).' : ''}</p><p class="ghint">The report lists everyone under ${S.cutoff}%, with scores and what was done: no codes and no time settings.</p></div>`; }
       const rows = sitUnder(S.course, S.unit, S.cutoff); M.scRows = rows;
       const any = rows.length || sitUnder(S.course, S.unit, 101).length; const by = new Map(); rows.forEach((r, i) => { if (!by.has(r.sec)) by.set(r.sec, []); by.get(r.sec).push([r, i]); });
+      const why = r => r.has ? `<span class="rtag">has a retake ticket · made ${esc(fmtDate(localDay(r.live.made)))}</span>` : `${r.retook ? `<span class="rtag skRetook">retook${r.rscore ? ' · ' + esc(sitPctW(r.rscore)) : ''}</span> ` : ''}${r.r.ok ? (r.retook ? '' : `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>`) : `<span class="rtag">${esc(retakeWhy(r.r) || 'not cleared')}</span>`}`;
       const row = ([r, i]) => { const on = scOn(r); return `<tr class="${r.has ? 'skHas' : r.r.ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skst="${i}" ${on ? 'checked' : ''} ${r.has ? 'disabled' : ''} aria-label="A retake ticket for ${esc(shown(r.n))}"></td><td class="stu">${nameOf(r.n)}${timeW(r.sec, r.n)}</td><td class="num skSc">${esc(sitPctW(r.score))}<small>${esc(String(+r.score.points.toFixed(2)))} / ${esc(String(r.score.of))}${r.score.from === 'site' ? ' · from the site' : ''}</small></td>
-        <td>${r.has ? '<span class="rtag">has a retake ticket</span>' : r.r.ok ? `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>` : `<span class="rtag">${esc(retakeWhy(r.r) || 'not cleared')}</span>`}${on && !r.r.ok ? ' <span class="xtChip warn">Override</span>' : ''}</td></tr>`; };
+        <td>${why(r)}${on && r.retook ? ' <span class="xtChip warn">Second retake</span>' : ''}${on && !r.r.ok ? ' <span class="xtChip warn">Override</span>' : ''}</td></tr>`; };
+      const tickable = rows.filter(r => !r.has), allOn = tickable.length > 0 && tickable.every(scOn);
       return `<div class="row2"><div class="field"><label>Course</label>${courseSeg(S.course, 'data-sksc')}</div><div class="field"><label for="skSU">Unit test</label><select id="skSU">${us.map(x => `<option value="${x.unit}" ${x.unit === S.unit ? 'selected' : ''}>Unit ${x.unit}${x.title ? ' · ' + esc(x.title) : ''}</option>`).join('')}</select></div></div>
         <div class="field"><label for="skCut">Scored under</label><div class="skCutRow"><input type="number" id="skCut" min="1" max="100" step="1" value="${S.cutoff}"><span>%</span><div class="seg small">${[60, 70].map(v => `<button type="button" data-skcv="${v}" class="${S.cutoff === v ? 'on' : ''}" aria-pressed="${S.cutoff === v}">${v}%</button>`).join('')}</div></div></div>
-        ${rows.length ? `<p class="ghint">Ticked: cleared by your retake rule. Ticking a flagged one is an override, noted on the ticket.</p><table class="checkTable skRet skScore"><tbody>${[...by.entries()].map(([sec, rs]) => `<tr class="skCls"><th colspan="4">${esc(labShort(state.sections[sec].label))} <small>${plural(rs.length, 'student')}</small></th></tr>${rs.map(row).join('')}`).join('')}</tbody></table>`
+        ${rows.length ? `<div class="skListHead"><p class="ghint">Ticked: cleared by your retake rule. Ticking a flagged one is an override; ticking one who retook, a second retake. Both are noted on the ticket.</p>${tickable.length ? `<button type="button" class="linkbtn" id="skTickAll">${allOn ? 'Untick all' : 'Tick all'}</button>` : ''}</div><table class="checkTable skRet skScore"><tbody>${[...by.entries()].map(([sec, rs]) => `<tr class="skCls"><th colspan="4">${esc(labShort(state.sections[sec].label))} <small>${plural(rs.length, 'student')}</small></th></tr>${rs.map(row).join('')}`).join('')}</tbody></table>`
           : `<p class="ghint">${any ? `Nobody in ${esc(S.course.toUpperCase())} scored under ${S.cutoff}% on Unit ${S.unit}.` : `No scores for the Unit ${S.unit} test in ${esc(S.course.toUpperCase())}'s classes yet.`}</p>`}`;
     }
     const us = sitUnits(M.course);
@@ -8311,7 +8343,7 @@ function sitMakeSheet(s, mode, preset) {
       <div class="seg skModes" role="tablist">${[['class', 'For the class'], ['student', 'For a student'], ['retake', 'Retakes'], ['score', 'Retakes by score']].map(([k, w]) => `<button type="button" data-skm="${k}" role="tab" aria-selected="${M.mode === k}" class="${M.mode === k ? 'on' : ''}">${w}</button>`).join('')}</div>
       ${cat && !sitConnected() ? `<p class="ghint">Not connected: the site's list of tests of ${esc(fmtDate(localDay(cat.at)))}.</p>` : ''}
       ${body()}
-      <div class="rp-actions">${M.mode === 'score' && M.sc.done ? '<button class="pill" id="skPT">Print tickets</button><button class="pill" id="skPR">Print report</button><button class="pill pale" id="mCancel">Done</button>' : `<button class="pill" id="skGo" ${count() ? '' : 'disabled'}>Make ${plural(count(), M.mode === 'score' ? 'retake ticket' : 'ticket')}</button><button class="pill pale" id="mCancel">Cancel</button>`}</div></div></div>`;
+      <div class="rp-actions">${M.mode === 'score' && M.sc.done ? '<button class="pill" id="skPT">Print tickets</button><button class="pill" id="skPR">Print report</button><button class="pill pale" id="mCancel">Done</button>' : `<button class="pill" id="skGo" ${count() ? '' : 'disabled'}>Make ${plural(count(), M.mode === 'score' ? 'retake ticket' : 'ticket')}</button>${M.mode === 'score' && cat && M.sc.unit != null ? '<button class="pill toggle" id="skPR" title="Everyone under the cutoff, as things stand: no codes, no time settings">Print report</button>' : ''}<button class="pill pale" id="mCancel">Cancel</button>`}</div></div></div>`;
     wire();
   }
   function wire() {
@@ -8325,8 +8357,9 @@ function sitMakeSheet(s, mode, preset) {
     on('#skCut', 'onkeydown', (b, e) => { if (e.key === 'Enter') { e.preventDefault(); b.blur(); } });
     on('[data-skcv]', 'onclick', b => { M.sc.cutoff = +b.dataset.skcv; paint(); });
     on('[data-skst]', 'onchange', b => { const r = M.scRows[+b.dataset.skst]; if (r) M.sc.tick.set(scKey(r), b.checked); paint(); });
-    on('#skPT', 'onclick', () => { const D = M.sc.done; const who = new Set(D.who); sitPrint(sitAll().filter(t => sitLive(t) && t.kind === 'retake' && t.course === D.report.course && t.unit === D.report.unit && !t.scope && who.has((w => w.sec + '\u0001' + w.n)(sitStudent(t) || t.student))), 'retakes'); });
-    on('#skPR', 'onclick', () => sitPrintReport(M.sc.done.report));
+    on('#skPT', 'onclick', () => { const D = M.sc.done; const who = new Set(D.who); sitPrint(sitAll().filter(t => sitLive(t) && t.kind === 'retake' && t.course === D.course && t.unit === D.unit && !t.scope && who.has((w => w.sec + '\u0001' + w.n)(sitStudent(t) || t.student))), 'retakes'); });
+    on('#skPR', 'onclick', () => { const D = M.sc.done; sitPrintReport(sitReportData(D ? D.course : M.sc.course, D ? D.unit : M.sc.unit, M.sc.cutoff)); });   // as things stand: before Make or after
+    on('#skTickAll', 'onclick', () => { const rows = sitUnder(M.sc.course, M.sc.unit, M.sc.cutoff).filter(r => !r.has); const all = rows.every(scOn); rows.forEach(r => M.sc.tick.set(scKey(r), !all)); paint(); });
     on('[data-skc]', 'onclick', b => { M.course = b.dataset.skc; M.unit = firstUnit(M.course); M.scope = ''; M.parts = 0; M.cut = null; M.ret.forEach(r => { r.unit = r.sg.length && M.course === sitCourseOf(s) ? r.sg[0].unit : firstUnit(M.course); }); paint(); });
     on('#skUnit', 'onchange', b => { M.unit = +b.value; M.scope = ''; M.cut = null; paint(); });
     on('#skScope', 'onchange', b => { M.scope = b.value; if (M.scope) M.parts = 0; paint(); });
@@ -8347,15 +8380,14 @@ function sitMakeSheet(s, mode, preset) {
       const nameOfScope = (c, u, sc) => { const x = sitUnit(c, u); const l = x && x.lessons.find(y => y.scope === sc); return l ? l.name : ''; };
       if (M.mode === 'class') studs.filter(n => !M.off.has(n)).forEach(n => reqs.push({ who: { sec: s.key, n }, course: M.course, unit: M.unit, scope: M.scope, scopeName: nameOfScope(M.course, M.unit, M.scope), kind: M.kind, parts: M.parts, cut: M.cut || [] }));
       else if (M.mode === 'student') M.rows.filter(r => r.unit != null).forEach(r => reqs.push({ who: M.who, course: r.course, unit: r.unit, scope: r.scope, scopeName: nameOfScope(r.course, r.unit, r.scope), kind: r.kind, parts: 0, cut: [] }));
-      else if (M.mode === 'score') { const S = M.sc; sitUnder(S.course, S.unit, S.cutoff).filter(scOn).forEach(r => reqs.push({ who: { sec: r.sec, n: r.n }, course: S.course, unit: S.unit, scope: '', kind: 'retake', parts: 0, cut: [], override: r.r.ok ? null : 'retake given though the retake rule did not clear it (' + (retakeWhy(r.r) || 'not cleared') + ')' })); }
+      else if (M.mode === 'score') { const S = M.sc; sitUnder(S.course, S.unit, S.cutoff).filter(scOn).forEach(r => reqs.push({ who: { sec: r.sec, n: r.n }, course: S.course, unit: S.unit, scope: '', kind: 'retake', parts: 0, cut: [], override: r.r.ok ? null : 'retake given though the retake rule did not clear it (' + (retakeWhy(r.r) || 'not cleared') + ')',
+        second: r.retook ? 'already retook the Unit ' + S.unit + ' test' + (r.rscore ? ' (' + sitPctW(r.rscore) + ')' : '') : null })); }
       else M.ret.forEach((R, n) => { if (R.on) reqs.push({ who: { sec: s.key, n }, course: M.course, unit: R.unit, scope: '', kind: 'retake', parts: 0, cut: [], override: R.r.ok ? null : 'retake given though the retake rule did not clear it (' + (retakeWhy(R.r) || 'not cleared') + ')' }); });
       if (M.mode === 'score') {   // the sheet stays open, with Print tickets and Print report
         const S = M.sc, rows = sitUnder(S.course, S.unit, S.cutoff), ticked = rows.filter(scOn), had = rows.filter(r => r.has);
         const made = await sitMake(reqs); X.cutoff = S.cutoff; save();
         const sent = sitConnected() ? await sitSend(made) : null;
-        const ovOf = r => (sitAll().find(t => t.kind === 'retake' && t.course === S.course && t.unit === S.unit && !t.scope && sitLive(t) && (w => w.sec === r.sec && w.n === r.n)(sitStudent(t) || t.student)) || { log: [] }).log.some(e => e[2] === 'override');
-        S.done = { made: made.length, had: had.length, waiting: sitAll().filter(t => made.some(x => x.tid === t.tid) && t.state === 'made').length, who: ticked.map(scKey),
-          report: { course: S.course, unit: S.unit, cutoff: S.cutoff, at: sitIso(), rows: rows.filter(r => r.has || ticked.includes(r)).map(r => ({ sec: r.sec, n: r.n, score: r.score, override: ticked.includes(r) ? !r.r.ok : ovOf(r) })) } };
+        S.done = { course: S.course, unit: S.unit, made: made.length, had: had.length, waiting: sitAll().filter(t => made.some(x => x.tid === t.tid) && t.state === 'made').length, who: ticked.map(scKey) };
         render(); paint(); if (!(sent && sent.left)) toast(`${plural(made.length, 'retake ticket')} made.`, false, 4000); return; }
       const made = await sitMake(reqs); close(); view.xv = 'tickets'; render();
       const sent = sitConnected() ? await sitSend(made) : null; if (sent && sent.left) return;   // what went wrong is already said
