@@ -9,11 +9,12 @@
      POST /__ctl/down {down}      every route fails (a network that is gone)
      GET  /__ctl/results          the cockpit's results file for the day ({site: {key}, results: […]})
      GET  /__ctl/log              every request it was sent: method, path, headers (to prove what Tally sends)
+   And the ticket addresses, /api/tally/… and /__ctl/sit/… (tests/exam/sit.js).
    const S = await require('./site.js').start({port}); S.port; S.close(); S.state */
 'use strict';
 const http = require('http'), path = require('path');
 const SEAL = require(path.join(__dirname, '..', '..', 'vendor', 'seal.js'));
-const F = require('./fixtures.js');
+const F = require('./fixtures.js'); const SIT = require('./sit.js');
 
 async function start(o) {
   o = o || {};
@@ -22,6 +23,7 @@ async function start(o) {
   // the record signed "before the key was made again" is signed with keys.old: the site starts on keys.old and moves to
   // keys.site at /rotate, as a real site's key made again would. Until then everything else is signed with the site key too.
   st.siteNow = keys.old; st.siteKeyFor = x => x.by === 'forger' ? keys.forger : x.by === 'old' ? keys.old : st.siteNow;
+  const sit = SIT.mount(st);   // the ticket addresses (tests/exam/sit.js, 12 Dec 2026)
   async function lockFor(x) {
     if (!st.tallyPub) return null; const k = x.code + '|' + st.tallyPub + '|' + st.siteKeyFor(x).pub;
     if (!st.locked[k]) st.locked[k] = await SEAL.seal(x.record, st.siteKeyFor(x).priv, x.to === 'other' ? keys.other.pub : st.tallyPub);
@@ -32,7 +34,7 @@ async function start(o) {
     const send = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
     let raw = ''; for await (const c of req) raw += c; let body = {}; try { body = raw ? JSON.parse(raw) : {}; } catch (e) {}
     try {
-      if (u.pathname.startsWith('/__ctl/')) {
+      if (u.pathname.startsWith('/__ctl/') && !u.pathname.startsWith('/__ctl/sit/')) {
         if (u.pathname === '/__ctl/tally') { st.tallyPub = body.pub; const code = SEAL.newCode(); const tr = SEAL.newTrial(code, Date.now()); st.trial = { code, record: tr, locked: await SEAL.seal(tr, st.siteNow.priv, st.tallyPub) }; st.locked = {};
           return send(200, { code, words: await SEAL.words(tr.nonce, st.siteNow.pub, st.tallyPub) }); }
         if (u.pathname === '/__ctl/rotate') { st.siteNow = keys.site; st.made = Date.now(); return send(200, { key: st.siteNow.pub }); }
@@ -41,7 +43,9 @@ async function start(o) {
         if (u.pathname === '/__ctl/log') return send(200, st.log.map(l => ({ method: l.method, path: l.path, headers: l.headers })));
         return send(404, { error: 'ctl' });
       }
+      if (u.pathname.startsWith('/__ctl/sit/')) return await sit(req, res, u, body, send);
       if (st.down) { req.socket.destroy(); return; }
+      if (u.pathname.startsWith('/api/tally/')) { await sit(req, res, u, raw ? body : undefined, send); return; }
       if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET' }); return res.end(); }
       if (req.method !== 'GET') return send(405, { error: 'method' });
       if (u.pathname === '/api/test/key') return send(200, { key: st.siteNow.pub, made: st.made });

@@ -549,7 +549,7 @@ function renderProfile() {
   const wi = openB ? `${qp ? `<section class="gsec" id="pQuick">${quickestCard(qp)}</section>` : ''}<section class="gsec" id="pWhat"><h3>What would move the grade <small>${esc(Q_NAMES[openB.q - 1])}</small></h3>${whatIfMarkup(openB.s, openB.i, retakeStatus(sec, name))}</section>`
     : `<section class="gsec"><h3>What would move the grade</h3><p class="ghint">${anyClosed() ? `${esc(Q_NAMES[cq - 1])} has no gradebook yet: closed quarters don't change, so there's nothing to move until the first ${esc(Q_NAMES[cq - 1])} import.` : 'Import this class\'s Focus gradebook for grades and what-ifs.'}</p></section>`;
 
-  $('#gridwrap').innerHTML = `<div class="grades profile">${tiles}<div class="pcols"><div class="pmain">${trends}${assessSec}${asgSecs}</div><div class="pside">${wi}${ixlSec}${practiceSection(sec, name)}${testsSection(sec, name)}${notesSection(sec, name)}${familySection(sec, name)}</div></div></div>`;
+  $('#gridwrap').innerHTML = `<div class="grades profile">${tiles}<div class="pcols"><div class="pmain">${trends}${assessSec}${asgSecs}</div><div class="pside">${wi}${ixlSec}${practiceSection(sec, name)}${testsSection(sec, name)}${sitProfileSection(sec, name)}${notesSection(sec, name)}${familySection(sec, name)}</div></div></div>`;
   if (openB) wireWhatIf($('#pWhat'), openB.s, openB.i);
   $('#back').onclick = profileLeave;
   const go = d => { const n = list[at + d]; if (n) { view.stu = { key: sec.key, name: n }; render(); } };
@@ -557,7 +557,7 @@ function renderProfile() {
   const pp = $('#pPrint'); if (pp) pp.onclick = () => printStudentReports(sec, [f.gi], `${name}: report`);
   const pf = $('#pFast'); if (pf) pf.onclick = () => printFastReports(sec, [name], 'FAST report');
   const ps = $('#pShow'); if (ps) ps.onclick = () => openShow(sec, name);
-  wireNotes(sec, name); wireFamily(sec, name);
+  wireNotes(sec, name); wireFamily(sec, name); sitProfileWire(sec, name);   // tickets.js: the time setting, the student's tickets
   const pc = $('#pConf'); if (pc) pc.onclick = () => openConference(sec, name);
 }
 

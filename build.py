@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Assemble the shipped single-file pages (no external scripts):
-  Tally.html  = app.html + parser.js + vendor/seal.js + examcore.js + app.js + grades.js + charts.js + home.js + seating.js + quarters.js + students.js + conference.js + exams.js
+  Tally.html  = app.html + parser.js + vendor/seal.js + examcore.js + app.js + grades.js + charts.js + home.js + seating.js + quarters.js + students.js + conference.js + exams.js + tickets.js
   Scrub.html  = scrub.src.html + parser.js
 `python3 build.py --test` also keeps the window.__tally debug handle that the
 Playwright suites use; the default build strips it."""
@@ -14,7 +14,7 @@ app = (root / 'app.js').read_text()
 grades = (root / 'grades.js').read_text()
 assert '/*__GRADES__*/' in app and '/*__CHARTS__*/' in app
 assert '/*__HOME__*/' in app and '/*__SEATING__*/' in app
-assert '/*__QUARTERS__*/' in app and '/*__STUDENTS__*/' in app and '/*__CONFERENCE__*/' in app and '/*__EXAMS__*/' in app
+assert '/*__QUARTERS__*/' in app and '/*__STUDENTS__*/' in app and '/*__CONFERENCE__*/' in app and '/*__EXAMS__*/' in app and '/*__TICKETS__*/' in app
 # Tests (16 Nov 2026): Windmill's exam/seal.js, copied unchanged (vendor/seal.json records where from and its SHA-256), and
 # examcore.js; both are scripts of their own on the page (window.ExamSeal, window.ExamCore); exams.js is spliced into app.js.
 import hashlib, json
@@ -30,7 +30,7 @@ for tag, f, mime in (('CONF_TOP', 'whms-top.jpg', 'image/jpeg'), ('CONF_FOOT', '
 # Sync is retired (9 Nov 2026): Tally runs only from a file on the teacher's computer and connects to nothing.
 assert '/*__SYNC__*/' not in app
 bench = (root / 'vendor' / 'benchmarks.json').read_text().strip(); assert '</script' not in bench.lower() and bench.startswith('{')
-app = app.replace('/*__BENCHMARKS__*/{ skills: {}, labels: {} }', bench).replace('/*__GRADES__*/', grades).replace('/*__CHARTS__*/', (root / 'charts.js').read_text()).replace('/*__HOME__*/', (root / 'home.js').read_text()).replace('/*__SEATING__*/', (root / 'seating.js').read_text()).replace('/*__QUARTERS__*/', (root / 'quarters.js').read_text()).replace('/*__STUDENTS__*/', (root / 'students.js').read_text()).replace('/*__CONFERENCE__*/', conf).replace('/*__EXAMS__*/', (root / 'exams.js').read_text())
+app = app.replace('/*__BENCHMARKS__*/{ skills: {}, labels: {} }', bench).replace('/*__GRADES__*/', grades).replace('/*__CHARTS__*/', (root / 'charts.js').read_text()).replace('/*__HOME__*/', (root / 'home.js').read_text()).replace('/*__SEATING__*/', (root / 'seating.js').read_text()).replace('/*__QUARTERS__*/', (root / 'quarters.js').read_text()).replace('/*__STUDENTS__*/', (root / 'students.js').read_text()).replace('/*__CONFERENCE__*/', conf).replace('/*__EXAMS__*/', (root / 'exams.js').read_text()).replace('/*__TICKETS__*/', (root / 'tickets.js').read_text())
 # DM Sans (SIL OFL, fonts/LICENSE-DM-Sans.txt) is embedded so the page makes no network request at all.
 woff = base64.b64encode((root / 'fonts' / 'dm-sans-latin.woff2').read_bytes()).decode()
 font = ("@font-face{font-family:'DM Sans';font-style:normal;font-weight:100 1000;font-display:block;"

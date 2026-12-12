@@ -40,6 +40,7 @@ let state = null;
 /*__STUDENTS__*/ // students.js too
 /*__CONFERENCE__*/ // conference.js too
 /*__EXAMS__*/      // exams.js too: Tests (unit tests taken on the website, opened here)
+/*__TICKETS__*/    // tickets.js too: Tests › Tickets and Live (a printed ticket a student and assessment; 12 Dec 2026)
 // IXL skill ID → Florida B.E.S.T. benchmark codes, and a label per code, from Windmill's spine (vendor/benchmarks.json,
 // spliced in by build.py): the report names the standards of the unit being worked in. Refresh the file from
 // croix18/Windmill spine/spine.json when the course map changes.
@@ -91,6 +92,7 @@ function migrate() {
     teacherName: typeof st.teacherName === 'string' ? st.teacherName.slice(0, 80) : '', gradeLevel: typeof st.gradeLevel === 'string' ? st.gradeLevel.slice(0, 4) : '', courseNames: { acc: st.courseNames && typeof st.courseNames.acc === 'string' ? st.courseNames.acc.slice(0, 80) : '', on: st.courseNames && typeof st.courseNames.on === 'string' ? st.courseNames.on.slice(0, 80) : '' } };   // the conference form's header   // the unit each course is working in: everything up to it is assigned, later units are gathered under Ahead   // on-level starts with two review units that aren't assigned; accelerated assigns Unit 1 (a subset of its skills: use the Focus check's skip offer)
   state.pendingCfg = state.pendingCfg || {};
   state.exam = cleanExam(state.exam);   // Tests: Tally's keys, the site's keys, the form's responses (exams.js)
+  state.sit = cleanSit(state.sit);   // Tickets: every ticket, each student's time setting, the row actions, kept tests (tickets.js; Full save only)
   state.tests = cleanTests(state.tests);   // FAST results, by student ID and by name
   state.testInfo = cleanTestInfo(state.testInfo);   // every other column of the FAST report
   /* 10 Dec 2026: his answers about FAST rows that matched nobody (conference.js, "FAST results without a student"); names inside, so never on the Board */

@@ -28,10 +28,11 @@ const xtStr = (v, n) => typeof v === 'string' ? v.slice(0, n || 200) : null;
 const XCODE = /^[0-9A-HJKMNP-TV-Z]{12}$/;
 function examPairOk(t) { try { const p = JSON.parse(t); return !!(p && p.priv && p.priv.kty === 'EC' && p.priv.d && /^TALLY1\.[A-Za-z0-9_-]{87}$/.test(p.pub)); } catch (e) { return false; } }
 const xtAddrOk = a => typeof a === 'string' && window.ExamCore ? window.ExamCore.addrOf(a) : '';   // linear (review L1)
-const xtWhoOf = (w, how) => w && typeof w === 'object' && typeof w.sec === 'string' && typeof w.n === 'string' ? { sec: w.sec, n: w.n.slice(0, 120), ...(typeof w.id === 'string' && /^\d{4,20}$/.test(w.id) ? { id: w.id } : {}), ...(how ? { how: ['exact', 'remembered', 'you', 'account'].includes(w.how) ? w.how : 'exact', at: xtStr(w.at, 30) } : {}), ...(typeof w.cl === 'string' ? { cl: w.cl.slice(0, 60) } : {}) } : null;
+const xtWhoOf = (w, how) => w && typeof w === 'object' && typeof w.sec === 'string' && typeof w.n === 'string' ? { sec: w.sec, n: w.n.slice(0, 120), ...(typeof w.id === 'string' && /^\d{4,20}$/.test(w.id) ? { id: w.id } : {}), ...(how ? { how: ['exact', 'remembered', 'you', 'account', 'ticket'].includes(w.how) ? w.how : 'exact', at: xtStr(w.at, 30) } : {}), ...(typeof w.cl === 'string' ? { cl: w.cl.slice(0, 60) } : {}) } : null;
 // the verified summary the class list needs, made from an opened record
-function examSum(r) { const v = EX().readRecord(r); return { course: v.course, unit: v.unit, scope: v.scope, scopeName: v.scopeName, points: v.points, of: v.of, started: v.started, finished: v.finished, seconds: v.seconds, opened: v.opened, ended: v.ended, limit: v.limit, rule: v.rule, unlocks: v.unlocks, awayN: v.log ? v.away.length : null, awaySec: v.awaySec, hasLog: !!v.log }; }
-function cleanSum(s) { if (!s || typeof s !== 'object') return null; const o = {}; ['unit', 'points', 'of', 'started', 'finished', 'seconds', 'opened', 'limit', 'unlocks', 'awayN', 'awaySec'].forEach(k => { o[k] = xtNum(s[k]); }); o.course = xtStr(s.course, 8) || ''; o.scope = typeof s.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(s.scope) ? s.scope : ''; o.scopeName = o.scope ? xtStr(s.scopeName, 160) || '' : ''; o.ended = ['left', 'teacher', 'time'].includes(s.ended) ? s.ended : null; o.rule = s.rule && typeof s.rule === 'object' ? { leave: xtStr(s.rule.leave, 8) || 'count', after: xtNum(s.rule.after) } : null; o.hasLog = !!s.hasLog; return o; }
+function examSum(r) { const v = EX().readRecord(r); return { v: v.v, ticket: v.ticket, tag: v.tag, kind: v.kind, part: v.part, parts: v.nparts, mult: v.mult, reached: v.reached, win: v.window ? v.window[1] - v.window[0] : null, allow: v.allow, used: v.used, id: v.id, acts: v.acts.length, course: v.course, unit: v.unit, scope: v.scope, scopeName: v.scopeName, points: v.points, of: v.of, started: v.started, finished: v.finished, seconds: v.seconds, opened: v.opened, ended: v.ended, limit: v.limit, rule: v.rule, unlocks: v.unlocks, awayN: v.log ? v.away.length : null, awaySec: v.awaySec, hasLog: !!v.log }; }
+function cleanSum(s) { if (!s || typeof s !== 'object') return null; const o = {}; ['unit', 'points', 'of', 'started', 'finished', 'seconds', 'opened', 'limit', 'unlocks', 'awayN', 'awaySec', 'reached', 'win', 'allow', 'used', 'acts'].forEach(k => { o[k] = xtNum(s[k]); });
+  /* a ticket's record (v: 2, 12 Dec 2026): which ticket, its kind and part, its time setting */ o.v = s.v === 2 ? 2 : 1; o.ticket = typeof s.ticket === 'string' && /^[0-9a-f]{16}$/.test(s.ticket) ? s.ticket : null; o.tag = xtStr(s.tag, 12); o.kind = ['test', 'retake', 'quiz', 'check'].includes(s.kind) ? s.kind : null; o.parts = [2, 3, 4].includes(s.parts) ? s.parts : 0; o.part = o.parts && Number.isInteger(s.part) && s.part >= 1 && s.part <= o.parts ? s.part : 0; o.mult = [100, 150, 200].includes(s.mult) ? s.mult : null; o.id = typeof s.id === 'string' && /^[0-9a-f]{16}$/.test(s.id) ? s.id : null; o.course = xtStr(s.course, 8) || ''; o.scope = typeof s.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(s.scope) ? s.scope : ''; o.scopeName = o.scope ? xtStr(s.scopeName, 160) || '' : ''; o.ended = ['left', 'teacher', 'time', 'day'].includes(s.ended) ? s.ended : null; o.rule = s.rule && typeof s.rule === 'object' ? { leave: xtStr(s.rule.leave, 8) || 'count', after: xtNum(s.rule.after) } : null; o.hasLog = !!s.hasLog; return o; }
 function cleanRec(e) {
   if (!e || typeof e !== 'object') return null;
   return { got: xtStr(e.got, 30), src: e.src === 'file' ? 'file' : 'site', who: xtWhoOf(e.who, true), no: (Array.isArray(e.no) ? e.no : []).map(w => xtWhoOf(w)).filter(Boolean).slice(0, 20), nobody: !!e.nobody, was: xtWhoOf(e.was, true), ...(xtWhoOf(e.gone, true) ? { gone: xtWhoOf(e.gone, true) } : {}), sum: cleanSum(e.sum), ...(e.legacy ? { legacy: true } : {}) };
@@ -309,7 +310,7 @@ function examMatch(r, roster, fresh) {
    goes back to "Nobody turned in" (gone: whose it had been, in which class) and stays there until he gives it to someone:
    a response row typed with that name is never enough to put it on a namesake. */
 function examRefile() {
-  xtPurge(); const X = examS(); const roster = examRoster(); const byKey = new Map(roster.map(x => [xtKeyOf(x), x]));
+  xtPurge(); try { sitPlace(); } catch (e) { console.error(e); } const X = examS(); const roster = examRoster(); const byKey = new Map(roster.map(x => [xtKeyOf(x), x]));
   const there = w => { if (!w) return false; const x = byKey.get(xtKeyOf(w)); return !!x && !(w.id && x.id && w.id !== x.id); };
   const before = X.seen ? new Set(X.seen) : null;
   // the same rule for a learned account as for a placed test (below): it follows its student only when it is plainly the same child
@@ -460,7 +461,7 @@ const examKeyUnchecked = () => { const c = examChecked(), S = examS().sites.filt
    it"). A test with no student (Nobody turned in) or waiting for him belongs to no class: it is in the two lists at the foot
    of every class's Tests page, and nowhere else. */
 function xtTests(s) {
-  const m = new Map(); const add = (u, t) => { if (!u.course) return; const k = EX().testKey(u.course, u.unit, u.scope); const o = m.get(k) || { course: u.course, unit: u.unit, scope: u.scope || '', scopeName: u.scopeName || '', key: k, last: 0 }; o.last = Math.max(o.last, t || 0); if (u.scopeName && !o.scopeName) o.scopeName = u.scopeName; m.set(k, o); };
+  const m = new Map(); const add = (u, t) => { if (!u.course) return; const k = EX().testKey(u.course, u.unit, u.scope, u.kind); const o = m.get(k) || { course: u.course, unit: u.unit, kind: EX().kindGroup(u.kind), scope: u.scope || '', scopeName: u.scopeName || '', key: k, last: 0 }; o.last = Math.max(o.last, t || 0); if (u.scopeName && !o.scopeName) o.scopeName = u.scopeName; m.set(k, o); };
   examAll().forEach(x => { const u = x.e.sum; if (u && x.sec === s.key && x.n) add(u, u.finished); });
   return [...m.values()].sort((a, b) => b.last - a.last || String(a.key).localeCompare(String(b.key)));
 }
@@ -490,13 +491,22 @@ function xtHint(r, all) {
 function xtModel(s, t, L) {
   const X = examS(); const C = EX(); const all = examAll(); L = L || xtLedger(); const atRow = c => L.at[c] && L.at[c].where === 'row';
   if (!t) return { rows: [], flags: [], recs: [], rowsSeen: X.rows, L };   // a class with no test of its own: no rows, no numbers, no flags
-  const recs = all.filter(x => x.e.sum).map(x => { const u = x.e.sum; return { code: x.code, course: u.course, unit: u.unit, scope: u.scope || '', scopeName: u.scopeName || '', started: u.started, finished: u.finished, seconds: u.seconds, opened: u.opened, ended: u.ended, limit: u.limit, rule: u.rule, after: u.rule && u.rule.after, unlocks: u.unlocks, awayN: u.awayN, points: u.points, of: u.of, sec: x.sec, n: x.n, how: x.e.who && x.e.who.how, no: x.e.no, nobody: x.e.nobody, was: x.e.was, gone: x.e.gone, ok: xtOk(x.code) }; });
+  const recs = all.filter(x => x.e.sum).map(x => { const u = x.e.sum; return { code: x.code, course: u.course, unit: u.unit, kind: u.kind, part: u.part || 0, parts: u.parts || 0, scope: u.scope || '', scopeName: u.scopeName || '', started: u.started, finished: u.finished, seconds: u.seconds, opened: u.opened, ended: u.ended, limit: u.limit, rule: u.rule, after: u.rule && u.rule.after, unlocks: u.unlocks, awayN: u.awayN, points: u.points, of: u.of, sec: x.sec, n: x.n, how: x.e.who && x.e.who.how, no: x.e.no, nobody: x.e.nobody, was: x.e.was, gone: x.e.gone, ok: xtOk(x.code) }; });
   // rows as the flags see them: with what Tally knows of where an unplaced test was sat, and the remembered answer offered
   const D = X.deleted || {}; const rows = X.rows.filter(r => !(r.codes.length && r.codes.every(c => D[c]))).map(r => r.codes.some(c => D[c]) ? { ...r, codes: r.codes.filter(c => !D[c]) } : r).map(r => { if (r.who || !r.codes.length) return r; const h = xtHint(r, all); if (!h) return r; const cands = r.cands.slice().sort((p, q) => (q.sec === h.sec) - (p.sec === h.sec)); return { ...r, hint: h.text, cands, suggest: r.suggest && r.suggest.sec === h.sec ? r.suggest : r.suggest }; });
-  const fl = C.flags({ sec: s.key, prep: s.prep, course: t.course, unit: t.unit, scope: t.scope || '', scopeName: t.scopeName || '', period: X.period[s.key] || null, rows, recs, fails: X.fails, picks: X.picks, known: all.filter(x => !x.sec).map(x => x.code), show: shown, hideText: !!state.settings.hideNames }).filter(f => !X.dismissed[f.id]);
+  const fl = C.flags({ sec: s.key, prep: s.prep, course: t.course, unit: t.unit, kind: t.kind || '', scope: t.scope || '', scopeName: t.scopeName || '', period: X.period[s.key] || null, rows, recs, fails: X.fails, picks: X.picks, known: all.filter(x => !x.sec).map(x => x.code), show: shown, hideText: !!state.settings.hideNames }).filter(f => !X.dismissed[f.id]);
   const studs = classStudents(s); const here = x => x.e.sum && EX().sameTest(x.e.sum, t);
   const rowsOut = studs.map((n, i) => { const mine = all.filter(x => x.sec === s.key && x.n === n && here(x) && atRow(x.code)).map(x => ({ code: x.code, e: x.e, ok: xtOk(x.code) })); const held = all.filter(x => x.sec === s.key && x.n === n && here(x) && !atRow(x.code)).map(x => x.code).concat(X.rows.filter(r => r.who && r.who.sec === s.key && r.who.n === n && r.codes.some(c => L.at[c] && L.at[c].why === 'unfetched')).map(r => r.codes[0]));
-    const okd = mine.filter(x => x.ok); const pk = X.picks[s.key + '|' + n + '|' + t.key]; const use = okd.length === 1 && mine.length === 1 ? okd[0] : okd.find(x => x.code === pk) || null;
+    const okd = mine.filter(x => x.ok); const pk = X.picks[s.key + '|' + n + '|' + t.key];
+    /* parts of one assessment (tickets, 12 Dec 2026): one record a part, side by side, and the row adds them up; a part held
+       twice is chosen like two tests (the pick names the part) */
+    const parted = mine.length && mine.every(x => x.e.sum && x.e.sum.parts > 0);
+    if (parted) { const byP = new Map(); mine.forEach(x => { const k = x.e.sum.part; if (!byP.has(k)) byP.set(k, []); byP.get(k).push(x); });
+      const parts = [...byP.keys()].sort((a, b) => a - b).map(k => { const l = byP.get(k), lo = l.filter(x => x.ok); const pp = X.picks[s.key + '|' + n + '|' + t.key + '|p' + k]; return { part: k, of: l[0].e.sum.parts, use: lo.length === 1 && l.length === 1 ? lo[0] : lo.find(x => x.code === pp) || null }; });
+      const used = parts.filter(p => p.use); const uv = used.map(p => xtV(p.use.e.sum)); const sum = k => uv.reduce((a, v) => a + (v[k] || 0), 0);
+      const v = used.length ? { points: sum('points'), of: sum('of'), seconds: sum('seconds'), started: Math.min(...uv.map(x => x.started ?? Infinity)), finished: Math.max(...uv.map(x => x.finished ?? -Infinity)), away: { length: uv.reduce((a, x) => a + x.away.length, 0) }, awaySec: sum('awaySec'), log: uv.every(x => x.log), ended: (uv.find(x => x.ended) || {}).ended || null } : null;
+      return { i, n, mine, held, use: used.length ? used[0].use : null, v, parts, flags: fl.filter(f => (f.names || []).includes(n)) }; }
+    const use = okd.length === 1 && mine.length === 1 ? okd[0] : okd.find(x => x.code === pk) || null;
     return { i, n, mine, held, use, v: use ? xtV(use.e.sum) : null, flags: fl.filter(f => (f.names || []).includes(n)) }; });
   return { rows: rowsOut, flags: fl, recs, rowsSeen: rows, L };
 }
@@ -523,6 +533,9 @@ function xtStatusHtml() {
 }
 function renderTests(s) {
   const X = examS();
+  if (view.xv === 'tickets' && !view.code) { view.connect = false; return renderTickets(s); }   // Tickets and Live (tickets.js, 12 Dec 2026)
+  if (view.xv === 'live' && !view.code) { view.connect = false; return renderLive(s); }
+  sitBoardStop(); if (sitConnected()) sitRecords(false);   // finished ticket tests come in while Tests is open (at most once a minute)
   if (view.connect || !examPairs().length || (!X.trial && !examAll().length && !X.rows.length)) { view.connect = true; return xtConnectPage(s); }
   const wrap = $('#gridwrap'); examRefile(); examConfirmSaved(false);
   if (examCan() && examPairs().length && !(examJob && examJob.running)) { const u = examUnfetched().filter(c => !X.fails[c] && !xtAutoTried.has(c)); if (u.length) { u.forEach(c => xtAutoTried.add(c)); setTimeout(() => examFetch(u), 0); } }   // codes a response names that were never fetched (a reload mid-fetch)
@@ -541,12 +554,13 @@ function renderTests(s) {
   const th = (id, lbl, cls) => `<th class="${cls || ''}" aria-sort="${sort === id ? 'ascending' : 'none'}"><button class="xtSort ${sort === id ? 'on' : ''}" data-xsort="${id}">${lbl}</button></th>`;
   const CHIP = { shared: 'Shared code', none: 'Not found', format: 'Not a record', key: 'Other key', signature: 'Not signed', code: 'Wrong code', net: 'Not fetched', twice: 'Two tests', left: 'Ended: left', period: 'Outside period', apart: 'Apart from class', opening: 'Other opening', rule: 'Rule not kept', long: 'Long sitting', teacher: 'Not finished', time: 'Out of time', other: 'Other test', unclaimed: 'Nobody', who: 'Who?', badcode: 'Bad code', makeup: 'Make-up?', groups: 'Two groups' };
   const flagChip = f => `<span class="xtChip ${f.level}">${esc(CHIP[f.kind] || f.kind)}</span>`;
-  const HOW = { exact: '', remembered: 'remembered', you: 'given by you', account: 'school account' };
+  const HOW = { exact: '', remembered: 'remembered', you: 'given by you', account: 'school account', ticket: 'ticket' };
+  const byPartTwo = (r, k) => r.mine.filter(x => x.e.sum.part === k).length > 1;
   const row = r => { const v = r.v;
     if (!r.use) { const f = r.flags; const wait = r.mine.filter(x => !x.ok); return `<tr class="none"><td class="xtNo">${r.i + 1}</td><td class="stu"><button class="nm nmbtn" data-prof="${esc(r.n)}">${esc(shown(r.n))}</button></td><td colspan="4" class="xtMissing">${r.mine.filter(x => x.ok).length > 1 ? `${r.mine.length} tests: choose the one that counts` : wait.length ? 'Checking its test…' : r.held.length ? 'Its test is waiting for you: see <a href="#xtWaiting">Waiting for you</a>, below' : f.length ? 'See what to look at, above' : 'No test turned in'}</td><td>${f.map(flagChip).join('')}</td></tr>`; }
     const pc = xtPct(v.points, v.of); const how = r.use.e.who && HOW[r.use.e.who.how];
     return `<tr data-xcode="${r.use.code}" tabindex="0" title="Open ${esc(shown(r.n))}'s test"><td class="xtNo">${r.i + 1}</td><td class="stu"><span class="nm">${esc(shown(r.n))}</span>${how ? `<small class="xtHow">${esc(how)}</small>` : ''}</td>
-      <td class="xtScore"><b>${v.points ?? '?'}</b><small>/ ${v.of ?? '?'}</small><span class="xtBar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, pc ?? 0))}%"></i></span><em>${pc == null ? '' : pc + '%'}</em></td>
+      <td class="xtScore"><b>${v.points ?? '?'}</b><small>/ ${v.of ?? '?'}</small><span class="xtBar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, pc ?? 0))}%"></i></span><em>${pc == null ? '' : pc + '%'}</em>${r.parts ? `<span class="xtParts">${r.parts.map(p => p.use ? `<button class="linkbtn" data-xcode="${p.use.code}">Part ${p.part} ${p.use.e.sum.points}/${p.use.e.sum.of}</button>` : `<span class="xtNone">Part ${p.part} ${p.use === null && byPartTwo(r, p.part) ? 'choose' : '—'}</span>`).join('')}${r.parts.length < r.parts[0].of ? `<span class="xtNone">${r.parts[0].of - r.parts.length} part${r.parts[0].of - r.parts.length === 1 ? '' : 's'} to come</span>` : ''}</span>` : ''}</td>
       <td class="num">${esc(C.clock(v.seconds))}</td>
       <td class="num ${v.away.length ? 'away' : ''}">${v.log ? (v.away.length ? `${v.away.length} · ${esc(C.dur(v.awaySec))}` : '<span class="xtNone">none</span>') : '<span class="xtNone">no log</span>'}</td>
       <td class="xtFin">${esc(xtWhen(v.finished))}</td><td class="xtFl">${r.flags.map(flagChip).join('')}<button class="linkbtn xtNot" data-xnot="${r.use.code}" title="This test isn't ${esc(shown(r.n))}'s: take it off them and say whose it is">Not theirs</button></td></tr>`; };
@@ -555,7 +569,7 @@ function renderTests(s) {
     if (f.kind === 'who') { const i = X.rows.findIndex(r => r.line === f.rows[0].line && r.codes.join() === f.rows[0].codes.join() && r.name === f.rows[0].name); if (f.conflict) return `<button class="pill small" data-xconf="${i}">Whose is it?</button>`; return f.suggest ? `<span class="xtBtns"><button class="pill small" data-xyes="${i}" data-sec="${esc(f.suggest.sec)}" data-n="${esc(f.suggest.n)}">Yes</button><button class="pill small pale" data-xwho="${i}">Someone else</button></span>` : `<button class="pill small" data-xwho="${i}">Choose the student</button>`; }
     if (f.kind === 'unclaimed') return `<span class="xtBtns"><button class="pill small pale" data-xcode="${f.code}">Open</button><button class="pill small" data-xgive="${f.code}">Give it to a student</button></span>`;
     if (f.kind === 'none' && f.near && f.near.length && f.rows && f.rows[0] && f.rows[0].who) return `<button class="pill small" data-xnear="${f.code}" data-to="${f.near[0]}">Give ${esc(SEALX().showCode(f.near[0]))} to ${esc(shown(f.rows[0].who.n))}</button>`;
-    if (f.kind === 'twice') return `<button class="pill small" data-xtwice="${esc(f.names[0])}">Choose the one that counts</button>`;
+    if (f.kind === 'twice') return `<button class="pill small" data-xtwice="${esc(f.names[0])}" data-part="${f.part || 0}">Choose the one that counts</button>`;
     if (['left', 'period', 'apart', 'opening', 'rule', 'long', 'teacher', 'time', 'makeup'].includes(f.kind)) return `<button class="pill small pale" data-xcode="${f.code}">Open the test</button>`;
     if (f.kind === 'other') return `<button class="pill small pale" data-xtest="${esc(C.testKey(f.course, f.unit, f.scope))}">Open ${esc(C.testName(f.course, f.unit, f.scope, f.scopeName))}</button>`;
     if (!examCan()) return '';
@@ -565,7 +579,7 @@ function renderTests(s) {
   const flagRow = f => `<li class="${f.level}"><span class="xtFi">${ico(f.level === 'warn' ? 'warn' : 'info')}</span><div><b>${esc(f.text)}</b><p>${esc(f.todo)}</p></div><div class="xtAct">${fbtn(f)}<button class="linkbtn xtDis" data-xdis="${esc(f.id)}" title="Dismiss: it goes to the dismissed list at the foot of Tests, where it can be brought back">Dismiss</button></div></li>`;
   const empty = !t;
   const more = view.xflags ? warns.length : Math.min(warns.length, warns.length > 4 ? 3 : 4);
-  const title = list.length > 1 ? `<label class="xtTitle xtTitleSel"><span class="vh">Test</span><select id="xtPick">${list.map(x => `<option value="${esc(x.key)}" ${t && x.key === t.key ? 'selected' : ''}>${esc(C.testName(x.course, x.unit, x.scope, x.scopeName))}</option>`).join('')}</select>${t && t.scope ? `<span class="xtScopeName">${esc(C.testFull(t.course, t.unit, t.scope, t.scopeName))}</span>` : ''}</label>` : `<h2 class="xtTitle">${list.length ? `<span class="xtScopeName">${esc(C.testFull(t.course, t.unit, t.scope, t.scopeName))}</span>` : 'Tests'}</h2>`;
+  const title = list.length > 1 ? `<label class="xtTitle xtTitleSel"><span class="vh">Test</span><select id="xtPick">${list.map(x => `<option value="${esc(x.key)}" ${t && x.key === t.key ? 'selected' : ''}>${esc(C.testName(x.course, x.unit, x.scope, x.scopeName, x.kind))}</option>`).join('')}</select>${t && t.scope ? `<span class="xtScopeName">${esc(C.testFull(t.course, t.unit, t.scope, t.scopeName, t.kind))}</span>` : ''}</label>` : `<h2 class="xtTitle">${list.length ? `<span class="xtScopeName">${esc(C.testFull(t.course, t.unit, t.scope, t.scopeName, t.kind))}</span>` : 'Tests'}</h2>`;
   const cnt = xtCounts(L);
   const alias = Object.entries(X.alias), dism = Object.entries(X.dismissed), accts = Object.entries(X.accounts || {}).sort((a, b) => String(a[1].n).localeCompare(String(b[1].n))), dels = Object.entries(X.deleted || {}).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)));
   const quiet = alias.length || dism.length || dels.length || accts.length ? `<details class="xtQuiet" ${view.xquiet ? 'open' : ''}><summary>What Tally remembers (${alias.length + accts.length}) · dismissed (${dism.length})${dels.length ? ` · deleted tests (${dels.length})` : ''}</summary><div class="xtQuietBody">
@@ -574,7 +588,7 @@ function renderTests(s) {
       ${dism.length ? `<h4>Dismissed</h4><ul>${dism.map(([id, at]) => `<li><span>${esc(xtDismissText(id))} <small>${esc(fmtDate(localDay(at)))}</small></span><button class="linkbtn" data-xundis="${esc(id)}">Bring back</button></li>`).join('')}</ul>` : ''}
       ${dels.length ? `<h4 id="xtDeleted">Deleted tests</h4><ul>${dels.map(([code, d]) => `<li><span><span class="xtCode">${esc(SEALX().showCode(code))}</span> · ${esc(d.course ? C.testName(d.course, d.unit, d.scope, d.scopeName) : 'a test')}${d.points != null ? ` · ${d.points} / ${d.of}` : ''} <small>deleted ${esc(fmtDate(localDay(d.at)))}</small></span><button class="linkbtn" data-xback="${code}">Bring back</button></li>`).join('')}</ul><p class="ghint">Tally doesn't keep these. Bring back fetches the test from the site again.</p>` : ''}</div></details>` : '';
   wrap.innerHTML = `<div class="grades xt">
-    <div class="xtTop">${title}<div class="xtTopR">${xtStatusHtml()}${list.length ? `<button class="linkbtn xtPerBtn" id="xtPeriod" title="When this class meets: a test started or finished outside it is flagged">${per ? `Period ${esc(xtHp(per.from))}–${esc(xtHp(per.to))}` : 'Set the period\'s times'}</button>` : ''}</div></div>
+    <div class="xtTop">${title}<div class="xtTopR">${sitBarHtml()}${xtStatusHtml()}${list.length ? `<button class="linkbtn xtPerBtn" id="xtPeriod" title="When this class meets: a test started or finished outside it is flagged">${per ? `Period ${esc(xtHp(per.from))}–${esc(xtHp(per.to))}` : 'Set the period\'s times'}</button>` : ''}</div></div>
     ${empty ? '' : `<p class="ghint xtSiteHint">${xtSiteHint()}</p>`}
     <div id="xtProg" class="xtProg ${examJob && examJob.running ? '' : 'hidden'}"></div>${xtStoreLine()}
     ${empty ? `<div class="gempty xtEmpty"><h3>${examAll().length || X.rows.length ? `No test for ${esc(labShort(s.label))} yet` : 'No tests here yet'}</h3><p>${examAll().length || X.rows.length ? `A test shows here once one of this class's own students has one. A code Tally can't put with a student waits below, under Waiting for you or Nobody turned in, and counts in no class.` : `When students finish a test on ${esc(xtHost())} they turn in a code through your Google Form. Copy the rows of the form's response sheet and paste them here, or open the cockpit's results file. Tally fetches each test, opens it and puts it with the student.`}</p><div class="rp-actions"><button class="pill" id="xtPaste2">Paste responses</button><button class="pill pale" id="xtOpen2">Open a file</button></div><p class="ghint xtSiteHint">${xtSiteHint()}</p></div>` : `
@@ -610,7 +624,7 @@ const xtConflictWords = r => { const f = r.conflict; return f.kind === 'moved' ?
 function xtLedgerHtml(L) {
   const X = examS(); const C = EX(); if (!L.waiting.length && !L.nobody.length) return '';
   const sumOf = code => { const e = X.recs[code], u = e && e.sum; return u && xtOk(code) ? `${u.points} / ${u.of}, taken ${C.hm(u.started)}–${C.hm(u.finished)}` : ''; };
-  const testOf = code => { const u = X.recs[code] && X.recs[code].sum; return u && u.course ? C.testName(u.course, u.unit, u.scope, u.scopeName) : X.recs[code] ? 'A test' : 'A code turned in'; };
+  const testOf = code => { const u = X.recs[code] && X.recs[code].sum; return u && u.course ? C.testName(u.course, u.unit, u.scope, u.scopeName, u.kind) : X.recs[code] ? 'A test' : 'A code turned in'; };
   const rowsOf = code => X.rows.filter(r => r.codes.includes(code));
   const item = (code, body, btns) => `<li data-xled="${code}"><div><b>${esc(testOf(code))}</b> · <span class="xtCode">${esc(SEALX().showCode(code))}</span>${sumOf(code) ? ` · ${esc(sumOf(code))}` : ''}<p>${body}</p></div><div class="xtAct">${btns}<button class="linkbtn xtDel" data-xdel="${code}" title="Delete this test from Tally (it can be brought back from Deleted tests)">Delete</button></div></li>`;
   const W = L.waiting.map(code => { const a = L.at[code], e = X.recs[code] || { no: [] }, rs = rowsOf(code); const who = e.who ? ` It is ${esc(shown(e.who.n))}'s.` : '';
@@ -644,7 +658,9 @@ function xtStoreLine() {
   return `<div class="notice xtStore" role="status"><span>${ico('warn')}</span><span><b>${lsW ? `This browser's room for Tally is ${lsPct}% full` : `This browser's room for test records is ${idbPct}% full`}</b> (${lsW ? `${u.mb(u.total)} of about ${u.mb(u.quota)} MB; Tests is ${u.mb(tests)} MB of it` : `${(q.usage / 1048576).toFixed(1)} of ${(q.quota / 1048576).toFixed(0)} MB`}). Make a Full save now and keep it in your school Drive: it holds everything. When the room is full, Tally can't save new work in this browser.${here ? ' Tests are kept only here and in your Full saves.' : ''}</span><button class="pill small" id="xtStoreSave">Full save</button></div>`;
 }
 function testsBarHtml(s) {
-  if (view.code) { const h = examHeld(view.code); const u = h && h.e.sum; return `<div class="crumb"><button id="xtBack">‹ Tests</button><h2>${u ? esc(EX().testName(u.course, u.unit, u.scope, u.scopeName)) : 'Tests'}</h2></div>`; }
+  if (view.code) { const h = examHeld(view.code); const u = h && h.e.sum; return `<div class="crumb"><button id="xtBack">‹ Tests</button><h2>${u ? esc(EX().testName(u.course, u.unit, u.scope, u.scopeName, u.kind)) : 'Tests'}</h2></div>`; }
+  if (view.xv === 'tickets') return `<div class="spacer"></div><button class="pill toggle" id="skPrintCls" title="Every ticket of this class not used yet">Print the class</button><button class="pill" id="skMake">Make tickets</button>`;
+  if (view.xv === 'live') return `<span class="meta">The room on the site, with names</span>`;
   if (!examPairs().length || view.connect) return `<span class="meta">Tests taken on the website, opened with Tally's own key</span>`;
   return `<div class="spacer"></div><button class="pill toggle" id="xtCopy" title="Every student's points, in Focus order, to paste into the Focus column">Copy scores</button><button class="pill toggle" id="xtOpen" title="The response sheet saved as CSV, or the cockpit's results file">Open a file</button><button class="pill" id="xtPaste">Paste responses</button>`;
 }
@@ -665,7 +681,7 @@ function xtWire(s, t, M) {
   on('[data-xwho]', b => xtWho(s, examS().rows[+b.dataset.xwho]));
   on('[data-xyes]', b => { const r = examS().rows[+b.dataset.xyes]; if (r) xtAnswer(r, { sec: b.dataset.sec, n: b.dataset.n }); });
   on('[data-xnot]', b => xtNotTheirs(s, b.dataset.xnot));
-  on('[data-xtwice]', b => xtTwice(s, t, b.dataset.xtwice));
+  on('[data-xtwice]', b => xtTwice(s, t, b.dataset.xtwice, +b.dataset.part || 0));
   on('[data-xnear]', b => { const f = M.flags.find(x => x.code === b.dataset.xnear); const who = f && f.rows[0] && f.rows[0].who; if (!who) return; xtGive(b.dataset.to, who); });
   on('[data-xdis]', b => xtDo(() => { examS().dismissed[b.dataset.xdis] = new Date().toISOString(); }, 'Dismissed. It is in the dismissed list at the foot of Tests.'));
   on('[data-xundis]', b => { view.xquiet = true; xtDo(() => { delete examS().dismissed[b.dataset.xundis]; }, 'Brought back.'); });
@@ -684,6 +700,7 @@ function xtBarWire(s) {
   const b = $('#bar'); if (!b) return; const on = (id, fn) => { const x = b.querySelector(id); if (x) x.onclick = fn; };
   on('#xtBack', () => { view.code = null; render(); });
   on('#xtPaste', () => xtPasteBox()); on('#xtOpen', () => xtFilePick()); on('#xtCopy', () => xtCopy(s));
+  sitBarWire();
 }
 // the class period's times, so a test started or finished outside them is flagged (Tally has no bell schedule of its own)
 function xtPeriodBox(s) {
@@ -740,7 +757,7 @@ async function xdbDel(code) { await xdbOpen(); if (!xdb) return; await xdbTx('re
 const xtDeletedCode = c => !!(examS().deleted || {})[c];
 function xtDeleteAsk(code) {
   const X = examS(), e = X.recs[code], u = e && e.sum, ok = xtOk(code), C = EX(); const who = e && e.who ? e.who.n : null;
-  const name = u && u.course ? C.testName(u.course, u.unit, u.scope, u.scopeName) : 'This test';
+  const name = u && u.course ? C.testName(u.course, u.unit, u.scope, u.scopeName, u.kind) : 'This test';
   const m = $('#modal'); m.classList.remove('hidden'); m.classList.add('private');
   m.innerHTML = `<div class="panel narrow"><header><h2>Delete this test?</h2><button id="mClose" aria-label="Close">×</button></header><div class="body one">
     <p><b>${esc(name)}</b>${u && ok ? ` · ${u.points} / ${u.of}` : ''} · <span class="xtCode">${esc(SEALX().showCode(code))}</span>${who ? ` · ${esc(shown(who))}'s` : ''}</p>
@@ -894,15 +911,15 @@ function xtChoose(s, code, how) {
     : `${esc(SEALX().showCode(code))}${u ? `: ${u.points} / ${u.of}, taken ${esc(EX().hm(u.started))}–${esc(EX().hm(u.finished))}${u.opened != null ? ` in the opening of ${esc(EX().hm(u.opened))}` : ''}` : ''}. Nobody turned this code in.`;
   xtPickStudent(how === 'shared' ? 'Whose test is this?' : 'Give this test to a student', lead, cands, c => xtGive(code, c));
 }
-function xtTwice(s, t, n) {
-  const list = examAll().filter(x => x.sec === s.key && x.n === n && x.e.sum && EX().sameTest(x.e.sum, t) && xtOk(x.code));
+function xtTwice(s, t, n, part) {
+  const list = examAll().filter(x => x.sec === s.key && x.n === n && x.e.sum && EX().sameTest(x.e.sum, t) && xtOk(x.code) && (!part || x.e.sum.part === part));
   const m = $('#modal'); m.classList.remove('hidden'); m.classList.add('private');
   m.innerHTML = `<div class="panel narrow"><header><h2>${esc(shown(n))}: two tests</h2><button id="mClose" aria-label="Close">×</button></header><div class="body one"><p>Each was a separate sitting on the site. The one you choose is the score; the other stays here, marked. If one isn't theirs, open it and press Not theirs.</p>
     <div class="xtWhos">${list.map(x => { const u = x.e.sum; return `<button class="xtWho" data-c="${x.code}"><b>${u.points} / ${u.of}</b><small>taken ${esc(EX().hm(u.started))}–${esc(EX().hm(u.finished))} · ${esc(EX().clock(u.seconds))} · away ${u.awayN || 0}</small><span class="xtCode">${esc(SEALX().showCode(x.code))}</span></button>`; }).join('')}</div>
     <div class="rp-actions"><button class="pill pale" id="mCancel">Cancel</button></div></div></div>`;
   const close = () => { m.classList.add('hidden'); m.classList.remove('private'); m.innerHTML = ''; };
   m._cancel = close; $('#mClose').onclick = close; $('#mCancel').onclick = close; m.onclick = e => { if (e.target === m) close(); };
-  m.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { close(); xtDo(() => { examS().picks[s.key + '|' + n + '|' + t.key] = b.dataset.c; }, `The test that counts for ${esc(shown(n))} is chosen.`); });
+  m.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { close(); xtDo(() => { examS().picks[s.key + '|' + n + '|' + t.key + (part ? '|p' + part : '')] = b.dataset.c; }, `The test that counts for ${esc(shown(n))} is chosen.`); });
 }
 /* Copy scores: the way a unit's IXL goes to Focus (copyUnit): one line per Focus row, in Focus order, the points or blank */
 async function xtCopy(s) {
@@ -917,13 +934,14 @@ async function xtCopy(s) {
   const { t } = xtCurrent(s); if (!t) { toast(`No student of ${esc(s.label)} has a test here yet, so there are no scores to copy.`, true); return; }
   const M = xtModel(s, t); const gb = s.grades && Array.isArray(s.grades.students) && s.grades.students.length ? s.grades.students : null;
   const order = gb || classStudents(s); const by = new Map(M.rows.map(r => [r.n, r])); const byN = new Map(); M.rows.forEach(r => { const k = norm(r.n); byN.set(k, byN.has(k) ? null : r); });   // a gradebook row by its exact name, else by a plain name only one student has
-  const lines = order.map(n => { const r = by.get(n) || byN.get(norm(n)); return r && r.use && r.v.points != null ? String(r.v.points) : ''; });
-  const got = lines.filter(Boolean).length; if (!got) { toast(`No scores for ${esc(EX().testName(t.course, t.unit, t.scope, t.scopeName))} in ${esc(s.label)} yet.`, true); return; }
-  const ofs = [...new Set(M.rows.filter(r => r.use).map(r => r.v.of))]; const two = M.rows.filter(r => r.mine.length > 1 && !r.use).length;
+  const partial = r => !!(r && r.parts && (r.parts.length < r.parts[0].of || r.parts.some(p => !p.use)));   // a test in parts: blank until every part is in (tickets, 12 Dec 2026)
+  const lines = order.map(n => { const r = by.get(n) || byN.get(norm(n)); return r && r.use && r.v.points != null && !partial(r) ? String(r.v.points) : ''; });
+  const got = lines.filter(Boolean).length; if (!got) { toast(`No scores for ${esc(EX().testName(t.course, t.unit, t.scope, t.scopeName, t.kind))} in ${esc(s.label)} yet.`, true); return; }
+  const ofs = [...new Set(M.rows.filter(r => r.use).map(r => r.v.of))]; const two = M.rows.filter(r => r.mine.length > 1 && !r.use && !r.parts).length; const halves = M.rows.filter(partial).length;
   const text = lines.join('\n'); let ok = legacyCopy(text);
   if (!ok && window.isSecureContext && navigator.clipboard) { try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {} }
-  const title = `${EX().testName(t.course, t.unit, t.scope, t.scopeName)} test · /${ofs.length === 1 ? ofs[0] : ofs.join(' or ')}`;
-  if (ok) toast(`<b>${esc(EX().testName(t.course, t.unit, t.scope, t.scopeName))}</b> copied: ${plural(lines.length, 'row')} in ${gb ? 'the Focus gradebook\'s' : 'roster'} order · ${got} with a score${lines.length - got ? ` · ${lines.length - got} blank` : ''}${ofs.length === 1 ? ` · out of <b>${ofs[0]}</b>` : ` · <b>not every test is out of the same points (${ofs.join(', ')})</b>`}${two ? ` · <b>${plural(two, 'student')} with two tests left blank until you choose</b>` : ''}`, false, 8000);
+  const title = `${EX().testName(t.course, t.unit, t.scope, t.scopeName, t.kind)} test · /${ofs.length === 1 ? ofs[0] : ofs.join(' or ')}`;
+  if (ok) toast(`<b>${esc(EX().testName(t.course, t.unit, t.scope, t.scopeName, t.kind))}</b> copied: ${plural(lines.length, 'row')} in ${gb ? 'the Focus gradebook\'s' : 'roster'} order · ${got} with a score${lines.length - got ? ` · ${lines.length - got} blank` : ''}${ofs.length === 1 ? ` · out of <b>${ofs[0]}</b>` : ` · <b>not every test is out of the same points (${ofs.join(', ')})</b>`}${two ? ` · <b>${plural(two, 'student')} with two tests left blank until you choose</b>` : ''}${halves ? ` · <b>${plural(halves, 'student')} with a part still to come left blank</b>` : ''}`, false, 8000);
   else showCopyBox(text, title);
 }
 
@@ -935,7 +953,7 @@ function xtConnectPage(s) {
   const can = examCan(); const viaSave = !pub && foreign.length > 0 && proven; const step = !pub && !foreign.length ? 1 : viaSave ? 4 : !(X.trial && proven) ? 3 : 4; const saveDay = X.fromSave ? ' of ' + fmtDate(localDay(X.fromSave)) : ''; const allowed = examAllowed(X.site);
   const li = (n, title, body) => `<li class="${step > n && !(n === 2 && step === 3) ? 'done' : step === n || (n === 2 && step === 3) ? 'now' : ''}"><span class="xtN" aria-hidden="true">${step > n && !(n === 2 && step === 3) ? ico('check') : n}</span><div><h4>${title}</h4>${body}</div></li>`;
   $('#gridwrap').innerHTML = `<div class="grades xt"><div class="xtConnect">
-    <div class="xtConnHead"><h3>${examConnected() && X.trial ? 'Connection' : `Connect Tally to the tests on ${esc(host)}`}</h3>${examPairs().length && (X.trial || examAll().length || X.rows.length) ? `<button class="pill ${X.trial && !examAll().length ? '' : 'pale '}small" id="xtDone">${examAll().length || X.rows.length ? 'Back to the tests' : 'Done'}</button>` : ''}</div>
+    <div class="xtConnHead"><h3>${examConnected() && X.trial ? 'Connection' : `Connect Tally to the tests on ${esc(host)}`}</h3>${sitBarHtml()}${examPairs().length && (X.trial || examAll().length || X.rows.length) ? `<button class="pill ${X.trial && !examAll().length ? '' : 'pale '}small" id="xtDone">${examAll().length || X.rows.length ? 'Back to the tests' : 'Done'}</button>` : ''}</div>
     <p class="xtLead">Every test a student finishes is locked on the site so that only this Tally can open it, and signed by the site so nobody else can make one. This connects the two, once.</p>
     ${!can ? xtStatusHtml() : ''}
     <ol class="xtSteps">
@@ -949,7 +967,7 @@ function xtConnectPage(s) {
     <details class="xtMore"><summary>Address, keys</summary>
       <div class="xtMoreBody">
         <label class="xtAddr">The site <input id="xtSite" value="${esc(X.site)}" spellcheck="false"></label><button class="pill small pale" id="xtSiteSave">Use this address</button>
-        <p class="ghint">${allowed.ok ? `This copy of Tally may reach ${esc(allowed.list.join(', ') || 'any address')}.` : `<b>This copy of Tally may only reach ${esc(allowed.list.join(', '))}</b>: another address would be refused by the browser.`} Tally asks the site for two things only: its signing key, and a test by its code. Nothing about a student is ever sent.</p>
+        <p class="ghint">${allowed.ok ? `This copy of Tally may reach ${esc(allowed.list.join(', ') || 'any address')}.` : `<b>This copy of Tally may only reach ${esc(allowed.list.join(', '))}</b>: another address would be refused by the browser.`} Tally asks the site for its signing key and a test by its code; for tickets, a pass, the list of tests, the room and the finished tests, and it sends each ticket as a scrambled code, a tag and its settings. No name is ever sent.</p>
         <h4>Tally's keys</h4><ul class="xtKeys">${P.slice().reverse().map(p => `<li><code>${esc(p.pub.slice(0, 18))}…</code> made ${esc(whenText(p.made))}${p.pub === pub ? ' · <b>the one to paste</b>' : foreign.some(f => f.pub === p.pub) ? ' · came in a Full save: opens tests, never pasted' : ' · still opens the tests locked to it'}</li>`).join('') || '<li>none yet</li>'}</ul>
         <h4>The site's keys</h4><ul class="xtKeys">${X.sites.slice().reverse().map(k => `<li><code>${esc(k.key.slice(0, 18))}…</code>${k.made ? ` made ${esc(whenText(new Date(k.made).toISOString()))}` : ''} · first seen ${esc(whenText(k.got))}</li>`).join('') || '<li>none yet</li>'}</ul>
         ${pub ? `<p class="ghint">A new key is only for a fresh start: tests already taken stay locked to the old one, which Tally keeps.</p><button class="pill small pale" id="xtNewKey" ${can ? '' : 'disabled'}>Make a new key</button>` : ''}
@@ -971,7 +989,7 @@ function xtConnectPage(s) {
 // what a fact can mean: said on the test's own page, never in a list of names (Croix after the review, M1, N1, N2)
 const XMAYBE = { apart: 'It can mean a make-up you arranged, a late start, a test taken somewhere else while it was open (at home), or one started early to see the questions.', opening: 'It can mean a make-up in an opening you made for it, or a test taken while you had it open for someone else.', makeup: '', long: 'It can mean extended time (an accommodation), a test left open and come back to, or a student who worked slowly.', rule: 'The page counts and locks on the student\'s device; it can mean the page was tampered with, or a device problem.', period: 'It can mean a make-up, or a test taken outside class while it was open.' };
 const xtSecGone = sec => !state.sections[sec];
-const xtHowWords = (w, code) => w.how === 'account' ? (() => { const r = code && examS().rows.find(x => x.codes.includes(code) && x.addr && x.how === 'account' && x.who && xtSame(x.who, w)); const A = r && examS().accounts[r.addr];
+const xtHowWords = (w, code) => w.how === 'ticket' ? `Taken on ${shown(w.n)}'s ticket${(() => { const u = examS().recs[code] && examS().recs[code].sum; const t = u && u.ticket && sitTicket(u.ticket); return t ? ' ' + t.code + ' (' + t.tag + ')' : ''; })()}.` : w.how === 'account' ? (() => { const r = code && examS().rows.find(x => x.codes.includes(code) && x.addr && x.how === 'account' && x.who && xtSame(x.who, w)); const A = r && examS().accounts[r.addr];
     if (!r) return `Placed with ${shown(w.n)} by a school account.`; const ad = ' (' + xtAddrShown(r.addr) + ')';
     if (A && xtSame(A, w)) return `Turned in from ${shown(w.n)}'s school account${ad}: Tally learned it ${A.how === 'you' ? 'from your answer' : 'from a name it was sure of'}${A.at ? ' on ' + fmtDate(localDay(A.at)) : ''}.`;
     return `Turned in from the school account${ad}, which Tally knew then as ${shown(w.n)}'s; ${A ? `it is ${shown(A.n)}'s now` : 'you have had Tally forget it since'}.`; })() : w.how === 'you' ? `You gave this test to ${shown(w.n)}${w.at ? ' on ' + fmtDate(localDay(w.at)) : ''}.` : w.how === 'remembered' ? `Placed with ${shown(w.n)} by a name you answered before (remembered from ${w.at ? fmtDate(localDay(w.at)) : 'earlier'}).` : `Turned in as ${shown(w.n)}: the name matched them and no one else.`;
@@ -985,7 +1003,7 @@ function renderTestDetail(s, code) {
     wrap.innerHTML = `<div class="grades xt"><div class="notice info"><span>${ico('info')}</span><span><b>Tally can't show this test.</b> ${esc({ unchecked: 'It is signed by a key this Tally has not checked: connect to the site once (Tally asks the site whether it serves that key), or enter a trial code under Connection. Until then it is never scored.', legacy: 'An earlier build of Tally kept it without its locked copy, so it can\'t be checked: fetch it again from the class list.', missing: 'Its locked copy is missing: fetch it again from the class list.', signature: 'What is stored was not signed by the site (a changed Full save?): it is never shown or scored.', key: 'It is locked to a key this Tally doesn\'t have.', format: 'What is stored is not a test record.', code: 'What is stored answers to another code.' }[st] || (examCan() ? 'It hasn\'t been checked yet.' : 'This browser can\'t open test records here (no Web Crypto). Open Tally on your laptop in Chrome or Edge.'))}</span></div></div>`; return;
   }
   const v = EX().readRecord(rec); const C = EX(); const n = e.who ? e.who.n : null;
-  const { t } = xtCurrent(s); const M = xtModel(s, { course: v.course, unit: v.unit, scope: v.scope, scopeName: v.scopeName, key: C.testKey(v.course, v.unit, v.scope) });
+  const { t } = xtCurrent(s); const M = xtModel(s, { course: v.course, unit: v.unit, kind: C.kindGroup(v.kind), scope: v.scope, scopeName: v.scopeName, key: C.testKey(v.course, v.unit, v.scope, v.kind) });
   const fl = M.flags.filter(f => f.code === code || (f.kind === 'twice' && (f.codes || []).includes(code)));
   const pc = xtPct(v.points, v.of); const L = v.log;
   const devClock = L && L.t0 != null && v.started != null ? Math.round((L.t0 - v.started) / 1000) : null;
@@ -1006,7 +1024,7 @@ function renderTestDetail(s, code) {
   const D = v.device || {}; const dv = (x, f) => x == null ? '<span class="xtNone">not reported</span>' : esc(f ? f(x) : String(x));
   wrap.innerHTML = `<div class="grades xt xtD">
     <section class="xtHead">
-      <div class="xtWho1"><h2>${n ? esc(shown(n)) : '<span class="xtNone">Nobody yet</span>'}</h2><p><span class="xtScopeName">${esc(C.testFull(v.course, v.unit, v.scope, v.scopeName))}</span> · <span class="xtCode">${esc(SEALX().showCode(code))}</span>${e.src === 'file' ? ' · from the cockpit\'s file' : ''}</p>
+      <div class="xtWho1"><h2>${n ? esc(shown(n)) : '<span class="xtNone">Nobody yet</span>'}</h2><p><span class="xtScopeName">${esc(C.testFull(v.course, v.unit, v.scope, v.scopeName, v.kind))}</span> · <span class="xtCode">${esc(SEALX().showCode(code))}</span>${e.src === 'file' ? ' · from the cockpit\'s file' : ''}</p>
         ${!n ? `<div class="xtOwn"><span>${e.gone ? `Nobody's now. It had been ${e.gone.how === 'you' ? 'given to' : 'with'} ${esc(shown(e.gone.n))}${e.gone.cl ? ` (${esc(e.gone.cl)})` : ''}, who is no longer on that roster.` : e.was ? `Nobody's now. It had been ${esc(shown(e.was.n))}'s.` : 'Nobody turned this code in.'}</span><button class="pill small" id="xtGiveD">Give it to a student</button></div>` : `<div class="xtOwn"><span>${esc(xtHowWords(e.who, code))}</span><button class="pill small pale" id="xtNotD" title="This test isn't ${esc(shown(n))}'s: take it off them and say whose it is">Not theirs</button></div>`}
         <div class="xtSee"><a class="pill small" id="xtSeeD" href="${esc(EX().teacherLink(X.site, rec))}" target="_blank" rel="noopener noreferrer">See the test ↗</a><span>Opens this unit's teacher copy on the site, with the questions as this student was given them. Be signed in to the teacher section in this browser.</span></div></div>
       <div class="xtBig"><b>${v.points ?? '?'}</b><small>/ ${v.of ?? '?'}</small><span>${pc == null ? '' : pc + '%'}</span></div>

@@ -2330,6 +2330,147 @@ student"; `home.js`; `app.js`):
   same three crashes and the same three failures (`shipped-build.js` fails only "no uncommitted change to a shipped
   page", gone once committed). New: `grade-behind.js` 19, `focus-recheck.js` 12, `fast-assign.js` 45.
 
+## Tickets (12 Dec 2026; branch `tickets`, NOT on main)
+
+Croix, 11–12 Dec 2026 (his words bind): *"We have tickets we give the students. I could have tally create a unique ticket/username
+for each student for each test. Id print them out before each test."* · *"I have no problem printing and cutting."* · *"if a kid has
+to take multiple retakes, they should have multiple tickets generated."* · on the retake list, *"Show everyone and flag. But let me
+manually override as needed."* · *"I'll put in time accommadations. And tally can adjust perfectly for the ones who have no extra time,
+1.5 time, and double time."* · a stopped test goes on with a continue ticket, *"But only for students that get it"*; *"Anything youve
+touched or looked at is locked."* · *"10 is fine. Can you utilize the most space with the largest text that still gives me space. You
+can get rid of the dotted lines. Just give me dotted cut lines."* · *"I don't want the good for line."* Standing: Tally never lives on
+the website; names stay in Tally; the site sees only scrambled codes (tids), tags and settings.
+
+**The contract** is the site repo's `SIT_DESIGN.md` (another builder makes the site's side from it). Two changes from the coordinator
+while this was built, both followed: `GET /api/tally/records` answers `{records: [{code, finished, record}], next}` with **no tid** beside
+a record (Tally places each by the `ticket` inside the opened record), and the site's board drops a locked test's tag and tid after the
+day's 4:15 close; in the v2 record the count of a split test's parts is **`nparts`** (`parts` stays the answer array; everywhere else,
+the tickets body and the board rows, `parts` is the count). I found the `parts` collision; the coordinator agreed.
+
+**Not merged to `main`**: `main` is what the website hands Croix. The site's engine is off until he turns it on.
+
+### Files
+- `examcore.js` (pure, Node-loadable; `tests/sit-core.js`): the ticket section before `fmtCode`: `sitNorm`, `sitTid` (SHA-256 of
+  `"sit-ticket|" + norm(code)`, first 16 hex, Web Crypto in both places), `WORDS1`/`WORDS2` (128 each), `evenly` (unbiased: a 32-bit draw
+  at or past the last whole multiple of n is drawn again), `sitCode(rand)`, `sitIsCode`, `readCatalog`, `proposeCut`, `cutOk`,
+  `partsOfCut`, `TICKET_KEYS` + `wireTicket` (the 13 keys, nothing else), `ticketProblem` (Tally's side of the store's rules),
+  `readSent`, `badWords`, `readBoard`, `ticketLine`; `sitOf` and the `v: 2` fields in `readRecord`; `kindGroup`, and `testKey`/
+  `testName`/`testFull`/`sameTest` take the kind; `flags` treats parts as one test.
+- `tickets.js` (new; spliced into app.js at `/*__TICKETS__*/` right after exams.js, same closure): what Tally keeps, the requests, the
+  screens (Tickets, the Make tickets sheet, Live, the student's page section). The data model is in its head comment.
+- `exams.js`: `renderTests` sends `view.xv` 'tickets' / 'live' to tickets.js; the Results · Tickets · Live switch (`#xtSeg`) is in every
+  Tests page's head (the bar had no room for it at 1366 px); `how: 'ticket'`; `examSum`/`cleanSum` carry v, ticket, tag, kind, part,
+  parts (from nparts), mult, reached, win, allow, used, id, acts; `examRefile` calls `sitPlace()` first; `xtTests` keys by kind; a row
+  of a test in parts shows each part (a link to its record) and the sum; a part held twice is chosen like two tests (the pick key ends
+  `|p<part>`); Copy scores leaves blank a student with a part still to come; the Connection text names the new requests.
+- `students.js`: the student's page has a "Tests on the site" section (`sitProfileSection` / `sitProfileWire`).
+- `app.js`: `state.sit = cleanSit(state.sit)` in `migrate()`; the splice marker. `app.html`: CSS under "Tickets"; the head comment.
+- `build.py`: splices tickets.js. `README.md`: Tickets and the network line.
+- Tests: `tests/sit-core.js` (Node, 52), `tests/sit-e2e.js` (Chromium, 90), `tests/sit-privacy.js` (the audit + its own 14 checks),
+  `tests/exam/sit.js` (the stand-in for every `/api/tally/` address, mounted by `tests/exam/site.js`).
+
+### The data model (`state.sit`, Full save only)
+`{v: 1, tickets: {tid: ticket}, time: {key: 150 | 200}, acts: [...], kept: {testId: {...}}, catalog: {at, data} | null, since}`. A ticket
+is `{code, tid, student: {sec, n, id?}, course, unit, scope, scopeName, kind, part, parts, cut, mult, tag, per, batch, made, state, after,
+cont, printed, out, bad, unvoided, log: [[ISO, words, 'override'?]]}`; states `made` (not on the site), `sent` (the site said so),
+`used` (the board showed it started, or its record came), `void`. Keyed by tid so the cross-tab merge (`merge3`) merges ticket by
+ticket. The Board save builds its own state, so it carries none of it (checked). Time settings: `'id:<Focus ID>'` when the roster has
+one, else `sec\u0001name`; Standard is no entry.
+
+### Decisions the contract did not make (and why)
+- **The pass** (`POST /api/tally/pass`): Tally sends `{}`; the answer `{pass}` is a locked text Tally opens with `examOpen` (its own keys,
+  the site's keys) and takes only when the signature is a site key this browser has **checked** (`checked: true`) and the opened
+  object has a `pass` string (16–200 of `[A-Za-z0-9_-.]`); `ends` (ms) is read if present and capped at 18 h; asked again 5 minutes
+  before. In memory only (`sitPass`), never stored. A 401 on any call drops it and asks once more. 409 → "type the four words into the
+  cockpit"; 429 → "passes for this hour are used".
+- **The catalog's layout** is not in the contract: `readCatalog` takes `{courses: [{course, units: [{unit, title, sections, lessons, kit,
+  cv}]}]}` and the obvious variants (keyed by course name or unit number). The last catalog seen is kept in `state.sit.catalog` (it
+  holds nothing about a student) so tickets can be made with no connection; the screens say which day's it is. With none ever seen:
+  "Tally needs the site's list of tests once" (no typed-in fallback).
+- **Codes**: unique among every ticket Tally holds (void and used too). 128 × 128 × 100 = 1.6 million codes. Words: nature, color and
+  weather words, then animals; no animal used as an insult (pig, cow, rat, whale, hippo, sloth, skunk, donkey, weasel, toad, shrimp,
+  chicken, turkey, worm, slug, mole), none with a crude second meaning (beaver, cougar, booby), none easily misspelled (desert/dessert,
+  arctic, giraffe, raccoon, prairie, glacier); the list check is in sit-core.
+- **Tag**: `per-NN`: `per` is the class's period as Class lists reads it (`classListPeriod`: its own, else the one number in its name);
+  NN the student's place in the class roster sorted by plain name (two digits). No period → just `NN`. Pinned on the ticket when made.
+- **The printed name**: first name (or the nickname Seating has) and as much of the last name as tells two of the class apart
+  ("Bobby R.", the mockup; `sitShortName`, the same rule as Class lists).
+- **Batch**: 12 random hex characters for each Make (the contract does not shape it). One PUT per batch, 400 at most a request; parts
+  sorted Part 1 first.
+- **Parts**: Part k carries `after` = Part k−1's tid (the contract names only Part 2 → Part 1). Only for the unit test (`scope ""`) and
+  only when the unit has at least as many sections as parts; Whole / Two parts / Three parts (four is allowed by the site but not
+  offered: no unit has needed it). The break proposed is the section break nearest each share of the points; movable; a move that
+  would leave a part empty is refused.
+- **dup**: a ticket that never went out → a new code (and its later parts follow); if its strip was printed the toast names whose
+  ("Print again: …"). A ticket that **had** gone out with no answer (a request that failed in flight, or a tickets file) and comes back
+  `dup` is the site's copy of this very ticket: marked sent, not changed. (Without this, a lost answer would orphan a live ticket.)
+- **bad**: the ticket stays `made` with the reason in plain words (`badWords`), shown on its row and in the waiting notice; Tally first
+  checks its own side (`ticketProblem`) and never sends a ticket it knows the site would refuse.
+- **New code** (reprint): voids the old one (on the site too) and makes the same student's same assessment with a new code; a later
+  part that waits on it gets a new code as well (a sent one can't be changed on the site); the new strips open to print at once.
+- **Void**: a ticket never sent is void at once; one the site has is voided there; if the site can't be reached it is void in Tally,
+  marked `unvoided`, and told the next time Tally reaches the site (Tickets says so).
+- **Kinds**: a quiz or a check of a unit is a test of its own (`testKey` ends `!quiz` / `!check`); a retake is the unit test again, so a
+  student with both is "two tests: choose the one that counts", as before.
+- **The time setting** is on the student's page only (not under Hide names, not on Show student, never printed, never sent except as the
+  ticket's `mult`). Tickets made pin it; changing it later changes no ticket made before (make a new code for that).
+- **Hide names** also masks the codes on screen (`•••• 4-03`) and the room code: a projected Tally must not show a working code.
+- **Print** opens the sheet in its own window with its Print button (no automatic print, like Class lists). Font sizes start at name
+  28 px, assessment 19 px, code 44 px (the mockup's 26/18/36, larger where the 2 in height allows) and each line shrinks by half pixels
+  until it fits on one line (`SIT_FIT`, run after the fonts load; `window.__paged`). Cut lines: the left column's right border and the
+  first four rows' bottom border, 2 px dotted; padding .24 in × .27 in inside each ticket; .2 in page margin.
+- **Records** are asked for (`?since=` the newest `finished` seen − 1; pages followed by `next` while it grows; dedupe by code) when Tests
+  opens (at most once a minute), from Tickets, and while Live is open. Each goes through `examOpen` / `examPut` / the session's check
+  unchanged; `sitPlace` puts it on the ticket's student (by Focus ID, else class and name) as `how: 'ticket'`, unless he said Not theirs,
+  Nobody, or the student left the roster. A record whose code isn't one is skipped and counted.
+- **Kept tests** are learned from the board (`state.sit.kept`, by test id, with the time left) and dropped when the board shows them
+  final or their record arrives. **Make continue ticket** where the ticket's time setting is over Standard and time is left; otherwise
+  only **Continue anyway**, which asks and logs an override. A continue ticket keeps the original's kind, part and time setting.
+- **Live**: every 5 s while the view is open and the window visible (stopped on leaving the view or hiding the window). Row: name and tag
+  (or the tag alone, or "no tag" after the close), the assessment, "question N of M" (`cur` when it is a number, else `front`), minutes
+  left, times away, the state and what needs a look. Hold / Resume / Make final on the row; More: add time (1–120 min), move, keep or
+  don't keep, end. End and Make final ask first. Each act is logged in `state.sit.acts` with its time and tid.
+- **Overrides per student** (their page): the tickets made against his retake rule, continue tickets without time left, Tally's row
+  actions on their tickets, and the record's `acts` (those already in Tally's log are not listed twice).
+- **Retake suggestions**: a unit test of this course scored under 70 % (a checked record of the unit test, or a Focus column named like
+  "Unit 9 Assessment") whose unit the catalog publishes; the first one is preselected; he always chooses. Nobody is ticked at first
+  (he ticks who retakes); ticking a flagged student shows "Override" and the reason goes into the ticket's log.
+
+### What looks wrong or missing in the contract (for the coordinator; not changed here)
+1. (Resolved) the record's `parts` collided with today's answer array → `nparts`.
+2. **Kept tests from another day**: the board lists "today's tests", so a test kept on Monday is not on Tuesday's board unless the site
+   lists it. Tally can only make a continue ticket for a kept test it has seen on the board (its id is what `cont` needs). If Live was
+   not open the day it was kept, Tally never learns the id. Suggest: the board (or the catalog) lists every kept test with its tid,
+   test id and time left until it is final.
+3. The catalog's JSON layout, the pass's inner shape (`{pass, ends}`), the pass request's body, what `next` is in records, and `cur`'s
+   type are not pinned: Tally's readings are above; the site's builder should match them or say.
+4. A continue ticket of a part ticket: the contract does not say whether `part`/`parts`/`cut` ride along with `cont`. Tally sends them as
+   the original had them.
+5. `acts[].by` values are not named; Tally shows "Tally" for `by: 'tally'`, else "the cockpit".
+
+### Checked (each by a check that ran; see Suite runs)
+sit-core: the tid and norm vectors, agreement with Node's SHA-256 for 300 random codes, the lists, the even draw, the catalog reader,
+the proposed cut, the wire's keys, the strict reading of the send answer, the board, v2 and v1 records, kinds and parts in flags.
+sit-e2e (Chromium, the test build, the stand-in over real HTTP with real CORS preflights): the time setting (and that Hide names and
+Show student don't show it), by class (28 tickets, tags, pinned times, tids, on the site), parts (the proposal, a moved break, `after`),
+by student (three retakes for one student; a 5th Period student from 4th Period's page), the retake list (everyone, flags, a logged
+override, suggestions), the print measured (3 Letter pages 10/10/8, each ~4 × 2 in inside its page, nothing wrapped or clipped, the cut
+lines exactly between, DM Sans, no time setting, the longest name and code shrinking to fit, one PDF page), send with no pass (wait as
+made), the tickets file (same body), dup (as the site's own after a file; a new code otherwise, the printed strip named), bad (reason in
+plain words), void, New code (and a Part 1's new code bringing a new Part 2), Live (names, question, time left, extra time, out of time,
+5 s polling and its stop, every row action on the site and in Tally's log, a row by tag), kept tests and both kinds of continue ticket,
+records placed by ticket (parts side by side, adding up, a part to come, not "two tests", Copy scores blank for a partial), the 4:15
+close, the Full save round trip (tickets and time settings into a fresh browser), the Board save (none), and the privacy audit over every
+request the suite's Tally sent. sit-privacy: the audit catches each planted leak and passes each allowed shape.
+
+### Not done / unsure
+- The real site does not exist yet; everything is against the stand-in built from the contract. The catalog layout and the pass's
+  inner shape are my readings (above).
+- The laptop's real printer was not tried; the sheet was measured in Chromium's print layout and as a PDF.
+- The tablet (`content://`) was not tried.
+- The live view with 30+ rows at once was not measured for speed.
+- Tickets do not show on the Overview or the Students list; a student's tickets are on their page.
+
 ## Weekly routine
 
 1. Export both IXL Score Grids (accelerated, on-level) and the five Focus gradebooks.
