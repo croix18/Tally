@@ -268,8 +268,10 @@ if (require.main === module) (async () => {
   /* ---- 10. kept tests and continue tickets ---- */
   await T.ctl('/__ctl/sit/start', { tid: live4.filter(t => t.mult === 100 && ![tP, tQ].includes(t))[1].tid });
   const tK = live4.filter(t => t.mult === 100 && ![tP, tQ].includes(t))[1]; await T.ctl('/__ctl/sit/keep', { tid: tK.tid, used: 600 });
-  await T.view('live'); await T.idle(1500); await T.view('tickets'); await T.idle(400);
+  // Live is not opened: Tickets itself looks at the board once (kept tests stay on it until final: the site's decision 26)
+  await T.view('results'); await A(() => { window.__all.sitPeek.at = 0; }); await T.view('tickets'); await T.idle(1800);
   const kt = await T.text('.skKept');
+  check(await A(t => Object.values(window.__all.sitS().kept).some(k => k.tid === t), tK.tid), 'a test kept while Live was closed is learned when Tickets opens (one look at the board)');
   check(/Make continue ticket/.test(kt) && /Continue anyway/.test(kt), 'Kept tests are listed with what is left; time and a half gets Make continue ticket, a standard one only Continue anyway');
   await T.shot('t13-kept');
   X = await T.sit(); const keptA = Object.values(X.kept).find(k => k.tid === tA.tid), keptK = Object.values(X.kept).find(k => k.tid === tK.tid);
@@ -286,7 +288,7 @@ if (require.main === module) (async () => {
   X = await T.sit(); const q1s = q1n, q2s = q2n;
   await T.ctl('/__ctl/sit/start', { tid: q1s.tid }); await T.ctl('/__ctl/sit/finish', { tid: q1s.tid, points: 15, of: 30 });
   await T.ctl('/__ctl/sit/start', { tid: q2s.tid }); await T.ctl('/__ctl/sit/finish', { tid: q2s.tid, points: 8, of: 10, unreached: 2, ended: 'teacher' });
-  const others5 = p1.filter(t => t.student.n !== q1.student.n).slice(0, 2); for (const t of others5) { await T.ctl('/__ctl/sit/start', { tid: t.tid }); await T.ctl('/__ctl/sit/finish', { tid: t.tid, points: 20, of: 30 }); }
+  const others5 = p1.filter(t => t.student.n !== q1.student.n).slice(0, 2); for (const t of others5) { await T.ctl('/__ctl/sit/start', { tid: t.tid }); await T.ctl('/__ctl/sit/finish', { tid: t.tid, points: 20, of: 30, ...(t === others5[1] ? { ended: 'bell', unreached: 1 } : {}) }); }
   for (const t of [tP]) await T.ctl('/__ctl/sit/finish', { tid: t.tid, points: 30, of: 40 });
   await A(() => window.__all.sitRecords(true)); await T.idle(2500);
   const recQ = T.sent.filter(x => /\/api\/tally\/records/.test(x.url));
@@ -300,6 +302,7 @@ if (require.main === module) (async () => {
   check(/ticket/.test(rowTxt), 'placed by the ticket (no Google Form, no typed name)');
   check(/1 part to come/.test(res5), 'a student with only Part 1 so far shows the part to come');
   check(!/Two tests|two tests/i.test(await T.text('.xtFlags')), 'two parts are not "two tests"');
+  { const fx = await T.text('.xtFlags'); check(/kept at the bell, then made final/.test(fx) && /1 question never reached earns nothing/.test(fx), 'a test kept at the bell and made final says so'); }
   { const fx = await T.text('.xtFlags'); check(/ended before they handed it in/.test(fx) && /2 questions never reached earn nothing/.test(fx) && /can.t be reopened/.test(fx) && !/in the cockpit/.test(fx), 'Things to look at, for a ticket test you ended: what applies (it stands, or a retake ticket), never "open it again in the cockpit" (review L4)'); }
   await T.shot('t14-results-parts');
   await p.click('#xtCopy'); await T.idle(800); check(/2 students with a part still to come left blank/.test(await T.text('#toast')) && /1 with a score/.test(await T.text('#toast')), 'Copy scores gives the whole of a test in parts, and leaves blank a student with a part still to come: ' + (await T.text('#toast')).slice(0, 140));
@@ -311,6 +314,10 @@ if (require.main === module) (async () => {
   await A(() => window.__all.sitRecords(true)); await T.idle(2000);
   st = await T.state(); const newest = Math.max(...st.records.map(r => r.finished).filter(f => f !== Math.min(...st.records.map(x => x.finished))));
   check(await A(() => Object.values(window.__all.examS().recs).filter(e => e.who && e.who.how === 'ticket').length) === 6, 'a record locked after a later one finished is still fetched: Tally asks again from 15 minutes before the newest finish it holds');
+  // a continued test's record is named by its last sitting's ticket; one Tally never made still places by the first sitting's
+  { st = await T.state(); X = await T.sit(); const tF = Object.values(X.tickets).find(t => t.student.sec === S4 && t.state === 'sent' && st.tickets.some(x => x.tid === t.tid && x.state === 'new'));
+    await T.ctl('/__ctl/sit/start', { tid: tF.tid }); const fr = await T.ctl('/__ctl/sit/finish', { tid: tF.tid, points: 12, of: 30, foreign: true }); await A(() => window.__all.sitRecords(true)); await T.idle(2000);
+    check(!!fr.code && await A(([n, c]) => { const e = window.__all.examS().recs[c]; return !!e && !!e.who && e.who.how === 'ticket' && e.who.n === n && !window.__all.sitTicket(e.sum.ticket); }, [tF.student.n, fr.code]), 'a record named by a ticket Tally never made is placed by its first sitting\'s ticket'); }
   await T.ctl('/__ctl/sit/close'); await T.view('live'); await T.idle(1500);
   check(!T.errs.length && (await p.locator('.skLive tbody tr').count()) > 0, 'after the 4:15 close the board\'s locked rows come without tag and tid, and Live still draws');
   await T.view('results');

@@ -91,6 +91,22 @@ const F = require('./exam/fixtures.js'); const FX = n => path.resolve('fixtures'
     check(await A(c => window.__all.xtVer.get(c), placed[0] && placed[0].c) === 'ok', 'checked with the site\'s signature in this session');
     X = await A(() => JSON.parse(JSON.stringify(window.__all.sitS()))); check(X.tickets[tA.tid].state === 'used', 'its ticket reads Used');
     check((await S('POST', '/api/sit/check', body)).status === 403, 'the code is spent on the site');
+    // a test kept (Keep, then End, from Tally's Live), learned by Tickets, continued with a continue ticket the real engine takes
+    const tB = t4[2]; const bodyB = { room: rm.j.room.code, ticket: tB.code, dev: require('crypto').randomUUID().replace(/-/g, '') };
+    const stB = await S('POST', '/api/sit/start', bodyB); const idB = stB.j.test, AB = { Authorization: 'Bearer ' + stB.j.token }; const ansB = {}; let kb = 1;
+    for (let g = 0; g < 40; g++) { const nx = await S('POST', `/api/sit/${idB}/next`, { answers: ansB, flags: {}, n: kb++ }, AB); if (nx.status === 409 && nx.j.error === 'answer') { for (const q of nx.j.parts) ansB[q] = smp.answers[q]; continue; } if (nx.status === 429) { kb--; await new Promise(r => setTimeout(r, 1100)); continue; } if (nx.status !== 200 || nx.j.state.front >= 3) break; }
+    await idle(5500); const nmB = await A(t => window.__all.sitName(window.__all.sitStudent(window.__all.sitTicket(t))), tB.tid);
+    const more = async a => { const j = await A(n => [...document.querySelectorAll('.skLive tbody tr')].findIndex(r => r.innerText.includes(n)), nmB); await p.click(`.skLive tbody tr:nth-child(${j + 1}) [data-skmore]`); await idle(250); await p.click(`#modal [data-a="${a}"]`); await idle(300); const y = await p.$('#askYes'); if (y) await y.click(); await idle(1500); };
+    await more('keep'); await more('end');
+    bd = await T('GET', '/teacher/api/sit/board'); const kr = bd.j.rows.find(r => r.id === idB);
+    check(kr && kr.status === 'kept' && kr.keep, 'Keep, then End, from Tally: the real site keeps the test');
+    await p.click('#xtSeg [data-xv="tickets"]'); await A(() => { window.__all.sitPeek.at = 0; }); await p.click('#xtSeg [data-xv="results"]'); await idle(300); await p.click('#xtSeg [data-xv="tickets"]'); await idle(2500);
+    check(/Continue anyway/.test(await text('.skKept')), 'Tickets learns the kept test from the real board (Live not needed) and offers a continue ticket as an override (standard time)');
+    await p.click('[data-skcont]'); await idle(400); { const y = await p.$('#askYes'); if (y) await y.click(); } await idle(2500);
+    X = await A(() => JSON.parse(JSON.stringify(window.__all.sitS()))); const cB = Object.values(X.tickets).find(t => t.cont === idB);
+    check(cB && cB.state === 'sent' && cB.tag === tB.tag && !cB.bad, 'the real engine takes the continue ticket (same tag, cont = the kept test)' + (cB && cB.bad ? ': ' + cB.bad : ''));
+    const ckB = await S('POST', '/api/sit/check', { room: rm.j.room.code, ticket: cB.code, dev: bodyB.dev });
+    check(ckB.status === 200 && typeof ckB.j.minutes === 'number' && ckB.j.minutes > 0, 'its code opens the kept test with the minutes left (' + (ckB.j && ckB.j.minutes) + ')');
     // void from Tally
     const tV = t4[1]; await A(t => window.__all.sitVoid([window.__all.sitTicket(t)]), tV.tid); await idle(800);
     const vck = await S('POST', '/api/sit/check', { room: rm.j.room.code, ticket: tV.code, dev });

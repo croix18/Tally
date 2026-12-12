@@ -267,7 +267,8 @@ function sitPrint(list, what) {
    other (examOpen, examPut, the session's check) and placed by the ticket inside it (sitPlace, from examRefile). */
 let sitRecJob = null, sitRecAt = 0;
 async function sitRecords(force) {
-  if (sitRecJob) return sitRecJob; if (!force && Date.now() - sitRecAt < 60000) return; if (!sitConnected() || !examCan()) return;
+  if (sitRecJob) return force ? sitRecJob.then(() => sitRecords(true)) : sitRecJob;   // asked for now while a pass runs: another pass after it, for what came in meanwhile
+  if (!force && Date.now() - sitRecAt < 60000) return; if (!sitConnected() || !examCan()) return;
   if (!force && !sitAwaited()) return;   // no request at all until a ticket on the site still waits for its record
   sitRecAt = Date.now();
   sitRecJob = (async () => { const X = sitS(), E = examS(); let since = Math.max(0, (X.since || 0) - 15 * 60000)   /* a record can be locked minutes after its finish (SIT_NOTES 18): ask from 15 minutes before the newest finish held; each code is kept once */, got = 0, pages = 0, nocode = 0;
@@ -278,7 +279,7 @@ async function sitRecords(force) {
         if (!code || typeof x.record !== 'string') { nocode++; continue; } if (typeof x.finished === 'number' && x.finished > (X.since || 0)) X.since = x.finished;
         if (E.recs[code] && !E.recs[code].legacy) continue; if (xtDeletedCode(code)) continue;
         try { const { rec, checked } = await examOpen(x.record, code); if (rec.trial) continue; await examPut(code, x.record, rec, checked, 'site'); got++;
-          const v = EX().readRecord(rec); if (v.ticket && X.tickets[v.ticket]) { const t = X.tickets[v.ticket]; if (t.state !== 'used') { t.state = 'used'; t.log.push([sitIso(), 'Turned in']); } }
+          const v = EX().readRecord(rec); [v.ticket].concat(v.sittings.map(x => x.tid)).forEach(tid => { const t = tid && X.tickets[tid]; if (t && t.state !== 'used') { t.state = 'used'; t.log.push([sitIso(), 'Turned in']); } });
           if (v.id && X.kept[v.id]) delete X.kept[v.id]; }
         catch (e) { E.fails[code] = { why: ['format', 'key', 'signature', 'code'].includes(e.why) ? e.why : 'net', at: sitIso() }; } }
       const nx = r.j.next; if (typeof nx === 'number' && isFinite(nx) && nx > since && r.j.records.length) since = nx; else break;
@@ -288,12 +289,12 @@ async function sitRecords(force) {
 }
 // a ticket on the site (sent or started) whose record Tally doesn't hold yet, made in the last 45 days: an unused ticket is good for
 // 10 school days (the site counts school days since the review's M2, so over winter break that is three weeks and more)
-function sitAwaited() { const have = new Set(); examAll().forEach(x => { if (x.e.sum && x.e.sum.ticket) have.add(x.e.sum.ticket); });
+function sitAwaited() { const have = new Set(); examAll().forEach(x => { if (x.e.sum && x.e.sum.ticket) have.add(x.e.sum.ticket); if (x.e.sum) (x.e.sum.tids || []).forEach(t => have.add(t)); });
   const old = Date.now() - 45 * 864e5; return sitAll().some(t => (t.state === 'sent' || t.state === 'used') && !have.has(t.tid) && Date.parse(t.made) > old) || Object.keys(sitS().kept).length > 0; }
 // examRefile calls this first: a ticket's record goes on the ticket's student (how 'ticket'), unless he has said otherwise
 function sitPlace() {
   const X = examS(), T = sitS().tickets, R = examRoster(); for (const code of Object.keys(X.recs)) { const e = X.recs[code], u = e.sum; if (!u || !u.ticket || e.who || e.nobody || e.gone) continue;
-    const t = T[u.ticket]; if (!t) continue; const w = sitStudent(t, R); if (!w || (e.no || []).some(q => q.sec === w.sec && q.n === w.n)) continue;
+    const t = T[u.ticket] || (u.tids || []).map(x => T[x]).find(Boolean); if (!t) continue; const w = sitStudent(t, R);   // a continued test is named by its last sitting's ticket; the first sitting's is in sittings[0].tid (the site's SIT_NOTES): either places it if (!w || (e.no || []).some(q => q.sec === w.sec && q.n === w.n)) continue;
     e.who = { ...w, how: 'ticket', at: sitIso() }; e.was = null; }
 }
 
@@ -317,6 +318,17 @@ function sitBoardLearn(B) { const X = sitS(); let ch = false;
     if (r.id && r.status === 'kept') { const k = X.kept[r.id]; const v = { id: r.id, tid: r.tid || (k && k.tid) || null, left: r.left, allow: r.allow, mult: r.mult || (t && t.mult) || null, at: (k && k.at) || sitIso() }; if (!k || k.left !== v.left || k.tid !== v.tid) { X.kept[r.id] = v; ch = true; } }
     else if (r.id && X.kept[r.id] && ['finished', 'sealed'].includes(r.status)) { delete X.kept[r.id]; ch = true; } });
   if (ch) save(); }
+// one look at the board when Tickets opens (at most once a minute, and only with tickets out): every kept test is on it until it is
+// final, whatever its day (the site's decision 26), so a continue ticket can be made though Live was not open the day it was kept
+const sitPeek = { at: 0, busy: false };
+async function sitBoardPeek(force) {
+  if (sitPeek.busy || !sitConnected() || (!force && Date.now() - sitPeek.at < 60000) || !sitAll().some(t => t.state === 'sent' || t.state === 'used')) return;
+  sitPeek.at = Date.now(); sitPeek.busy = true;
+  try { const r = await sitCall('GET', '/api/tally/board'); if (!r.ok || !r.j) return; const before = JSON.stringify(sitS().kept) + sitAll().filter(t => t.state === 'used').length;
+    sitBoardNow = EX().readBoard(r.j); sitBoardAt = Date.now(); sitBoardLearn(sitBoardNow);
+    if (before !== JSON.stringify(sitS().kept) + sitAll().filter(t => t.state === 'used').length && view.mode === 'tests' && view.xv === 'tickets') render(); }
+  finally { sitPeek.busy = false; }
+}
 async function sitRowAct(row, act, minutes) {
   const body = { id: row.id, act, ...(act === 'time' ? { minutes } : {}) }; const r = await sitCall('POST', '/api/tally/row', body);
   if (!r.ok) { toast(r.pass ? esc(SIT_PASSW[r.why] || 'Tally couldn\'t reach the site.') : `The site didn't take that${r.status ? ` (it answered ${r.status})` : ': it couldn\'t be reached'}.`, true, 6000); return false; }
@@ -357,7 +369,7 @@ const sitClassTickets = s => sitAll().filter(t => (sitStudent(t) || t.student).s
 function renderTickets(s) {
   const X = sitS(), wrap = $('#gridwrap'); const mine = sitClassTickets(s); const live = mine.filter(sitLive), old = mine.filter(t => !sitLive(t));
   const waiting = sitAll().filter(t => t.state === 'made'), refused = waiting.filter(t => t.bad), unvoided = sitAll().filter(t => t.unvoided);
-  if (sitConnected()) { sitCatalog(false).then(() => {}); sitRecords(false); if (unvoided.length) sitVoidSite().then(r => { if (r.ok && view.xv === 'tickets') render(); }); }
+  if (sitConnected()) { sitCatalog(false).then(() => {}); sitRecords(false); sitBoardPeek(false); if (unvoided.length) sitVoidSite().then(r => { if (r.ok && view.xv === 'tickets') render(); }); }
   const H = sitMasked(); const batches = new Map(); live.forEach(t => { if (!batches.has(t.batch)) batches.set(t.batch, []); batches.get(t.batch).push(t); });
   const row = t => { const w = sitStudent(t); const gone = !w; return `<tr data-tid="${t.tid}"><td class="stu"><span class="nm">${esc(gone ? shown(t.student.n) : sitName(w))}</span>${gone ? '<small class="xtHow">no longer on a roster</small>' : ''}</td><td class="num skTag">${esc(t.tag)}</td><td>${esc(EX().ticketLine(t, t.scopeName))}</td><td class="skCode">${esc(sitCodeShown(t))}</td>${H ? '' : `<td class="skTime">${t.mult === 100 ? '' : esc(SIT_MULT[t.mult])}</td>`}<td><span class="skState ${t.state}${t.bad ? ' bad' : ''}">${esc(sitStateW(t))}</span>${t.printed ? ` <small class="xtHow">printed</small>` : ''}${t.bad ? `<small class="skWhy">${esc(t.bad)}</small>` : ''}</td>
     <td class="skActs1">${sitLive(t) ? `<span class="skRowBtns"><button class="linkbtn" data-skprint="${t.tid}">Print</button><button class="linkbtn" data-sknew="${t.tid}" title="A new code for the same test; this one stops working">New code</button><button class="linkbtn" data-skvoid="${t.tid}">Void</button></span>` : ''}</td></tr>`; };

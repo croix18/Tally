@@ -1881,7 +1881,7 @@ function readRecord(r) {
     scope: typeof r.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(r.scope) ? r.scope : '', scopeName: typeof r.scope === 'string' && r.scope && typeof r.scopeName === 'string' ? clip(r.scopeName, 120) : '',
     started: started, finished: finished, seconds: T.used != null ? Math.round(T.used) : started != null && finished != null && finished >= started ? Math.round((finished - started) / 1000) : null,
     saves: num(site.saves), timeline: arr(site.timeline).filter(function (e) { return Array.isArray(e) && num(e[0]) != null; }).slice(0, 1500).map(function (e) { return { at: e[0], part: e[1] == null ? '' : String(e[1]) }; }),
-    rule: r.rule && typeof r.rule === 'object' ? { leave: str(r.rule.leave) || 'count', after: num(r.rule.after) } : null, ended: r.ended === 'left' || r.ended === 'teacher' || r.ended === 'time' || (r.v === 2 && r.ended === 'day') ? r.ended : null, limit: num(site.limit), unlocks: num(r.unlocks),
+    rule: r.rule && typeof r.rule === 'object' ? { leave: str(r.rule.leave) || 'count', after: num(r.rule.after) } : null, ended: r.ended === 'left' || r.ended === 'teacher' || r.ended === 'time' || (r.v === 2 && (r.ended === 'day' || r.ended === 'bell')) ? r.ended : null, limit: num(site.limit), unlocks: num(r.unlocks),
     points: num(r.points), of: num(r.of), parts: parts, questions: qs,
     log: log ? { t0: t0, t1: t1, deviceSeconds: t0 != null && t1 != null && t1 >= t0 ? Math.round((t1 - t0) / 1000) : null, fails: num(log.fails), shaped: own(log, 'v') && Array.isArray(log.visits) } : null,
     opened: num(site.opened),
@@ -2053,6 +2053,8 @@ function flags(c) {
         todo: 'Open the test and look at each time away, then talk to the student.' });
     if (x.ended === 'teacher') push({ kind: 'teacher', level: 'warn', code: x.code, names: [x.n], text: fin ? shownName(x.n) + '\'s test was ended before they handed it in.' : shownName(x.n) + '\'s test did not finish: the site closed it with what was saved when the test closed.',
       todo: fin ? 'The site graded what was answered.' + unr + ' ' + stands : 'The score counts only the answers saved before then. Decide whether it stands, or open the test again in the cockpit for them to finish.' });
+    if (fin && x.ended === 'bell') push({ kind: 'bell', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test was kept at the bell, then made final before it was finished.',
+      todo: 'The site graded what was answered.' + unr + ' ' + stands });
     if (fin && x.ended === 'day') push({ kind: 'day', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test was still open at 4:15 pm: the site ended it.',
       todo: 'The site graded what was answered.' + unr + ' ' + stands });
     if (x.ended === 'time') push({ kind: 'time', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test ran out of time' + (x.limit ? ' (' + x.limit + ' minutes allowed)' : '') + ': the site closed it with what was saved.',
@@ -6679,9 +6681,9 @@ function examPairOk(t) { try { const p = JSON.parse(t); return !!(p && p.priv &&
 const xtAddrOk = a => typeof a === 'string' && window.ExamCore ? window.ExamCore.addrOf(a) : '';   // linear (review L1)
 const xtWhoOf = (w, how) => w && typeof w === 'object' && typeof w.sec === 'string' && typeof w.n === 'string' ? { sec: w.sec, n: w.n.slice(0, 120), ...(typeof w.id === 'string' && /^\d{4,20}$/.test(w.id) ? { id: w.id } : {}), ...(how ? { how: ['exact', 'remembered', 'you', 'account', 'ticket'].includes(w.how) ? w.how : 'exact', at: xtStr(w.at, 30) } : {}), ...(typeof w.cl === 'string' ? { cl: w.cl.slice(0, 60) } : {}) } : null;
 // the verified summary the class list needs, made from an opened record
-function examSum(r) { const v = EX().readRecord(r); return { v: v.v, ticket: v.ticket, tag: v.tag, kind: v.kind, part: v.part, parts: v.nparts, mult: v.mult, reached: v.reached, win: v.window ? v.window[1] - v.window[0] : null, allow: v.allow, used: v.used, id: v.id, acts: v.acts.length, course: v.course, unit: v.unit, scope: v.scope, scopeName: v.scopeName, points: v.points, of: v.of, started: v.started, finished: v.finished, seconds: v.seconds, opened: v.opened, ended: v.ended, limit: v.limit, rule: v.rule, unlocks: v.unlocks, awayN: v.log ? v.away.length : null, awaySec: v.awaySec, hasLog: !!v.log }; }
+function examSum(r) { const v = EX().readRecord(r); return { v: v.v, ticket: v.ticket, tag: v.tag, kind: v.kind, part: v.part, parts: v.nparts, tids: v.sittings.map(x => x.tid).filter(Boolean), mult: v.mult, reached: v.reached, win: v.window ? v.window[1] - v.window[0] : null, allow: v.allow, used: v.used, id: v.id, acts: v.acts.length, course: v.course, unit: v.unit, scope: v.scope, scopeName: v.scopeName, points: v.points, of: v.of, started: v.started, finished: v.finished, seconds: v.seconds, opened: v.opened, ended: v.ended, limit: v.limit, rule: v.rule, unlocks: v.unlocks, awayN: v.log ? v.away.length : null, awaySec: v.awaySec, hasLog: !!v.log }; }
 function cleanSum(s) { if (!s || typeof s !== 'object') return null; const o = {}; ['unit', 'points', 'of', 'started', 'finished', 'seconds', 'opened', 'limit', 'unlocks', 'awayN', 'awaySec', 'reached', 'win', 'allow', 'used', 'acts'].forEach(k => { o[k] = xtNum(s[k]); });
-  /* a ticket's record (v: 2, 12 Dec 2026): which ticket, its kind and part, its time setting */ o.v = s.v === 2 ? 2 : 1; o.ticket = typeof s.ticket === 'string' && /^[0-9a-f]{16}$/.test(s.ticket) ? s.ticket : null; o.tag = xtStr(s.tag, 12); o.kind = ['test', 'retake', 'quiz', 'check'].includes(s.kind) ? s.kind : null; o.parts = [2, 3, 4].includes(s.parts) ? s.parts : 0; o.part = o.parts && Number.isInteger(s.part) && s.part >= 1 && s.part <= o.parts ? s.part : 0; o.mult = [100, 150, 200].includes(s.mult) ? s.mult : null; o.id = typeof s.id === 'string' && /^[0-9a-f]{16}$/.test(s.id) ? s.id : null; o.course = xtStr(s.course, 8) || ''; o.scope = typeof s.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(s.scope) ? s.scope : ''; o.scopeName = o.scope ? xtStr(s.scopeName, 160) || '' : ''; o.ended = ['left', 'teacher', 'time', 'day'].includes(s.ended) ? s.ended : null; o.rule = s.rule && typeof s.rule === 'object' ? { leave: xtStr(s.rule.leave, 8) || 'count', after: xtNum(s.rule.after) } : null; o.hasLog = !!s.hasLog; return o; }
+  /* a ticket's record (v: 2, 12 Dec 2026): which ticket, its kind and part, its time setting */ o.v = s.v === 2 ? 2 : 1; o.ticket = typeof s.ticket === 'string' && /^[0-9a-f]{16}$/.test(s.ticket) ? s.ticket : null; o.tag = xtStr(s.tag, 12); o.kind = ['test', 'retake', 'quiz', 'check'].includes(s.kind) ? s.kind : null; o.parts = [2, 3, 4].includes(s.parts) ? s.parts : 0; o.part = o.parts && Number.isInteger(s.part) && s.part >= 1 && s.part <= o.parts ? s.part : 0; o.mult = [100, 150, 200].includes(s.mult) ? s.mult : null; o.id = typeof s.id === 'string' && /^[0-9a-f]{16}$/.test(s.id) ? s.id : null; o.course = xtStr(s.course, 8) || ''; o.scope = typeof s.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(s.scope) ? s.scope : ''; o.scopeName = o.scope ? xtStr(s.scopeName, 160) || '' : ''; o.ended = ['left', 'teacher', 'time', 'day', 'bell'].includes(s.ended) ? s.ended : null; o.tids = Array.isArray(s.tids) ? s.tids.filter(t => typeof t === 'string' && /^[0-9a-f]{16}$/.test(t)).slice(0, 20) : []; o.rule = s.rule && typeof s.rule === 'object' ? { leave: xtStr(s.rule.leave, 8) || 'count', after: xtNum(s.rule.after) } : null; o.hasLog = !!s.hasLog; return o; }
 function cleanRec(e) {
   if (!e || typeof e !== 'object') return null;
   return { got: xtStr(e.got, 30), src: e.src === 'file' ? 'file' : 'site', who: xtWhoOf(e.who, true), no: (Array.isArray(e.no) ? e.no : []).map(w => xtWhoOf(w)).filter(Boolean).slice(0, 20), nobody: !!e.nobody, was: xtWhoOf(e.was, true), ...(xtWhoOf(e.gone, true) ? { gone: xtWhoOf(e.gone, true) } : {}), sum: cleanSum(e.sum), ...(e.legacy ? { legacy: true } : {}) };
@@ -7201,7 +7203,7 @@ function renderTests(s) {
   const per = X.period[s.key];
   const fact = (lbl, val, sub, cls) => `<div class="gcard ${cls || ''}"><small>${lbl}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const th = (id, lbl, cls) => `<th class="${cls || ''}" aria-sort="${sort === id ? 'ascending' : 'none'}"><button class="xtSort ${sort === id ? 'on' : ''}" data-xsort="${id}">${lbl}</button></th>`;
-  const CHIP = { shared: 'Shared code', none: 'Not found', format: 'Not a record', key: 'Other key', signature: 'Not signed', code: 'Wrong code', net: 'Not fetched', twice: 'Two tests', left: 'Ended: left', period: 'Outside period', apart: 'Apart from class', opening: 'Other opening', rule: 'Rule not kept', long: 'Long sitting', teacher: 'Not finished', day: 'Ended at 4:15', time: 'Out of time', other: 'Other test', unclaimed: 'Nobody', who: 'Who?', badcode: 'Bad code', makeup: 'Make-up?', groups: 'Two groups' };
+  const CHIP = { shared: 'Shared code', none: 'Not found', format: 'Not a record', key: 'Other key', signature: 'Not signed', code: 'Wrong code', net: 'Not fetched', twice: 'Two tests', left: 'Ended: left', period: 'Outside period', apart: 'Apart from class', opening: 'Other opening', rule: 'Rule not kept', long: 'Long sitting', teacher: 'Not finished', day: 'Ended at 4:15', bell: 'Kept at the bell', time: 'Out of time', other: 'Other test', unclaimed: 'Nobody', who: 'Who?', badcode: 'Bad code', makeup: 'Make-up?', groups: 'Two groups' };
   const flagChip = f => `<span class="xtChip ${f.level}">${esc(CHIP[f.kind] || f.kind)}</span>`;
   const HOW = { exact: '', remembered: 'remembered', you: 'given by you', account: 'school account', ticket: 'ticket' };
   const byPartTwo = (r, k) => r.mine.filter(x => x.e.sum.part === k).length > 1;
@@ -7219,7 +7221,7 @@ function renderTests(s) {
     if (f.kind === 'unclaimed') return `<span class="xtBtns"><button class="pill small pale" data-xcode="${f.code}">Open</button><button class="pill small" data-xgive="${f.code}">Give it to a student</button></span>`;
     if (f.kind === 'none' && f.near && f.near.length && f.rows && f.rows[0] && f.rows[0].who) return `<button class="pill small" data-xnear="${f.code}" data-to="${f.near[0]}">Give ${esc(SEALX().showCode(f.near[0]))} to ${esc(shown(f.rows[0].who.n))}</button>`;
     if (f.kind === 'twice') return `<button class="pill small" data-xtwice="${esc(f.names[0])}" data-part="${f.part || 0}">Choose the one that counts</button>`;
-    if (['left', 'period', 'apart', 'opening', 'rule', 'long', 'teacher', 'day', 'time', 'makeup'].includes(f.kind)) return `<button class="pill small pale" data-xcode="${f.code}">Open the test</button>`;
+    if (['left', 'period', 'apart', 'opening', 'rule', 'long', 'teacher', 'day', 'bell', 'time', 'makeup'].includes(f.kind)) return `<button class="pill small pale" data-xcode="${f.code}">Open the test</button>`;
     if (f.kind === 'other') return `<button class="pill small pale" data-xtest="${esc(C.testKey(f.course, f.unit, f.scope))}">Open ${esc(C.testName(f.course, f.unit, f.scope, f.scopeName))}</button>`;
     if (!examCan()) return '';
     if (f.kind === 'net') return `<button class="pill small" data-xretry="1">Try again</button>`;
@@ -7292,7 +7294,7 @@ function xtLedgerHtml(L) {
 }
 const xtHp = x => { const m = /^(\d{1,2}):(\d{2})$/.exec(x || ''); if (!m) return x; const h = +m[1]; return (h % 12 || 12) + ':' + m[2] + (h < 12 ? ' am' : ' pm'); };
 // a dismissed flag, in words, from its id (kind|code|names|row)
-function xtDismissText(id) { const [kind, code, names] = String(id).split('|'); const W = { shared: 'Shared code', none: 'Code not on the site', format: 'Not a record', key: 'Another Tally\'s key', signature: 'Not signed', twice: 'Two tests', left: 'Ended by leaving', period: 'Outside the period', apart: 'Apart from the class', opening: 'Another opening', rule: 'The rule not kept', long: 'Long sitting', teacher: 'Not finished', day: 'Ended at 4:15', time: 'Out of time', unclaimed: 'Nobody turned it in', who: 'Who turned it in', badcode: 'Not a code', makeup: 'A make-up?', groups: 'Two groups', net: 'Not fetched' };
+function xtDismissText(id) { const [kind, code, names] = String(id).split('|'); const W = { shared: 'Shared code', none: 'Code not on the site', format: 'Not a record', key: 'Another Tally\'s key', signature: 'Not signed', twice: 'Two tests', left: 'Ended by leaving', period: 'Outside the period', apart: 'Apart from the class', opening: 'Another opening', rule: 'The rule not kept', long: 'Long sitting', teacher: 'Not finished', day: 'Ended at 4:15', bell: 'Kept at the bell', time: 'Out of time', unclaimed: 'Nobody turned it in', who: 'Who turned it in', badcode: 'Not a code', makeup: 'A make-up?', groups: 'Two groups', net: 'Not fetched' };
   return (W[kind] || kind) + (names ? ': ' + names.split(',').map(n => shown(n)).join(', ') : '') + (code && XCODE.test(code) ? ' · ' + SEALX().showCode(code) : ''); }
 /* Storage (review H3): the locked texts live in IndexedDB; Tests warns at 70% of what the browser gives either store. */
 let xtQuota = null;
@@ -7682,7 +7684,7 @@ function renderTestDetail(s, code) {
         <div><dt>Finished</dt><dd>${esc(xtWhen(v.finished)) || '—'}</dd></div>
         <div><dt>Left the test</dt><dd class="${v.away.length ? 'away' : ''}">${!L ? '<span class="xtNone">no log</span>' : v.away.length ? `${plural(v.away.length, 'time')} · ${esc(C.dur(v.awaySec))}` : 'never'}</dd></div>
         <div><dt>Taken</dt><dd>${v.started != null ? esc(EX().hm(v.started)) + '–' + esc(EX().hm(v.finished)) : '—'}${v.opened != null ? `<small class="xtOpenTag">opening of ${esc(EX().hm(v.opened))}</small>` : ''}</dd></div>
-        <div><dt>Rule</dt><dd>${v.rule ? esc(v.rule.leave === 'lock' ? `Lock after ${v.rule.after}` : v.rule.leave === 'end' ? `End after ${v.rule.after}` : 'Count only') : '—'}${v.unlocks ? ` · unlocked ${plural(v.unlocks, 'time')}` : ''}${v.ended === 'left' ? ' · <b class="bad">ended: left</b>' : v.ended === 'teacher' ? (v.v === 2 ? ' · <b class="bad">ended by you</b>' : ' · <b class="bad">closed by the site</b>') : v.ended === 'day' ? ' · <b class="bad">ended at 4:15 pm</b>' : v.ended === 'time' ? ' · <b class="bad">ran out of time</b>' : ''}<small class="xtOpenTag">${v.limit ? esc(v.limit) + ' minutes allowed' : 'no time limit'}</small></dd></div>
+        <div><dt>Rule</dt><dd>${v.rule ? esc(v.rule.leave === 'lock' ? `Lock after ${v.rule.after}` : v.rule.leave === 'end' ? `End after ${v.rule.after}` : 'Count only') : '—'}${v.unlocks ? ` · unlocked ${plural(v.unlocks, 'time')}` : ''}${v.ended === 'left' ? ' · <b class="bad">ended: left</b>' : v.ended === 'teacher' ? (v.v === 2 ? ' · <b class="bad">ended by you</b>' : ' · <b class="bad">closed by the site</b>') : v.ended === 'day' ? ' · <b class="bad">ended at 4:15 pm</b>' : v.ended === 'bell' ? ' · <b class="bad">kept at the bell, then made final</b>' : v.ended === 'time' ? ' · <b class="bad">ran out of time</b>' : ''}<small class="xtOpenTag">${v.limit ? esc(v.limit) + ' minutes allowed' : 'no time limit'}</small></dd></div>
       </dl>
     </section>
     ${fl.length ? `<section class="xtFlags"><ul>${fl.map(f => `<li class="${f.level}"><span class="xtFi">${ico(f.level === 'warn' ? 'warn' : 'info')}</span><div><b>${esc(f.text)}</b><p>${esc(f.todo)}${XMAYBE[f.kind] ? ' ' + esc(XMAYBE[f.kind]) : ''}</p></div></li>`).join('')}</ul></section>` : ''}
@@ -8038,7 +8040,8 @@ function sitPrint(list, what) {
    other (examOpen, examPut, the session's check) and placed by the ticket inside it (sitPlace, from examRefile). */
 let sitRecJob = null, sitRecAt = 0;
 async function sitRecords(force) {
-  if (sitRecJob) return sitRecJob; if (!force && Date.now() - sitRecAt < 60000) return; if (!sitConnected() || !examCan()) return;
+  if (sitRecJob) return force ? sitRecJob.then(() => sitRecords(true)) : sitRecJob;   // asked for now while a pass runs: another pass after it, for what came in meanwhile
+  if (!force && Date.now() - sitRecAt < 60000) return; if (!sitConnected() || !examCan()) return;
   if (!force && !sitAwaited()) return;   // no request at all until a ticket on the site still waits for its record
   sitRecAt = Date.now();
   sitRecJob = (async () => { const X = sitS(), E = examS(); let since = Math.max(0, (X.since || 0) - 15 * 60000)   /* a record can be locked minutes after its finish (SIT_NOTES 18): ask from 15 minutes before the newest finish held; each code is kept once */, got = 0, pages = 0, nocode = 0;
@@ -8049,7 +8052,7 @@ async function sitRecords(force) {
         if (!code || typeof x.record !== 'string') { nocode++; continue; } if (typeof x.finished === 'number' && x.finished > (X.since || 0)) X.since = x.finished;
         if (E.recs[code] && !E.recs[code].legacy) continue; if (xtDeletedCode(code)) continue;
         try { const { rec, checked } = await examOpen(x.record, code); if (rec.trial) continue; await examPut(code, x.record, rec, checked, 'site'); got++;
-          const v = EX().readRecord(rec); if (v.ticket && X.tickets[v.ticket]) { const t = X.tickets[v.ticket]; if (t.state !== 'used') { t.state = 'used'; t.log.push([sitIso(), 'Turned in']); } }
+          const v = EX().readRecord(rec); [v.ticket].concat(v.sittings.map(x => x.tid)).forEach(tid => { const t = tid && X.tickets[tid]; if (t && t.state !== 'used') { t.state = 'used'; t.log.push([sitIso(), 'Turned in']); } });
           if (v.id && X.kept[v.id]) delete X.kept[v.id]; }
         catch (e) { E.fails[code] = { why: ['format', 'key', 'signature', 'code'].includes(e.why) ? e.why : 'net', at: sitIso() }; } }
       const nx = r.j.next; if (typeof nx === 'number' && isFinite(nx) && nx > since && r.j.records.length) since = nx; else break;
@@ -8059,12 +8062,12 @@ async function sitRecords(force) {
 }
 // a ticket on the site (sent or started) whose record Tally doesn't hold yet, made in the last 45 days: an unused ticket is good for
 // 10 school days (the site counts school days since the review's M2, so over winter break that is three weeks and more)
-function sitAwaited() { const have = new Set(); examAll().forEach(x => { if (x.e.sum && x.e.sum.ticket) have.add(x.e.sum.ticket); });
+function sitAwaited() { const have = new Set(); examAll().forEach(x => { if (x.e.sum && x.e.sum.ticket) have.add(x.e.sum.ticket); if (x.e.sum) (x.e.sum.tids || []).forEach(t => have.add(t)); });
   const old = Date.now() - 45 * 864e5; return sitAll().some(t => (t.state === 'sent' || t.state === 'used') && !have.has(t.tid) && Date.parse(t.made) > old) || Object.keys(sitS().kept).length > 0; }
 // examRefile calls this first: a ticket's record goes on the ticket's student (how 'ticket'), unless he has said otherwise
 function sitPlace() {
   const X = examS(), T = sitS().tickets, R = examRoster(); for (const code of Object.keys(X.recs)) { const e = X.recs[code], u = e.sum; if (!u || !u.ticket || e.who || e.nobody || e.gone) continue;
-    const t = T[u.ticket]; if (!t) continue; const w = sitStudent(t, R); if (!w || (e.no || []).some(q => q.sec === w.sec && q.n === w.n)) continue;
+    const t = T[u.ticket] || (u.tids || []).map(x => T[x]).find(Boolean); if (!t) continue; const w = sitStudent(t, R);   // a continued test is named by its last sitting's ticket; the first sitting's is in sittings[0].tid (the site's SIT_NOTES): either places it if (!w || (e.no || []).some(q => q.sec === w.sec && q.n === w.n)) continue;
     e.who = { ...w, how: 'ticket', at: sitIso() }; e.was = null; }
 }
 
@@ -8088,6 +8091,17 @@ function sitBoardLearn(B) { const X = sitS(); let ch = false;
     if (r.id && r.status === 'kept') { const k = X.kept[r.id]; const v = { id: r.id, tid: r.tid || (k && k.tid) || null, left: r.left, allow: r.allow, mult: r.mult || (t && t.mult) || null, at: (k && k.at) || sitIso() }; if (!k || k.left !== v.left || k.tid !== v.tid) { X.kept[r.id] = v; ch = true; } }
     else if (r.id && X.kept[r.id] && ['finished', 'sealed'].includes(r.status)) { delete X.kept[r.id]; ch = true; } });
   if (ch) save(); }
+// one look at the board when Tickets opens (at most once a minute, and only with tickets out): every kept test is on it until it is
+// final, whatever its day (the site's decision 26), so a continue ticket can be made though Live was not open the day it was kept
+const sitPeek = { at: 0, busy: false };
+async function sitBoardPeek(force) {
+  if (sitPeek.busy || !sitConnected() || (!force && Date.now() - sitPeek.at < 60000) || !sitAll().some(t => t.state === 'sent' || t.state === 'used')) return;
+  sitPeek.at = Date.now(); sitPeek.busy = true;
+  try { const r = await sitCall('GET', '/api/tally/board'); if (!r.ok || !r.j) return; const before = JSON.stringify(sitS().kept) + sitAll().filter(t => t.state === 'used').length;
+    sitBoardNow = EX().readBoard(r.j); sitBoardAt = Date.now(); sitBoardLearn(sitBoardNow);
+    if (before !== JSON.stringify(sitS().kept) + sitAll().filter(t => t.state === 'used').length && view.mode === 'tests' && view.xv === 'tickets') render(); }
+  finally { sitPeek.busy = false; }
+}
 async function sitRowAct(row, act, minutes) {
   const body = { id: row.id, act, ...(act === 'time' ? { minutes } : {}) }; const r = await sitCall('POST', '/api/tally/row', body);
   if (!r.ok) { toast(r.pass ? esc(SIT_PASSW[r.why] || 'Tally couldn\'t reach the site.') : `The site didn't take that${r.status ? ` (it answered ${r.status})` : ': it couldn\'t be reached'}.`, true, 6000); return false; }
@@ -8128,7 +8142,7 @@ const sitClassTickets = s => sitAll().filter(t => (sitStudent(t) || t.student).s
 function renderTickets(s) {
   const X = sitS(), wrap = $('#gridwrap'); const mine = sitClassTickets(s); const live = mine.filter(sitLive), old = mine.filter(t => !sitLive(t));
   const waiting = sitAll().filter(t => t.state === 'made'), refused = waiting.filter(t => t.bad), unvoided = sitAll().filter(t => t.unvoided);
-  if (sitConnected()) { sitCatalog(false).then(() => {}); sitRecords(false); if (unvoided.length) sitVoidSite().then(r => { if (r.ok && view.xv === 'tickets') render(); }); }
+  if (sitConnected()) { sitCatalog(false).then(() => {}); sitRecords(false); sitBoardPeek(false); if (unvoided.length) sitVoidSite().then(r => { if (r.ok && view.xv === 'tickets') render(); }); }
   const H = sitMasked(); const batches = new Map(); live.forEach(t => { if (!batches.has(t.batch)) batches.set(t.batch, []); batches.get(t.batch).push(t); });
   const row = t => { const w = sitStudent(t); const gone = !w; return `<tr data-tid="${t.tid}"><td class="stu"><span class="nm">${esc(gone ? shown(t.student.n) : sitName(w))}</span>${gone ? '<small class="xtHow">no longer on a roster</small>' : ''}</td><td class="num skTag">${esc(t.tag)}</td><td>${esc(EX().ticketLine(t, t.scopeName))}</td><td class="skCode">${esc(sitCodeShown(t))}</td>${H ? '' : `<td class="skTime">${t.mult === 100 ? '' : esc(SIT_MULT[t.mult])}</td>`}<td><span class="skState ${t.state}${t.bad ? ' bad' : ''}">${esc(sitStateW(t))}</span>${t.printed ? ` <small class="xtHow">printed</small>` : ''}${t.bad ? `<small class="skWhy">${esc(t.bad)}</small>` : ''}</td>
     <td class="skActs1">${sitLive(t) ? `<span class="skRowBtns"><button class="linkbtn" data-skprint="${t.tid}">Print</button><button class="linkbtn" data-sknew="${t.tid}" title="A new code for the same test; this one stops working">New code</button><button class="linkbtn" data-skvoid="${t.tid}">Void</button></span>` : ''}</td></tr>`; };

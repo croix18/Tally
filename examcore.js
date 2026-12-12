@@ -393,7 +393,7 @@ function readRecord(r) {
     scope: typeof r.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(r.scope) ? r.scope : '', scopeName: typeof r.scope === 'string' && r.scope && typeof r.scopeName === 'string' ? clip(r.scopeName, 120) : '',
     started: started, finished: finished, seconds: T.used != null ? Math.round(T.used) : started != null && finished != null && finished >= started ? Math.round((finished - started) / 1000) : null,
     saves: num(site.saves), timeline: arr(site.timeline).filter(function (e) { return Array.isArray(e) && num(e[0]) != null; }).slice(0, 1500).map(function (e) { return { at: e[0], part: e[1] == null ? '' : String(e[1]) }; }),
-    rule: r.rule && typeof r.rule === 'object' ? { leave: str(r.rule.leave) || 'count', after: num(r.rule.after) } : null, ended: r.ended === 'left' || r.ended === 'teacher' || r.ended === 'time' || (r.v === 2 && r.ended === 'day') ? r.ended : null, limit: num(site.limit), unlocks: num(r.unlocks),
+    rule: r.rule && typeof r.rule === 'object' ? { leave: str(r.rule.leave) || 'count', after: num(r.rule.after) } : null, ended: r.ended === 'left' || r.ended === 'teacher' || r.ended === 'time' || (r.v === 2 && (r.ended === 'day' || r.ended === 'bell')) ? r.ended : null, limit: num(site.limit), unlocks: num(r.unlocks),
     points: num(r.points), of: num(r.of), parts: parts, questions: qs,
     log: log ? { t0: t0, t1: t1, deviceSeconds: t0 != null && t1 != null && t1 >= t0 ? Math.round((t1 - t0) / 1000) : null, fails: num(log.fails), shaped: own(log, 'v') && Array.isArray(log.visits) } : null,
     opened: num(site.opened),
@@ -565,6 +565,8 @@ function flags(c) {
         todo: 'Open the test and look at each time away, then talk to the student.' });
     if (x.ended === 'teacher') push({ kind: 'teacher', level: 'warn', code: x.code, names: [x.n], text: fin ? shownName(x.n) + '\'s test was ended before they handed it in.' : shownName(x.n) + '\'s test did not finish: the site closed it with what was saved when the test closed.',
       todo: fin ? 'The site graded what was answered.' + unr + ' ' + stands : 'The score counts only the answers saved before then. Decide whether it stands, or open the test again in the cockpit for them to finish.' });
+    if (fin && x.ended === 'bell') push({ kind: 'bell', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test was kept at the bell, then made final before it was finished.',
+      todo: 'The site graded what was answered.' + unr + ' ' + stands });
     if (fin && x.ended === 'day') push({ kind: 'day', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test was still open at 4:15 pm: the site ended it.',
       todo: 'The site graded what was answered.' + unr + ' ' + stands });
     if (x.ended === 'time') push({ kind: 'time', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test ran out of time' + (x.limit ? ' (' + x.limit + ' minutes allowed)' : '') + ': the site closed it with what was saved.',

@@ -2366,7 +2366,7 @@ the tickets body and the board rows, `parts` is the count). I found the `parts` 
 - `students.js`: the student's page has a "Tests on the site" section (`sitProfileSection` / `sitProfileWire`).
 - `app.js`: `state.sit = cleanSit(state.sit)` in `migrate()`; the splice marker. `app.html`: CSS under "Tickets"; the head comment.
 - `build.py`: splices tickets.js. `README.md`: Tickets and the network line.
-- Tests: `tests/sit-core.js` (Node, 65), `tests/sit-e2e.js` (Chromium, 100), `tests/sit-real.js` (the real engine under wrangler dev, 22, on request), `tests/sit-privacy.js` (the audit + its own 14 checks),
+- Tests: `tests/sit-core.js` (Node, 67), `tests/sit-e2e.js` (Chromium, 103), `tests/sit-real.js` (the real engine under wrangler dev, 26, on request), `tests/sit-privacy.js` (the audit + its own 14 checks),
   `tests/exam/sit.js` (the stand-in for every `/api/tally/` address, mounted by `tests/exam/site.js`).
 
 ### The data model (`state.sit`, Full save only)
@@ -2435,7 +2435,9 @@ one, else `sec\u0001name`; Standard is no entry.
   unchanged; `sitPlace` puts it on the ticket's student (by Focus ID, else class and name) as `how: 'ticket'`, unless he said Not theirs,
   Nobody, or the student left the roster. A record whose code isn't one is skipped and counted.
 - **Kept tests** are learned from the board (`state.sit.kept`, by test id, with the time left) and dropped when the board shows them
-  final or their record arrives. **Make continue ticket** where the ticket's time setting is over Standard and time is left; otherwise
+  final or their record arrives. The board lists every kept test until it is final, whatever its day (the site's decision 26, asked
+  for from here), and Tickets looks at the board once when it opens (`sitBoardPeek`: at most once a minute, only with tickets out), so
+  a continue ticket can be made though Live was not open the day the test was kept. **Make continue ticket** where the ticket's time setting is over Standard and time is left; otherwise
   only **Continue anyway**, which asks and logs an override. A continue ticket keeps the original's kind, part and time setting.
 - **Live**: every 5 s while the view is open and the window visible (stopped on leaving the view or hiding the window). Row: name and tag
   (or the tag alone, or "no tag" after the close), the assessment, "question N of M" (`cur` when it is a number, else `front`), minutes
@@ -2445,7 +2447,14 @@ one, else `sec\u0001name`; Standard is no entry.
 - **Things to look at for a ticket test** (review L4): a ticket test's record is final, so a test that ended itself (End after N),
   was ended by him or by the 4:15 close (the new flag `day`, "Ended at 4:15") says how many questions were never reached and that it
   can't be reopened: the score stands, or he gives a retake ticket. A test with extra time left was kept, not ended: it is not a record
-  yet and goes on with a continue ticket from Tests › Tickets. A test of the old engine (v: 1) still says to open it again in the cockpit.
+  yet and goes on with a continue ticket from Tests › Tickets. A kept test made final without a continue ticket (by him, or the site
+  after its 10 school days) keeps the `ended` it was kept with; one kept at the bell (the site's `ended: "bell"`, its decision 31) is
+  the flag `bell`, "Kept at the bell", with the same words. A test of the old engine (v: 1) still says to open it again in the cockpit.
+- **A continued test's record** is named by its last sitting's ticket (the continue ticket); the first sitting's is in
+  `sittings[0].tid` (the site's SIT_NOTES). Tally places a record by its `ticket`, else by any sitting's tid, and marks all of
+  them Used; the summary keeps the sittings' tids (`sum.tids`).
+- **Records asked for while a pass runs**: a forced ask (Live, Tickets, a suite) waits for the pass in flight and then runs once more,
+  so a record locked meanwhile is not left for the next minute.
 - **Overrides per student** (their page): the tickets made against his retake rule, continue tickets without time left, Tally's row
   actions on their tickets, and the record's `acts` (those already in Tally's log are not listed twice).
 - **Retake suggestions**: a unit test of this course scored under 70 % (a checked record of the unit test, or a Focus column named like
@@ -2454,10 +2463,8 @@ one, else `sec\u0001name`; Standard is no entry.
 
 ### What looks wrong or missing in the contract (for the coordinator; not changed here)
 1. (Resolved) the record's `parts` collided with today's answer array → `nparts`.
-2. **Kept tests from another day**: the board lists "today's tests", so a test kept on Monday is not on Tuesday's board unless the site
-   lists it. Tally can only make a continue ticket for a kept test it has seen on the board (its id is what `cont` needs). If Live was
-   not open the day it was kept, Tally never learns the id. Suggest: the board (or the catalog) lists every kept test with its tid,
-   test id and time left until it is final.
+2. (Resolved: the site's decision 26) kept tests from another day: the board now lists every kept test until it is final, and
+   Tickets looks at it when it opens.
 3. The catalog's JSON layout, the pass's inner shape, what `next` is in records and `cur`'s type were not pinned in the contract; the
    site's SIT_NOTES now says them and Tally reads them (proved against the real engine, below).
 4. A continue ticket of a part ticket: the contract does not say whether `part`/`parts`/`cut` ride along with `cont`. Tally sends them as
@@ -2486,7 +2493,10 @@ proven through the real cockpit with Tally's four words, the engine off (the pas
 unit's sample, the real pass and catalog, 28 whole tickets and 12 part tickets taken by the real checks, Live reading the real board
 with names, a student taking the test with the printed code, Hold and Resume from Tally, the real v: 2 record fetched, opened, checked
 and placed by its ticket, the code spent, Void from Tally, and the privacy audit over every request: 22 checks, all held on 12 Dec
-2026 at 9:30 am. It runs only when asked (it needs the site repo and wrangler; `npm test` reports it as skipped):
+2026 at 9:30 am. After the fresh-eyes fix round it was run again against the site's `tickets` at 6614efb (the fix round's engine part,
+with one live pass at a time, M3), and grew four checks: a test kept from Tally's Live (Keep, then End), learned by Tickets from the
+board with Live closed, continued with a continue ticket the real engine takes (same tag; `Continue anyway`, as an override, for a
+standard-time student), and its code opening the kept test with the minutes left: 26 of 26 at about 2:30 pm. It runs only when asked (it needs the site repo and wrangler; `npm test` reports it as skipped):
 `SIT_REAL=1 SITE_REPO=/home/claude/mrshaffer-site WRANGLER=/home/claude/wr/node_modules/.bin/wrangler node tests/sit-real.js` (before
 4:15 pm school time: no room starts after it). The stand-in (`tests/exam/sit.js`) was made to answer as sit.js does where Tally depends
 on it: the flat catalog, `{pass, ends}` with the inner `kind: "tally-pass"`, 404 `off`, records paged by finish time (inclusive, a

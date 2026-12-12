@@ -11,7 +11,8 @@
      POST /api/tally/row             {id, act, minutes} → {ok}: hold, resume, end, final, keep, unkeep, time, move
      GET  /api/tally/records?since=  {records: [{code, finished, record}], next}: NO tid beside a record (the coordinator, 12 Dec);
                                      the record is a real v: 2 record, locked to Tally's key; pages of 3
-   And for the suites (/__ctl/sit/…): prove · off {off} (the engine off: 404 {error: 'off'}) · late {minutes} (the newest record's
+   And for the suites (/__ctl/sit/…): finish {…, ended, unreached, foreign (the record named by a later sitting's ticket)} ·
+   prove · off {off} (the engine off: 404 {error: 'off'}) · late {minutes} (the newest record's
    finish moved back, as one locked minutes after it finished) · room {per, label, base} · start {tid} · finish {tid, points, of, keep, ended} ·
    keep {tid, used} · close (the 4:15 close: locked rows lose tag and tid) · preload {tids} (codes the site already holds) ·
    down {routes: [...]} (those routes fail) · state (everything it holds, and every request with its body). */
@@ -65,6 +66,8 @@ function mount(st) {
       allow: test.allow, used: o.used != null ? o.used : 1500, ended: o.ended || 'student',
       sittings: [{ room: S.room ? S.room.id : now, label: S.room ? S.room.label : '', tid: t.tid, started: test.first, ended: now, how: o.ended || 'student', qoff: 0, front: base.parts.length, away: 0, awaySeconds: 0, log: null }],
       acts: S.acts.filter(a => a.id === test.id).map(a => ({ at: a.at, act: a.act, by: 'tally', ...(a.minutes ? { minutes: a.minutes } : {}) })) };
+    // a continued test is named by its last sitting's ticket; the first sitting's is in sittings[0].tid (the site's SIT_NOTES)
+    if (o.foreign) { const other = hex(8); rec.ticket = other; rec.sittings = [rec.sittings[0], { ...rec.sittings[0], tid: other }]; }
     return rec;
   }
   const authOk = req => { const h = String(req.headers.authorization || ''); const m = /^Bearer (\S+)$/.exec(h); if (!m) return false; const e = S.passes.get(sha(m[1])); return !!e && e > Date.now(); };
