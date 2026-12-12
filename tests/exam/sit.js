@@ -11,7 +11,8 @@
      POST /api/tally/row             {id, act, minutes} → {ok}: hold, resume, end, final, keep, unkeep, time, move
      GET  /api/tally/records?since=  {records: [{code, finished, record}], next}: NO tid beside a record (the coordinator, 12 Dec);
                                      the record is a real v: 2 record, locked to Tally's key; pages of 3
-   And for the suites (/__ctl/sit/…): prove · room {per, label, base} · start {tid} · finish {tid, points, of, keep, ended} ·
+   And for the suites (/__ctl/sit/…): prove · off {off} (the engine off: 404 {error: 'off'}) · late {minutes} (the newest record's
+   finish moved back, as one locked minutes after it finished) · room {per, label, base} · start {tid} · finish {tid, points, of, keep, ended} ·
    keep {tid, used} · close (the 4:15 close: locked rows lose tag and tid) · preload {tids} (codes the site already holds) ·
    down {routes: [...]} (those routes fail) · state (everything it holds, and every request with its body). */
 'use strict';
@@ -46,8 +47,11 @@ function mount(st) {
     if (t.parts === 0) { if (t.part !== 0 || !Array.isArray(t.cut) || t.cut.length) return 'parts'; }
     else { if (t.scope !== '' || !(t.parts >= 2 && t.parts <= 4) || !(t.part >= 1 && t.part <= t.parts)) return 'parts';
       if (!Array.isArray(t.cut) || t.cut.length !== t.parts - 1 || t.cut.some((c, i) => !Number.isInteger(c) || c < 1 || c > u.sections.length - 1 || (i && c <= t.cut[i - 1]))) return 'cut'; }
-    if (t.after !== null && (typeof t.after !== 'string' || !/^[0-9a-f]{16}$/.test(t.after) || !(have.has(t.after) || S.tickets.has(t.after)))) return 'after';
-    if (t.cont !== null && (typeof t.cont !== 'string' || !S.tests.has(t.cont) || S.tests.get(t.cont).status !== 'kept')) return 'cont';
+    // as the real engine (sit.js checkTicket): a continue ticket names a kept test of the same assessment and part, with no after;
+    // a later part names the part before it (same tag, unit, scope, parts and cut); Part 1 and a whole test have no after
+    if (t.cont !== null) { const k = typeof t.cont === 'string' && S.tests.get(t.cont); if (!k || k.status !== 'kept' || t.after !== null || k.ticket.course !== t.course || k.ticket.unit !== t.unit || k.ticket.scope !== t.scope || k.ticket.part !== t.part || k.ticket.parts !== t.parts) return 'cont'; }
+    else if (t.part > 1) { const q = typeof t.after === 'string' && (have.get(t.after) || S.tickets.get(t.after)); if (!q || q.course !== t.course || q.unit !== t.unit || q.scope !== t.scope || q.parts !== t.parts || q.part !== t.part - 1 || q.tag !== t.tag || JSON.stringify(q.cut) !== JSON.stringify(t.cut)) return 'after'; }
+    else if (t.after !== null) return 'after';
     return null;
   }
   // a v: 2 record of a ticket's test, today's record shape (the fixtures' sitting) with the contract's added keys
@@ -81,9 +85,11 @@ function mount(st) {
         const rec = record(x, body); x.status = 'sealed'; x.lockedAt = Date.now(); const locked = await SEAL.seal(rec, st.siteNow.priv, body.otherKey ? st.keys.other.pub : st.tallyPub);
         S.records.push({ code: rec.code, finished: rec.site.finished, record: locked, rec }); return send(200, { code: rec.code, id: x.id }); }
       if (w === 'close') { S.closed = true; return send(200, { ok: true }); }
+      if (w === 'off') { S.off = !!body.off; return send(200, { off: S.off }); }
+      if (w === 'late') { const x = S.records[S.records.length - 1]; if (x) { x.finished -= (body.minutes || 10) * 60e3; } return send(200, { ok: true }); }
       if (w === 'preload') { (body.tids || []).forEach(tid => S.tickets.set(tid, { tid, tag: body.tag || '9-99', per: body.per || '9', course: 'm7', unit: 10, scope: '', kind: 'test', part: 0, parts: 0, cut: [], mult: 100, after: null, cont: null, state: 'new', batch: 'other' })); return send(200, { ok: true }); }
       if (w === 'down') { S.down = new Set(body.routes || []); return send(200, { ok: true }); }
-      if (w === 'state') return send(200, { tickets: [...S.tickets.values()], tests: [...S.tests.values()].map(x => ({ ...x, ticket: x.ticket.tid })), acts: S.acts, log: S.log, records: S.records.map(r => ({ code: r.code, finished: r.finished })), passes: S.passes.size });
+      if (w === 'state') return send(200, { tickets: [...S.tickets.values()], tests: [...S.tests.values()].map(x => ({ ...x, ticket: x.ticket.tid })), acts: S.acts, log: S.log, records: S.records.map(r => ({ code: r.code, finished: r.finished })), passes: S.passes.size, passMade: S.passMade || 0, recAsks: S.recAsks || [] });
       return send(404, { error: 'ctl' });
     }
     if (!p.startsWith('/api/tally/')) return false;
@@ -91,20 +97,22 @@ function mount(st) {
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' }); res.end(); return true; }
     const r = p.slice(11);
     if (S.down.has(r)) { req.socket.destroy(); return true; }
+    if (S.off) return send(404, { error: 'off' });   // the engine off: every Tally address, the pass and the catalog too (preflights still answered)
     if (r === 'pass' && req.method === 'POST') {
       if (!st.tallyPub || !S.proven) return send(409, { error: 'unproven' });
       S.passTimes = S.passTimes.filter(t => t > Date.now() - 3600e3); if (S.passTimes.length >= 10) return send(429, { error: 'wait' }); S.passTimes.push(Date.now());
-      const pass = SEAL.b64u(crypto.randomBytes(32)), ends = Date.now() + 18 * 3600e3; S.passes.set(sha(pass), ends);
-      return send(200, { pass: await SEAL.seal({ v: 1, pass, ends }, st.siteNow.priv, st.tallyPub) });
+      const pass = hex(16), ends = Date.now() + 18 * 3600e3, made = Date.now(); S.passes.set(sha(pass), ends); S.passMade = (S.passMade || 0) + 1;
+      return send(200, { pass: await SEAL.seal({ v: 1, kind: 'tally-pass', pass, ends, made }, st.siteNow.priv, st.tallyPub), ends });   // as sit.js makePass
     }
     if (!authOk(req)) return send(401, { error: 'pass' });
-    if (r === 'catalog' && req.method === 'GET') return send(200, { on: S.on, now: Date.now(), ...JSON.parse(JSON.stringify(CATALOG)) });
+    if (r === 'catalog' && req.method === 'GET') return send(200, { on: S.on, now: Date.now(), units: CATALOG.courses.flatMap(c => c.units.map(u => ({ course: c.course, ...JSON.parse(JSON.stringify(u)) }))) });   // the real site's layout (sit.js catalog())
     if (r === 'tickets' && req.method === 'PUT') {
       if (!body || typeof body.batch !== 'string' || !Array.isArray(body.tickets) || Object.keys(body).some(k => !['batch', 'tickets'].includes(k))) return send(400, { error: 'body' });
       if (body.tickets.length > 400) return send(400, { error: 'many' });
-      const dup = [], bad = [], have = new Set(); let added = 0;
+      const dup = [], bad = [], have = new Map(); let added = 0;
+      body.tickets.forEach(t => { if (t && typeof t.tid === 'string') have.set(t.tid, t); });
       body.tickets.forEach((t, i) => { const e = checkTicket(t, have); if (e) { bad.push({ i, error: e }); return; } if (S.tickets.has(t.tid)) { dup.push(t.tid); return; }
-        S.tickets.set(t.tid, { ...t, state: 'new', batch: body.batch, got: Date.now() }); have.add(t.tid); added++; });
+        S.tickets.set(t.tid, { ...t, state: 'new', batch: body.batch, got: Date.now() }); added++; });
       return send(200, { ok: true, added, dup, bad });
     }
     if (r === 'void' && req.method === 'POST') { if (!body || !Array.isArray(body.tids)) return send(400, { error: 'body' }); let n = 0; body.tids.forEach(tid => { const t = S.tickets.get(tid); if (t && t.state === 'new') { t.state = 'void'; n++; } }); return send(200, { ok: true, voided: n }); }
@@ -123,8 +131,11 @@ function mount(st) {
       S.acts.push({ at: Date.now(), id: x.id, act: a, ...(a === 'time' ? { minutes: body.minutes } : {}) }); return send(200, { ok: true });
     }
     if (r === 'records' && req.method === 'GET') {
-      const since = +u.searchParams.get('since') || 0; const l = S.records.filter(x => x.finished >= since).sort((a, b) => a.finished - b.finished); const page = l.slice(0, 3);
-      return send(200, { records: page.map(x => ({ code: x.code, finished: x.finished, record: x.record })), next: l.length > 3 ? page[page.length - 1].finished : null });
+      // as sit.js records(): since inclusive; a page (3 here) ends between two finish times; next is the finish time to go on from
+      const since = +u.searchParams.get('since') || 0; const l = S.records.filter(x => x.finished >= since).sort((a, b) => a.finished - b.finished || (a.code < b.code ? -1 : 1));
+      let page = l.slice(0, 3), next = l.length > 3 ? l[3].finished : null; if (next != null) while (page.length > 1 && page[page.length - 1].finished === next) page.pop();
+      S.recAsks = (S.recAsks || []).concat([since]);
+      return send(200, { records: page.map(x => ({ code: x.code, finished: x.finished, record: x.record })), next });
     }
     return send(404, { error: 'no route' });
   };

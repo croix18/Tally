@@ -118,22 +118,24 @@ async function sitRaw(method, path, body, auth) {
 /* The pass (POST /api/tally/pass): the site seals {pass, ends} to this Tally's key and signs it as it signs a record; Tally opens it
    with its own key and takes it only when the signature is from a site key this browser has checked. Kept 18 hours, in memory. */
 async function sitGetPass(force) {
-  if (!force && sitPass && sitPass.ends - Date.now() > 5 * 60000) return sitPass.pass;
+  if (!force && sitPass && sitPass.ends - Date.now() > 30000) return sitPass.pass;   // kept for its 18 hours: the site gives 10 an hour an address
   sitPass = null; if (!examCan()) { sitPassErr = 'crypto'; return null; } if (!examPairs().length) { sitPassErr = 'nokey'; return null; }
   const r = await sitRaw('POST', '/api/tally/pass', {});
   if (r.net || !r.status) { sitPassErr = 'net'; return null; }
+  if (r.status === 404 && r.j && r.j.error === 'off') { sitPassErr = 'off'; return null; }
   if (r.status === 409) { sitPassErr = 'unproven'; return null; } if (r.status === 429) { sitPassErr = 'many'; return null; }
   if (!r.ok || !r.j || typeof r.j.pass !== 'string') { sitPassErr = 'net'; return null; }
   try { const { rec, checked } = await examOpen(r.j.pass); if (!checked || !rec || typeof rec.pass !== 'string' || !/^[A-Za-z0-9_\-.]{16,200}$/.test(rec.pass) || rec.trial) { sitPassErr = 'bad'; return null; }
     const ends = typeof rec.ends === 'number' && isFinite(rec.ends) ? Math.min(rec.ends, Date.now() + 18 * 3600000) : Date.now() + 18 * 3600000; sitPass = { pass: rec.pass, ends }; sitPassErr = null; return rec.pass; }
   catch (e) { sitPassErr = 'bad'; return null; }
 }
-const SIT_PASSW = { unproven: 'The site has not confirmed the pairing yet: type the four words into the cockpit (Connection).', many: 'The site has given out its passes for this hour. Try again later.', net: 'Tally couldn\'t reach the site.', bad: 'The site\'s answer was not signed with the key this Tally checked: check Connection.', crypto: 'This browser can\'t open what the site sends. Use Tally on your laptop in Chrome or Edge.', nokey: 'Connect Tally to the site first (Connection).' };
+const SIT_PASSW = { off: 'Tickets are off on the site: turn them on in the cockpit (Tests › Run a test).', unproven: 'The site has not confirmed the pairing yet: type the four words into the cockpit (Connection).', many: 'The site has given out its passes for this hour. Try again later.', net: 'Tally couldn\'t reach the site.', bad: 'The site\'s answer was not signed with the key this Tally checked: check Connection.', crypto: 'This browser can\'t open what the site sends. Use Tally on your laptop in Chrome or Edge.', nokey: 'Connect Tally to the site first (Connection).' };
 // a call with the pass; a pass the site no longer takes (401) is got again once
 async function sitCall(method, path, body) {
   let p = await sitGetPass(); if (!p) return { ok: false, status: 0, pass: true, why: sitPassErr };
   let r = await sitRaw(method, path, body, p);
   if (r.status === 401) { p = await sitGetPass(true); if (!p) return { ok: false, status: 0, pass: true, why: sitPassErr }; r = await sitRaw(method, path, body, p); }
+  if (r.status === 404 && r.j && r.j.error === 'off') return { ok: false, status: 404, pass: true, why: 'off' };   // the engine is off: said as such, never as a network failure
   return r;
 }
 const sitConnected = () => examPairs().length > 0 && examChecked().length > 0;
@@ -153,10 +155,10 @@ const sitUnit = (course, unit) => sitUnits(course).find(u => u.unit === unit) ||
 /* ---------------------------------------------------------------- send, void, the tickets file */
 let sitSending = false;
 async function sitSend(only) {
-  if (sitSending) return; const X = sitS(); const list = (only || sitAll()).filter(t => t.state === 'made');
-  if (!list.length) { toast('Every ticket is already on the site.'); return; }
+  if (sitSending) return { left: -1 }; const X = sitS(); const list = (only || sitAll()).filter(t => t.state === 'made');
+  if (!list.length) { toast('Every ticket is already on the site.'); return { left: 0 }; }
   const cat = X.catalog && X.catalog.data; const probs = list.map(t => [t, EX().ticketProblem(t, cat)]).filter(x => x[1]);
-  if (probs.length) { probs.forEach(([t, w]) => { t.bad = w; }); save(); render(); toast(`${plural(probs.length, 'ticket')} can't go: ${esc(probs[0][1])}.`, true, 8000); return; }
+  if (probs.length) { probs.forEach(([t, w]) => { t.bad = w; }); save(); render(); toast(`${plural(probs.length, 'ticket')} can't go: ${esc(probs[0][1])}.`, true, 8000); return { left: probs.length }; }
   sitSending = true; const out = { sent: 0, dup: [], bad: [], net: false, pass: null }; let after = null;
   try {
     const byB = new Map(); list.forEach(t => { if (!byB.has(t.batch)) byB.set(t.batch, []); byB.get(t.batch).push(t); });
@@ -187,6 +189,7 @@ async function sitSend(only) {
     if (changed.length) { await sitSend(changed.map(c => c.to)); toast(`${plural(changed.length, 'ticket')} got a new code (the site already had the old one).${re.length ? ` <b>Print again: ${re.map(c => esc(shown(c.to.student.n)) + ' (' + esc(c.to.tag) + ')').join(', ')}</b>.` : ''}`, !!re.length, 12000); }
     else if (out.bad.length) toast(`${plural(out.sent, 'ticket')} sent. <b>${plural(out.bad.length, 'ticket')} refused</b>: ${out.bad.slice(0, 3).map(t => esc(t.tag) + ', ' + esc(t.bad)).join('; ')}${out.bad.length > 3 ? '…' : ''}.`, true, 12000);
     else if (!out.net && !out.pass) toast(`${plural(out.sent, 'ticket')} on the site.`, false, 4000); }
+  return { left: list.filter(t => t.state === 'made').length };
 }
 // no connection: the same body as a file for the cockpit (Tests › Run a test takes it); the tickets wait as made
 function sitFile(only) {
@@ -257,7 +260,7 @@ let sitRecJob = null, sitRecAt = 0;
 async function sitRecords(force) {
   if (sitRecJob) return sitRecJob; if (!force && Date.now() - sitRecAt < 60000) return; if (!sitConnected() || !examCan()) return;
   sitRecAt = Date.now();
-  sitRecJob = (async () => { const X = sitS(), E = examS(); let since = Math.max(0, (X.since || 0) - 1), got = 0, pages = 0, nocode = 0;
+  sitRecJob = (async () => { const X = sitS(), E = examS(); let since = Math.max(0, (X.since || 0) - 15 * 60000)   /* a record can be locked minutes after its finish (SIT_NOTES 18): ask from 15 minutes before the newest finish held; each code is kept once */, got = 0, pages = 0, nocode = 0;
     while (pages++ < 50) {
       const r = await sitCall('GET', '/api/tally/records?since=' + encodeURIComponent(since));
       if (!r.ok || !r.j || !Array.isArray(r.j.records)) break;
@@ -417,8 +420,8 @@ function sitMakeSheet(s, mode, preset) {
         <button type="button" class="linkbtn" id="skAdd">Another</button>`;
     }
     const us = sitUnits(M.course);
-    return `<p class="ghint">Everyone in ${esc(labShort(s.label))}. Flagged: your retake rule doesn't clear them yet; ticking one is an override, noted on the ticket.</p>
-      <table class="checkTable skRet"><tbody>${studs.map((n, i) => { const R = M.ret.get(n); const ok = R.r.ok; return `<tr class="${ok ? '' : 'flag'}"><td><input type="checkbox" data-skrt="${i}" ${R.on ? 'checked' : ''} aria-label="A retake ticket for ${esc(shown(n))}"></td><td class="stu">${nameOf(n)}${timeW(s.key, n)}</td><td>${ok ? `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>` : `<span class="rtag">${esc(retakeWhy(R.r) || 'not cleared')}</span>`}${R.on && !ok ? ' <span class="xtChip warn">Override</span>' : ''}</td>
+    return `<p class="ghint">Flagged: not cleared by your retake rule. Ticking one is an override, noted on the ticket.</p>
+      <table class="checkTable skRet"><tbody>${studs.map((n, i) => { const R = M.ret.get(n); const ok = R.r.ok; return `<tr class="${ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skrt="${i}" ${R.on ? 'checked' : ''} aria-label="A retake ticket for ${esc(shown(n))}"></td><td class="stu">${nameOf(n)}${timeW(s.key, n)}</td><td>${ok ? `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>` : `<span class="rtag">${esc(retakeWhy(R.r) || 'not cleared')}</span>`}${R.on && !ok ? ' <span class="xtChip warn">Override</span>' : ''}</td>
         <td><select data-skrtu="${i}" aria-label="Unit">${us.map(x => `<option value="${x.unit}" ${x.unit === R.unit ? 'selected' : ''}>Unit ${x.unit}${R.sg.some(g => g.unit === x.unit) ? ' · ' + R.sg.find(g => g.unit === x.unit).pct + '%' : ''}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table>`;
   }
   const count = () => { if (!cat) return 0; if (M.mode === 'class') return studs.filter(n => !M.off.has(n)).length * (M.parts || 1); if (M.mode === 'student') return M.who ? M.rows.filter(r => r.unit != null).length : 0; return [...M.ret.values()].filter(r => r.on).length; };
@@ -456,8 +459,8 @@ function sitMakeSheet(s, mode, preset) {
       else if (M.mode === 'student') M.rows.filter(r => r.unit != null).forEach(r => reqs.push({ who: M.who, course: r.course, unit: r.unit, scope: r.scope, scopeName: nameOfScope(r.course, r.unit, r.scope), kind: r.kind, parts: 0, cut: [] }));
       else M.ret.forEach((R, n) => { if (R.on) reqs.push({ who: { sec: s.key, n }, course: M.course, unit: R.unit, scope: '', kind: 'retake', parts: 0, cut: [], override: R.r.ok ? null : 'retake given though the retake rule did not clear it (' + (retakeWhy(R.r) || 'not cleared') + ')' }); });
       const made = await sitMake(reqs); close(); view.xv = 'tickets'; render();
-      if (sitConnected()) await sitSend(made);
-      toast(`${plural(made.length, 'ticket')} made${sitConnected() ? '' : ': they wait here until they are sent or saved as a file'}. Print them from Tickets.`, false, 6000); });
+      const sent = sitConnected() ? await sitSend(made) : null; if (sent && sent.left) return;   // what went wrong is already said
+      toast(`${plural(made.length, 'ticket')} made${sitConnected() ? '' : ': they wait here until they are sent or saved as a file'}. Print ${made.length === 1 ? 'it' : 'them'} from Tickets.`, false, 6000); });
   }
   paint();
   if (sitConnected() && (!cat || Date.now() - Date.parse(cat.at) > 60000)) sitCatalog(true).then(() => { if (!m.classList.contains('hidden') && m.querySelector('.skPanel')) { const had = !!cat; cat = sitS().catalog; if (!had && cat) { M.unit = firstUnit(M.course); M.rows = [newRow()]; M.ret.forEach((r, n) => { r.sg = sitSuggest(s, n); r.unit = r.sg.length ? r.sg[0].unit : firstUnit(M.course); }); } paint(); } });

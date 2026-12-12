@@ -114,14 +114,14 @@ if (require.main === module) (async () => {
 
   /* ---- 5. from the retake list: everyone, flagged, a logged override ---- */
   await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(600); await p.click('[data-skm="retake"]'); await T.idle(300);
-  const rrows = await p.locator('.skRet tbody tr').count(), flagged = await p.locator('.skRet tbody tr.flag').count();
+  const rrows = await p.locator('.skRet tbody tr').count(), flagged = await p.locator('.skRet tbody tr.skFlag').count();
   check(rrows === 28, 'the retake list shows everyone in the class (' + rrows + ')');
-  check(flagged > 0 && flagged < 28, `those the retake rule doesn't clear are flagged with the reason (${flagged} of 28): ` + (await T.text('.skRet tr.flag .rtag')).slice(0, 60));
+  check(flagged > 0 && flagged < 28, `those the retake rule doesn't clear are flagged with the reason (${flagged} of 28): ` + (await T.text('.skRet tr.skFlag .rtag')).slice(0, 60));
   const sugg = await A(([k]) => window.__all.classStudents(window.__tally.state.sections[k]).map(n => [n, window.__all.sitSuggest(window.__tally.state.sections[k], n)]).filter(x => x[1].length), [S4]);
   check(sugg.length > 0 && sugg.every(x => x[1].every(g => g.pct < 70 && g.unit === 9)), `suggested where Tally can tell: Unit 9 (a Focus score under 70%, a unit the site publishes) for ${sugg.length} students`);
-  const fi = await A(() => [...document.querySelectorAll('.skRet tbody tr')].findIndex(r => r.classList.contains('flag')));
+  const fi = await A(() => [...document.querySelectorAll('.skRet tbody tr')].findIndex(r => r.classList.contains('skFlag')));
   const fname = sorted4[fi]; await p.check(`[data-skrt="${fi}"]`); await T.idle(200);
-  check(await p.locator('.skRet tbody tr.flag .xtChip.warn').count() === 1 && /Override/.test(await T.text('.skRet tr.flag .xtChip')), 'ticking a flagged student marks it an override');
+  check(await p.locator('.skRet tbody tr.skFlag .xtChip.warn').count() === 1 && /Override/.test(await T.text('.skRet tr.skFlag .xtChip')), 'ticking a flagged student marks it an override');
   await T.shot('t07-retakes'); await p.click('#skGo'); await T.idle(1800);
   X = await T.sit(); const ov = Object.values(X.tickets).find(t => t.student.n === fname && t.kind === 'retake');
   check(!!ov && ov.log.some(e => e[2] === 'override' && /retake rule did not clear/.test(e[1]) && /^\d{4}-\d\d-\d\dT/.test(e[0])), 'the override is written to the ticket\'s log with the time');
@@ -161,6 +161,15 @@ if (require.main === module) (async () => {
   const pdf = await pg.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true }).catch(e => null);
   { const n = pdf ? (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length : 0; check(n === 1, 'as a PDF it is one Letter page (' + (pdf ? n : 'no PDF made') + ')'); }
   await pg.screenshot({ path: path.join(SHOTS, 't09-print-longest.png') }); await pg.close();
+
+  /* ---- 6b. tickets off on the site: every /api/tally/ address 404 {error: 'off'} ---- */
+  await T.ctl('/__ctl/sit/off', { off: true }); await A(async () => { await window.__all.sitGetPass(true); });
+  await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(500); await p.click('[data-skm="student"]'); await T.idle(100); await p.selectOption('#skWho', S4 + '\u0001' + rohan); await T.idle(100); await p.selectOption('[data-skrk="0"]', 'check'); await p.click('#skGo'); await T.idle(1500);
+  check(/Tickets are off on the site/.test(await T.text('#toast')), 'with tickets off on the site Tally says so plainly: ' + (await T.text('#toast')).slice(0, 90));
+  X = await T.sit(); const offT = Object.values(X.tickets).find(t => t.student.n === rohan && t.kind === 'check');
+  check(offT && offT.state === 'made' && !offT.out, 'and the ticket stays made (not counted as gone out)');
+  await T.ctl('/__ctl/sit/off', { off: false }); await p.click('#skSend'); await T.idle(1800);
+  X = await T.sit(); check(X.tickets[offT.tid].state === 'sent', 'turned on again, Send puts it on the site');
 
   /* ---- 7. send: dup and bad; the tickets file with no connection ---- */
   await T.ctl('/__ctl/sit/down', { routes: ['pass'] }); await A(() => { window.__all.sitPass = null; });
@@ -289,6 +298,11 @@ if (require.main === module) (async () => {
   const placed = await A(() => Object.values(window.__all.examS().recs).filter(e => e.who && e.who.how === 'ticket').length);
   check(placed === 5, 'every record of a ticket test is placed on its student by the ticket inside it (' + placed + ')');
   X = await T.sit(); check(X.tickets[q1s.tid].state === 'used' && X.tickets[q2s.tid].state === 'used', 'their tickets read Used');
+  // a record locked minutes after its finish (SIT_NOTES 18): its finish is older than the newest Tally holds
+  const late = p2.filter(t => t.student.n !== q1.student.n)[2]; await T.ctl('/__ctl/sit/start', { tid: late.tid }); await T.ctl('/__ctl/sit/finish', { tid: late.tid, points: 9, of: 10 }); await T.ctl('/__ctl/sit/late', { minutes: 10 });
+  await A(() => window.__all.sitRecords(true)); await T.idle(2000);
+  st = await T.state(); const newest = Math.max(...st.records.map(r => r.finished).filter(f => f !== Math.min(...st.records.map(x => x.finished))));
+  check(await A(() => Object.values(window.__all.examS().recs).filter(e => e.who && e.who.how === 'ticket').length) === 6, 'a record locked after a later one finished is still fetched: Tally asks again from 15 minutes before the newest finish it holds');
   await T.ctl('/__ctl/sit/close'); await T.view('live'); await T.idle(1500);
   check(!T.errs.length && (await p.locator('.skLive tbody tr').count()) > 0, 'after the 4:15 close the board\'s locked rows come without tag and tid, and Live still draws');
   await T.view('results');
@@ -313,6 +327,7 @@ if (require.main === module) (async () => {
   check(tallyReqs.length > 40 && ['pass', 'catalog', 'tickets', 'void', 'board', 'row', 'records'].every(r => tallyReqs.some(x => new URL(x.url).pathname === '/api/tally/' + r)), `the check covers every address Tally calls (${tallyReqs.length} requests to /api/tally/)`);
   check(!bad.length, 'no request carried a name, part of one, a student ID or a key the contract does not list' + (bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''));
   check(tallyReqs.every(x => !x.headers.cookie && !x.headers.referer) && tallyReqs.filter(x => x.method !== 'OPTIONS' && !/\/pass$/.test(x.url)).every(x => /^Bearer /.test(x.headers.authorization || '')), 'no cookie, no referrer; every call but the pass carries the pass');
+  st = await T.state(); check(st.passMade === 4, 'the pass is kept for its 18 hours: the site made ' + st.passMade + ' in this whole run, the first and one after each of the three times this suite took it away');
   check(!T.errs.length, 'no page errors: ' + T.errs.join(' | '));
   await T.close(); done();
 })().catch(e => { console.error(e); process.exit(1); });

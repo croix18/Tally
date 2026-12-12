@@ -2366,7 +2366,7 @@ the tickets body and the board rows, `parts` is the count). I found the `parts` 
 - `students.js`: the student's page has a "Tests on the site" section (`sitProfileSection` / `sitProfileWire`).
 - `app.js`: `state.sit = cleanSit(state.sit)` in `migrate()`; the splice marker. `app.html`: CSS under "Tickets"; the head comment.
 - `build.py`: splices tickets.js. `README.md`: Tickets and the network line.
-- Tests: `tests/sit-core.js` (Node, 52), `tests/sit-e2e.js` (Chromium, 90), `tests/sit-privacy.js` (the audit + its own 14 checks),
+- Tests: `tests/sit-core.js` (Node, 52), `tests/sit-e2e.js` (Chromium, 95), `tests/sit-real.js` (the real engine under wrangler dev, 22, on request), `tests/sit-privacy.js` (the audit + its own 14 checks),
   `tests/exam/sit.js` (the stand-in for every `/api/tally/` address, mounted by `tests/exam/site.js`).
 
 ### The data model (`state.sit`, Full save only)
@@ -2380,11 +2380,13 @@ one, else `sec\u0001name`; Standard is no entry.
 ### Decisions the contract did not make (and why)
 - **The pass** (`POST /api/tally/pass`): Tally sends `{}`; the answer `{pass}` is a locked text Tally opens with `examOpen` (its own keys,
   the site's keys) and takes only when the signature is a site key this browser has **checked** (`checked: true`) and the opened
-  object has a `pass` string (16–200 of `[A-Za-z0-9_-.]`); `ends` (ms) is read if present and capped at 18 h; asked again 5 minutes
-  before. In memory only (`sitPass`), never stored. A 401 on any call drops it and asks once more. 409 → "type the four words into the
-  cockpit"; 429 → "passes for this hour are used".
-- **The catalog's layout** is not in the contract: `readCatalog` takes `{courses: [{course, units: [{unit, title, sections, lessons, kit,
-  cv}]}]}` and the obvious variants (keyed by course name or unit number). The last catalog seen is kept in `state.sit.catalog` (it
+  object has a `pass` string (16–200 of `[A-Za-z0-9_-.]`; the site's is 32 hex, inside `{v: 1, kind: "tally-pass", pass, ends, made}`);
+  `ends` (ms) is read and capped at 18 h. Kept in memory (`sitPass`) for its 18 hours, never stored; a new one is asked for only when
+  it is missing, past its end, or refused 401 (the site gives 10 an hour an address). 409 → "type the four words into the cockpit";
+  429 → "passes for this hour are used"; 404 `{error: "off"}` → "Tickets are off on the site" (any `/api/tally/` call answered off is
+  said the same way, and tickets stay `made`, not counted as gone out).
+- **The catalog's layout** is not in the contract; the site answers `{on, now, units: [{course, unit, title, sections, lessons, kit,
+  cv}]}` (sit.js `catalog()`), which `readCatalog` takes, with `{courses: [{course, units}]}` and the obvious variants. The last catalog seen is kept in `state.sit.catalog` (it
   holds nothing about a student) so tickets can be made with no connection; the screens say which day's it is. With none ever seen:
   "Tally needs the site's list of tests once" (no typed-in fallback).
 - **Codes**: unique among every ticket Tally holds (void and used too). 128 × 128 × 100 = 1.6 million codes. Words: nature, color and
@@ -2419,7 +2421,8 @@ one, else `sec\u0001name`; Standard is no entry.
   28 px, assessment 19 px, code 44 px (the mockup's 26/18/36, larger where the 2 in height allows) and each line shrinks by half pixels
   until it fits on one line (`SIT_FIT`, run after the fonts load; `window.__paged`). Cut lines: the left column's right border and the
   first four rows' bottom border, 2 px dotted; padding .24 in × .27 in inside each ticket; .2 in page margin.
-- **Records** are asked for (`?since=` the newest `finished` seen − 1; pages followed by `next` while it grows; dedupe by code) when Tests
+- **Records** are asked for (`?since=` 15 minutes before the newest `finished` Tally holds, because a record can be locked minutes after
+  its finish (the site's SIT_NOTES 18); pages followed by `next` while it grows; each code kept once) when Tests
   opens (at most once a minute), from Tickets, and while Live is open. Each goes through `examOpen` / `examPut` / the session's check
   unchanged; `sitPlace` puts it on the ticket's student (by Focus ID, else class and name) as `how: 'ticket'`, unless he said Not theirs,
   Nobody, or the student left the roster. A record whose code isn't one is skipped and counted.
@@ -2442,8 +2445,8 @@ one, else `sec\u0001name`; Standard is no entry.
    lists it. Tally can only make a continue ticket for a kept test it has seen on the board (its id is what `cont` needs). If Live was
    not open the day it was kept, Tally never learns the id. Suggest: the board (or the catalog) lists every kept test with its tid,
    test id and time left until it is final.
-3. The catalog's JSON layout, the pass's inner shape (`{pass, ends}`), the pass request's body, what `next` is in records, and `cur`'s
-   type are not pinned: Tally's readings are above; the site's builder should match them or say.
+3. The catalog's JSON layout, the pass's inner shape, what `next` is in records and `cur`'s type were not pinned in the contract; the
+   site's SIT_NOTES now says them and Tally reads them (proved against the real engine, below).
 4. A continue ticket of a part ticket: the contract does not say whether `part`/`parts`/`cut` ride along with `cont`. Tally sends them as
    the original had them.
 5. `acts[].by` values are not named; Tally shows "Tally" for `by: 'tally'`, else "the cockpit".
@@ -2463,9 +2466,20 @@ records placed by ticket (parts side by side, adding up, a part to come, not "tw
 close, the Full save round trip (tickets and time settings into a fresh browser), the Board save (none), and the privacy audit over every
 request the suite's Tally sent. sit-privacy: the audit catches each planted leak and passes each allowed shape.
 
+### Against the real engine (`tests/sit-real.js`)
+The site's engine was finished while this was built (site repo, branch `tickets`, e919794: `sit.js`, `SIT_NOTES.md`). `tests/sit-real.js`
+runs it under `wrangler dev` (its own port and store, never deployed) with Tally's test build in Chromium as the client: the pairing
+proven through the real cockpit with Tally's four words, the engine off (the pass answers off; Tally says so), forms uploaded from the
+unit's sample, the real pass and catalog, 28 whole tickets and 12 part tickets taken by the real checks, Live reading the real board
+with names, a student taking the test with the printed code, Hold and Resume from Tally, the real v: 2 record fetched, opened, checked
+and placed by its ticket, the code spent, Void from Tally, and the privacy audit over every request: 22 checks, all held on 12 Dec
+2026 at 9:30 am. It runs only when asked (it needs the site repo and wrangler; `npm test` reports it as skipped):
+`SIT_REAL=1 SITE_REPO=/home/claude/mrshaffer-site WRANGLER=/home/claude/wr/node_modules/.bin/wrangler node tests/sit-real.js` (before
+4:15 pm school time: no room starts after it). The stand-in (`tests/exam/sit.js`) was made to answer as sit.js does where Tally depends
+on it: the flat catalog, `{pass, ends}` with the inner `kind: "tally-pass"`, 404 `off`, records paged by finish time (inclusive, a
+page ending between two finish times), the after/cont rules.
+
 ### Not done / unsure
-- The real site does not exist yet; everything is against the stand-in built from the contract. The catalog layout and the pass's
-  inner shape are my readings (above).
 - The laptop's real printer was not tried; the sheet was measured in Chromium's print layout and as a PDF.
 - The tablet (`content://`) was not tried.
 - The live view with 30+ rows at once was not measured for speed.

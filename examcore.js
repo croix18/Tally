@@ -658,12 +658,15 @@ function sitCode(rand) { var d = evenly(100, rand); return WORDS1[evenly(WORDS1.
 function sitIsCode(c) { var m = /^([a-z]+)-([a-z]+)-(\d\d)$/.exec(sitNorm(c)); return !!m && WORDS1.indexOf(m[1]) >= 0 && WORDS2.indexOf(m[2]) >= 0; }
 
 /* The catalog (GET /api/tally/catalog): the contract names what is in it (per course and unit: title, sections with title,
-   points and questions, lessons with scope and name, kit, cv; the engine's on; the site's time) but not its JSON layout, so the
-   reader takes {courses: [{course, units: [{unit, …}]}]} and the obvious variants (courses or units keyed by name or number) and
+   points and questions, lessons with scope and name, kit, cv; the engine's on; the site's time) but not its JSON layout; the
+   site answers {on, now, units: [{course, unit, title, sections, lessons, kit, cv}]}. The reader takes that, and
+   {courses: [{course, units: [{unit, …}]}]} and the obvious variants (courses or units keyed by name or number) and
    keeps only what it can read. → {on, now, courses: {m7: [{unit, title, sections: [{title, points, questions}], lessons: [{scope, name}], kit, cv}]}} */
 function readCatalog(j) {
   var out = { on: !!(j && j.on), now: j && num(j.now), courses: {} }; if (!j || typeof j !== 'object') return out;
   var cs = j.courses, list = [];
+  // the site's own layout (sit.js catalog(), 12 Dec 2026): one flat list, each unit naming its course
+  if (!cs && Array.isArray(j.units)) { var by = {}; j.units.forEach(function (u) { if (u && typeof u.course === 'string') (by[u.course] = by[u.course] || []).push(u); }); cs = by; }
   if (Array.isArray(cs)) list = cs.map(function (c) { return [c && (c.course || c.id || c.key), c]; });
   else if (cs && typeof cs === 'object') list = Object.keys(cs).map(function (k) { return [k, cs[k]]; });
   list.forEach(function (x) { var c = String(x[0] || '').toLowerCase(), v = x[1]; if (!COURSES[c] || !v) return;
