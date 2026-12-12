@@ -70,9 +70,11 @@ if (require.main === module) (async () => {
   await p.click('#skGo'); await T.idle(2500);
   let X = await T.sit(); let mine = Object.values(X.tickets).filter(t => t.student.sec === S4);
   check(mine.length === 28 && mine.every(t => t.course === 'm7' && t.unit === 10 && t.kind === 'test' && !t.parts), '28 tickets made, each for the Unit 10 test');
-  check(new Set(mine.map(t => t.code)).size === 28 && mine.every(t => /^[a-z]+-[a-z]+-\d\d$/.test(t.code)), 'each has its own code, two words and two digits');
+  check(new Set(mine.map(t => t.code)).size === 28 && mine.every(t => /^[a-z]+-[a-z]+-[2-9]{2}$/.test(t.code)), 'each has its own code, two words and two digits, each 2-9');
   const sorted4 = studs4.slice().sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-  check(mine.every(t => t.tag === '4-' + String(sorted4.indexOf(t.student.n) + 1).padStart(2, '0')) && mine.every(t => t.per === '4'), 'tags are the period and the place in the roster\'s alphabetical order (4-01 … 4-28)');
+  const nums4 = mine.map(t => +((/^4-(\d\d)$/.exec(t.tag) || [])[1] || 0)); const byAlpha = sorted4.map(n => +mine.find(t => t.student.n === n).tag.slice(2));
+  check(mine.every(t => t.per === '4') && nums4.every(n => n >= 10 && n <= 99) && new Set(nums4).size === 28, 'tags are the period and a random number 10-99, all 28 different (review H1)');
+  check(byAlpha.some((n, i) => i && n < byAlpha[i - 1]) && byAlpha.filter((n, i) => n === i + 1).length < 4, 'and not the roster\'s order (' + mine.slice(0, 4).map(t => t.tag).join(', ') + ' …)');
   check(mine.find(t => t.student.n === alex).mult === 150 && mine.find(t => t.student.n === hannah).mult === 200 && mine.filter(t => t.mult === 100).length === 26, 'each ticket pins the student\'s time setting');
   check(mine.every(t => t.state === 'sent'), 'every ticket is sent: the site said so');
   let st = await T.state(); check(mine.every(t => st.tickets.some(x => x.tid === t.tid && x.mult === t.mult && x.tag === t.tag)), 'the site holds them by tid, tag and time setting');
@@ -93,6 +95,7 @@ if (require.main === module) (async () => {
   X = await T.sit(); const parts5 = Object.values(X.tickets).filter(t => t.student.sec === S5 && t.parts === 2);
   const p1 = parts5.filter(t => t.part === 1), p2 = parts5.filter(t => t.part === 2);
   check(p1.length === 6 && p2.length === 6 && parts5.every(t => JSON.stringify(t.cut) === '[3]'), 'six Part 1 and six Part 2 tickets, cut before section 3');
+  check(p2.every(t => p1.find(q => q.tid === t.after).tag === t.tag) && new Set(p1.map(t => t.tag)).size === 6, 'each Part 2 keeps its Part 1\'s tag; the six students\' tags all differ');
   check(p2.every(t => p1.some(q => q.tid === t.after && q.student.n === t.student.n)) && p1.every(t => t.after === null), 'Part 2\'s ticket carries after = the same student\'s Part 1 tid');
   check(parts5.every(t => t.state === 'sent'), 'the site took every part');
 
@@ -105,6 +108,7 @@ if (require.main === module) (async () => {
   check(/Make 3 tickets/.test(await T.text('#skGo')), 'three assessments for one student: three tickets');
   await T.shot('t06-make-student'); await p.click('#skGo'); await T.idle(2000);
   X = await T.sit(); const ro = Object.values(X.tickets).filter(t => t.student.n === rohan && t.kind === 'retake');
+  check(new Set(ro.map(t => t.tag)).size === 3 && ro.every(t => !mine.some(m => m.tag === t.tag)), 'each with its own tag, none of the tags the 28 live tickets of 4th Period hold');
   check(ro.length === 3 && new Set(ro.map(t => t.unit)).size === 3 && new Set(ro.map(t => t.code)).size === 3 && ro.every(t => t.state === 'sent'), 'Rohan has three retake tickets, Units 9, 10 and 11, each its own code, all on the site');
   await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(500); await p.click('[data-skm="student"]'); await T.idle(150);
   await p.selectOption('#skWho', S5 + '\u0001' + rory); await T.idle(150); await p.selectOption('[data-skrk="0"]', 'quiz'); await p.click('#skGo'); await T.idle(1800);
@@ -145,7 +149,7 @@ if (require.main === module) (async () => {
   check(M.other === 0 && /DM Sans/.test(M.font), 'nothing else on the page; in the app\'s type (DM Sans)');
   check(M.tks.every(t => /mrshaffer\.org\/test|127\.0\.0\.1:\d+\/test/.test(t.text) && !/Time and a half|Double|Standard|good for|expires/i.test(t.text)), 'each says where to go; no time setting, no expiry');
   const firstT = M.tks[0].text.split('\n').map(x => x.trim()).filter(Boolean);
-  check(/^[A-Z][a-z]+ [A-Z][a-z]*\.$/.test(firstT[0]) && /^4-01$/.test(firstT[1]) && firstT[2] === 'M7 · Unit 10 Test' && /^[a-z]+-[a-z]+-\d\d$/.test(firstT[3]), 'a ticket reads: name, tag, assessment, code (' + firstT.join(' | ') + ')');
+  check(/^[A-Z][a-z]+ [A-Z][a-z]*\.$/.test(firstT[0]) && firstT[1] === mine.find(t => t.student.n === sorted4[0]).tag && firstT[2] === 'M7 · Unit 10 Test' && /^[a-z]+-[a-z]+-[2-9]{2}$/.test(firstT[3]), 'a ticket reads: name, tag, assessment, code (' + firstT.join(' | ') + ')');
   await pop.screenshot({ path: path.join(SHOTS, 't08-print.png'), fullPage: false }); await pop.close();
   X = await T.sit(); check(Object.values(X.tickets).filter(t => t.batch === batch4).every(t => !!t.printed), 'printing marks those tickets printed');
   // the longest name and code the lists can make, on one page with others
@@ -229,12 +233,15 @@ if (require.main === module) (async () => {
   X = await T.sit(); const live4 = Object.values(X.tickets).filter(t => t.student.sec === S4 && t.batch === batch4 && t.state === 'sent');
   const tA = live4.find(t => t.student.n === alex), tH = Object.values(X.tickets).find(t => t.student.n === hannah && t.batch === batch4), tP = live4.find(t => t.mult === 100 && t.student.n !== rohan), tQ = live4.filter(t => t.mult === 100 && t !== tP)[0];
   for (const t of [tA, tH, tP, tQ]) await T.ctl('/__ctl/sit/start', { tid: t.tid, used: t === tP ? 3060 : 0 });
-  await T.ctl('/__ctl/sit/preload', { tids: ['0123456789abcdef'], per: '4', tag: '4-99' });
+  await T.ctl('/__ctl/sit/preload', { tids: ['0123456789abcdef'], per: '4', tag: 'Z-42' });   // a tag no Tally ticket can have
   await T.view('live'); await T.idle(1500);
   const lt1 = await T.text('.skLive');
   check(lt1.includes(alex.split(', ')[1].split(' ')[0].toUpperCase()) || lt1.includes(alex), 'Live shows each test with the student\'s name');
   check(/Working/.test(lt1) && /Not started/.test(lt1) && /of 18/.test(lt1) && /\d+ min/.test(lt1), 'with the question they are on, the time left and the state');
-  check(/time and a half/.test(lt1) && /double/.test(lt1), 'his screen shows who has extra time');
+  check(!/time and a half|double/i.test(lt1), 'no row says who has extra time (review H1: a mirrored screen); the minutes stay as they are');
+  { const ia = await A(t => { const n = window.__all.sitName(window.__all.sitStudent(window.__all.sitTicket(t))); return [...document.querySelectorAll('.skLive tbody tr')].findIndex(r => r.innerText.includes(n)); }, tA.tid);
+    await p.click(`.skLive tbody tr:nth-child(${ia + 1}) [data-skmore]`); await T.idle(250); const mh = await T.text('#modal .body p'); await p.click('#mCancel'); await T.idle(150);
+    check(/Time and a half/.test(mh), 'it shows in the row\'s More sheet: ' + mh); }
   check(/out of time/.test(lt1), 'what needs a look (a student at zero time)');
   const boardReqs0 = T.sent.filter(x => /\/api\/tally\/board$/.test(x.url)).length; await T.idle(5600); const boardReqs1 = T.sent.filter(x => /\/api\/tally\/board$/.test(x.url)).length;
   check(boardReqs1 - boardReqs0 >= 1 && boardReqs1 - boardReqs0 <= 2, 'the board is asked every 5 s while Live is open (' + (boardReqs1 - boardReqs0) + ' in 5.6 s)');
@@ -252,7 +259,7 @@ if (require.main === module) (async () => {
   await T.idle(5200);
   check(/Kept/.test(await T.text('.skLive')), 'the board shows them Kept');
   await act(nmQ, 'final'); st = await T.state(); check(st.tests.find(x => x.ticket === tQ.tid).status === 'finished' && st.acts.slice(-1)[0].act === 'final', 'Make final: the kept test is graded as it stands');
-  const lt2 = await T.text('.skLive'); check(/4-99/.test(lt2), 'a row whose ticket Tally does not know is shown by its tag');
+  const lt2 = await T.text('.skLive'); check(/Z-42/.test(lt2), 'a row whose ticket Tally does not know is shown by its tag');
   // keep it again for the continue tickets below
   await T.view('tickets'); await T.idle(300);
   const bq0 = T.sent.filter(x => /\/api\/tally\/board$/.test(x.url)).length; await T.idle(6000);
@@ -268,7 +275,7 @@ if (require.main === module) (async () => {
   X = await T.sit(); const keptA = Object.values(X.kept).find(k => k.tid === tA.tid), keptK = Object.values(X.kept).find(k => k.tid === tK.tid);
   await p.click(`[data-skcont="${keptA.id}"]`); await T.idle(1800);
   X = await T.sit(); const cA = Object.values(X.tickets).find(t => t.cont === keptA.id);
-  check(!!cA && cA.student.n === alex && cA.mult === 150 && cA.state === 'sent' && !cA.log.some(e => e[2] === 'override'), 'the continue ticket names the kept test (cont), same student and time setting, on the site, no override');
+  check(!!cA && cA.student.n === alex && cA.mult === 150 && cA.tag === tA.tag && cA.state === 'sent' && !cA.log.some(e => e[2] === 'override'), 'the continue ticket names the kept test (cont), same student and time setting, on the site, no override');
   await p.click(`[data-skcont="${keptK.id}"]`); await T.yes(); await T.idle(1800);
   X = await T.sit(); const cK = Object.values(X.tickets).find(t => t.cont === keptK.id);
   check(!!cK && cK.log.some(e => e[2] === 'override' && /continue ticket/.test(e[1])), 'for a student with no extra time it is an override, logged');
@@ -278,7 +285,7 @@ if (require.main === module) (async () => {
   // the two parts of 5th Period's first student, Rohan's three retakes' first, and the continued test
   X = await T.sit(); const q1s = q1n, q2s = q2n;
   await T.ctl('/__ctl/sit/start', { tid: q1s.tid }); await T.ctl('/__ctl/sit/finish', { tid: q1s.tid, points: 15, of: 30 });
-  await T.ctl('/__ctl/sit/start', { tid: q2s.tid }); await T.ctl('/__ctl/sit/finish', { tid: q2s.tid, points: 8, of: 10, unreached: 2 });
+  await T.ctl('/__ctl/sit/start', { tid: q2s.tid }); await T.ctl('/__ctl/sit/finish', { tid: q2s.tid, points: 8, of: 10, unreached: 2, ended: 'teacher' });
   const others5 = p1.filter(t => t.student.n !== q1.student.n).slice(0, 2); for (const t of others5) { await T.ctl('/__ctl/sit/start', { tid: t.tid }); await T.ctl('/__ctl/sit/finish', { tid: t.tid, points: 20, of: 30 }); }
   for (const t of [tP]) await T.ctl('/__ctl/sit/finish', { tid: t.tid, points: 30, of: 40 });
   await A(() => window.__all.sitRecords(true)); await T.idle(2500);
@@ -293,6 +300,7 @@ if (require.main === module) (async () => {
   check(/ticket/.test(rowTxt), 'placed by the ticket (no Google Form, no typed name)');
   check(/1 part to come/.test(res5), 'a student with only Part 1 so far shows the part to come');
   check(!/Two tests|two tests/i.test(await T.text('.xtFlags')), 'two parts are not "two tests"');
+  { const fx = await T.text('.xtFlags'); check(/ended before they handed it in/.test(fx) && /2 questions never reached earn nothing/.test(fx) && /can.t be reopened/.test(fx) && !/in the cockpit/.test(fx), 'Things to look at, for a ticket test you ended: what applies (it stands, or a retake ticket), never "open it again in the cockpit" (review L4)'); }
   await T.shot('t14-results-parts');
   await p.click('#xtCopy'); await T.idle(800); check(/2 students with a part still to come left blank/.test(await T.text('#toast')) && /1 with a score/.test(await T.text('#toast')), 'Copy scores gives the whole of a test in parts, and leaves blank a student with a part still to come: ' + (await T.text('#toast')).slice(0, 140));
   const placed = await A(() => Object.values(window.__all.examS().recs).filter(e => e.who && e.who.how === 'ticket').length);

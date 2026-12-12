@@ -2366,7 +2366,7 @@ the tickets body and the board rows, `parts` is the count). I found the `parts` 
 - `students.js`: the student's page has a "Tests on the site" section (`sitProfileSection` / `sitProfileWire`).
 - `app.js`: `state.sit = cleanSit(state.sit)` in `migrate()`; the splice marker. `app.html`: CSS under "Tickets"; the head comment.
 - `build.py`: splices tickets.js. `README.md`: Tickets and the network line.
-- Tests: `tests/sit-core.js` (Node, 52), `tests/sit-e2e.js` (Chromium, 95), `tests/sit-real.js` (the real engine under wrangler dev, 22, on request), `tests/sit-privacy.js` (the audit + its own 14 checks),
+- Tests: `tests/sit-core.js` (Node, 65), `tests/sit-e2e.js` (Chromium, 100), `tests/sit-real.js` (the real engine under wrangler dev, 22, on request), `tests/sit-privacy.js` (the audit + its own 14 checks),
   `tests/exam/sit.js` (the stand-in for every `/api/tally/` address, mounted by `tests/exam/site.js`).
 
 ### The data model (`state.sit`, Full save only)
@@ -2389,12 +2389,19 @@ one, else `sec\u0001name`; Standard is no entry.
   cv}]}` (sit.js `catalog()`), which `readCatalog` takes, with `{courses: [{course, units}]}` and the obvious variants. The last catalog seen is kept in `state.sit.catalog` (it
   holds nothing about a student) so tickets can be made with no connection; the screens say which day's it is. With none ever seen:
   "Tally needs the site's list of tests once" (no typed-in fallback).
-- **Codes**: unique among every ticket Tally holds (void and used too). 128 × 128 × 100 = 1.6 million codes. Words: nature, color and
+- **Codes**: unique among every ticket Tally holds (void and used too). The two digits are each 2–9 (the fresh-eyes review, L5: in DM
+  Sans a 0 reads as an O and a 1 as an l), each drawn evenly from the eight: 128 × 128 × 64 = 1,048,576 codes. A code made before
+  (with a 0 or 1) still loads and works: the tid is the same function of any code. Words: nature, color and
   weather words, then animals; no animal used as an insult (pig, cow, rat, whale, hippo, sloth, skunk, donkey, weasel, toad, shrimp,
   chicken, turkey, worm, slug, mole), none with a crude second meaning (beaver, cougar, booby), none easily misspelled (desert/dessert,
   arctic, giraffe, raccoon, prairie, glacier); the list check is in sit-core.
-- **Tag**: `per-NN`: `per` is the class's period as Class lists reads it (`classListPeriod`: its own, else the one number in its name);
-  NN the student's place in the class roster sorted by plain name (two digits). No period → just `NN`. Pinned on the ticket when made.
+- **Tag** (changed after the fresh-eyes review, H1, 12 Dec 2026: the first build numbered the roster alphabetically, so 4-01 was the
+  first surname): `per-NN`, `per` the class's period as Class lists reads it (`classListPeriod`: its own, else the one number in its
+  name), NN a random number 10–99 (`ExamCore.drawTags`, a fair shuffle) different for every ticket of that period in one Make; the
+  numbers the period's live tickets (and kept tests) hold now are used only after every other one, so the board rarely shows one tag
+  twice; past 90 tickets of one period in one Make, 100–999. A later part shares its Part 1's tag (the site's check needs it); a
+  continue ticket keeps the kept ticket's tag and period (`sitContinue`, no roster lookup); New code and a dup's new code keep the tag.
+  No period → just `NN`. Pinned on the ticket when made.
 - **The printed name**: first name (or the nickname Seating has) and as much of the last name as tells two of the class apart
   ("Bobby R.", the mockup; `sitShortName`, the same rule as Class lists).
 - **Batch**: 12 random hex characters for each Make (the contract does not shape it). One PUT per batch, 400 at most a request; parts
@@ -2432,8 +2439,13 @@ one, else `sec\u0001name`; Standard is no entry.
   only **Continue anyway**, which asks and logs an override. A continue ticket keeps the original's kind, part and time setting.
 - **Live**: every 5 s while the view is open and the window visible (stopped on leaving the view or hiding the window). Row: name and tag
   (or the tag alone, or "no tag" after the close), the assessment, "question N of M" (`cur` when it is a number, else `front`), minutes
-  left, times away, the state and what needs a look. Hold / Resume / Make final on the row; More: add time (1–120 min), move, keep or
+  left, times away, the state and what needs a look; never the time setting (review H1: a mirrored screen), which shows in the row's
+  More sheet beside the test's name (and not under Hide names). Hold / Resume / Make final on the row; More: add time (1–120 min), move, keep or
   don't keep, end. End and Make final ask first. Each act is logged in `state.sit.acts` with its time and tid.
+- **Things to look at for a ticket test** (review L4): a ticket test's record is final, so a test that ended itself (End after N),
+  was ended by him or by the 4:15 close (the new flag `day`, "Ended at 4:15") says how many questions were never reached and that it
+  can't be reopened: the score stands, or he gives a retake ticket. A test with extra time left was kept, not ended: it is not a record
+  yet and goes on with a continue ticket from Tests › Tickets. A test of the old engine (v: 1) still says to open it again in the cockpit.
 - **Overrides per student** (their page): the tickets made against his retake rule, continue tickets without time left, Tally's row
   actions on their tickets, and the record's `acts` (those already in Tally's log are not listed twice).
 - **Retake suggestions**: a unit test of this course scored under 70 % (a checked record of the unit test, or a Focus column named like
@@ -2496,6 +2508,9 @@ page ending between two finish times), the after/cont rules.
 - The tablet (`content://`) was not tried.
 - The live view with 30+ rows at once was not measured for speed.
 - Tickets do not show on the Overview or the Students list; a student's tickets are on their page.
+- **Later, Tally's: individual analytics** (Croix, 12 Dec: *"as for the advanced analytics, tally should handle that. I mean individual
+  analytics"*): each student by question and skill, first try against retake, time per question, the skills to work on before a retake,
+  from the records Tally already opens. The site keeps only nameless question and test counts (its own `sit_qstat` / `sit_tstat`).
 
 ## Weekly routine
 

@@ -60,8 +60,10 @@ function sitMultOf(sec, n) { const w = sitWho(sec, n), T = sitS().time; return T
 function sitSetMult(sec, n, m) { const w = sitWho(sec, n), T = sitS().time; delete T[sec + '\u0001' + n]; delete T[sitTimeKey(w)]; if (m === 150 || m === 200) T[sitTimeKey(w)] = m; save(); }
 // the period: the class's own, else the one number in its name (as Class lists reads it)
 const sitPer = sec => { const p = classListPeriod(sec); return p == null ? '' : String(p); };
-// "6-03": the period and the student's place in the roster's alphabetical order, two digits; never a name or part of one
-function sitTag(sec, n) { const list = classStudents(sec).slice().sort((a, b) => norm(a).localeCompare(norm(b)) || a.localeCompare(b)); const i = list.indexOf(n); const num = String(i < 0 ? list.length + 1 : i + 1).padStart(2, '0'); const p = sitPer(sec); return p ? p + '-' + num : num; }
+// the tag (the fresh-eyes review, H1, 12 Dec 2026): the period and a random number 10-99 (ExamCore.drawTags), different for every
+// ticket of the period in one Make; a later part shares its Part 1's tag (the site checks it) and a continue ticket keeps the kept
+// ticket's. Never a roster place, never a name or part of one. The numbers the period's live tickets hold are used last.
+const sitTagNum = (t, per) => { const m = new RegExp('^' + (per ? per.replace(/[^A-Za-z0-9]/g, '') + '-' : '') + '(\\d{2,3})$').exec(t.tag || ''); return m ? +m[1] : null; };
 // the name a ticket prints: first name (or what they go by) and as much of the last name as tells them apart in the class ("Bobby R.")
 function sitShortName(sec, n) {
   if (typeof sec === 'string') sec = state.sections[sec];
@@ -82,13 +84,18 @@ async function sitNewCode() { const have = new Set(sitAll().map(t => t.code)); f
    scope, scopeName, kind, parts, cut, cont, mult, override (words, when his rule did not clear it)} → the tickets made */
 async function sitMake(reqs, batch) {
   const X = sitS(), made = [], now = sitIso(); batch = batch || sitBatch();
+  // one random number a request (its parts share it), drawn for each period, those its live tickets hold now last
+  const per = q => q.per != null ? q.per : state.sections[q.who.sec] ? sitPer(state.sections[q.who.sec]) : '';
+  const tagOf = new Map(), byPer = new Map(); reqs.forEach(q => { if (q.tag) return; const p = per(q); if (!byPer.has(p)) byPer.set(p, []); byPer.get(p).push(q); });
+  for (const [p, qs] of byPer) { const held = sitAll().filter(t => (sitLive(t) || Object.values(X.kept).some(k => k.tid === t.tid)) && t.per === p).map(t => sitTagNum(t, p)).filter(v => v != null);
+    const nums = EX().drawTags(qs.length, held, sitRand); qs.forEach((q, i) => tagOf.set(q, (p ? p + '-' : '') + nums[i])); }
   for (const q of reqs) {
     const sec = state.sections[q.who.sec]; if (!sec) continue; const who = sitWho(q.who.sec, q.who.n);
     const n = q.parts ? q.parts : 1; let prev = null;
     for (let k = 1; k <= n; k++) {
       const { code, tid } = await sitNewCode();
       const t = { code, tid, student: who, course: q.course, unit: q.unit, scope: q.scope || '', scopeName: q.scopeName || '', kind: q.kind, part: q.parts ? k : 0, parts: q.parts || 0, cut: q.parts ? q.cut.slice() : [],
-        mult: q.mult || sitMultOf(who.sec, who.n), tag: sitTag(sec, who.n), per: sitPer(sec), batch, made: now, state: 'made', after: prev, cont: q.cont || null, printed: null, out: null, bad: null, unvoided: false,
+        mult: q.mult || sitMultOf(who.sec, who.n), tag: q.tag || tagOf.get(q), per: per(q), batch, made: now, state: 'made', after: prev, cont: q.cont || null, printed: null, out: null, bad: null, unvoided: false,
         log: [[now, 'Made' + (q.cont ? ' (continues a kept test)' : '')]].concat(q.override ? [[now, 'Override: ' + q.override, 'override']] : []) };
       X.tickets[tid] = t; made.push(t); prev = tid;
     }
@@ -383,7 +390,7 @@ async function sitContinue(id) {
   const k = sitS().kept[id]; const t = k && k.tid && sitTicket(k.tid); if (!t) return; const w = sitStudent(t); if (!w) { toast('That student is no longer on a roster.', true); return; }
   const ok = t.mult > 100 && (k.left || 0) > 0; let override = null;
   if (!ok) { if (!await ask(`${sitName(w)}'s time setting is ${SIT_MULT[t.mult]}${(k.left || 0) > 0 ? '' : ' and no time is left'}. Make a continue ticket anyway? It is noted as an override.`, 'Make it')) return; override = 'continue ticket without extra time left'; }
-  const made = await sitMake([{ who: w, course: t.course, unit: t.unit, scope: t.scope, scopeName: t.scopeName, kind: t.kind, parts: 0, cut: [], cont: id, mult: t.mult, override, ...(t.parts ? {} : {}) }]);
+  const made = await sitMake([{ who: w, course: t.course, unit: t.unit, scope: t.scope, scopeName: t.scopeName, kind: t.kind, parts: 0, cut: [], cont: id, mult: t.mult, tag: t.tag, per: t.per, override }]);
   made.forEach(m => { if (t.parts) { m.part = t.part; m.parts = t.parts; m.cut = t.cut.slice(); } }); save();
   if (sitConnected()) await sitSend(made); render(); toast('Continue ticket made: print it from the list.', false, 5000);
 }
@@ -498,7 +505,7 @@ function sitPaintLive() {
       const q = r.status === 'new' ? '' : `${r.cur != null && typeof r.cur === 'number' ? r.cur : r.front ?? '?'} of ${r.total ?? '?'}`;
       const look = r.look.length ? `<small class="skLook">${esc(r.look.map(x => SIT_LOOKW[x]).join(', '))}</small>` : '';
       const main = !r.id ? '' : r.status === 'open' ? `<button class="pill small pale" data-skact="${i}" data-a="hold">Hold</button>` : r.status === 'held' ? `<button class="pill small" data-skact="${i}" data-a="resume">Resume</button>` : r.status === 'kept' ? `<button class="pill small pale" data-skact="${i}" data-a="final">Make final</button>` : '';
-      return `<tr class="${r.look.length ? 'look' : ''}"><td class="stu">${nm}</td><td>${esc(line)}${t && t.mult !== 100 && !H ? `<small class="xtHow">${esc(SIT_MULT[t.mult].toLowerCase())}</small>` : ''}</td><td class="num">${esc(q)}</td><td class="num ${r.look.includes('time') ? 'away' : ''}">${['open', 'held', 'kept'].includes(r.status) ? esc(mins(r.left)) : ''}</td><td class="num ${r.away ? 'away' : ''}">${r.status === 'new' ? '' : r.away ?? 0}</td><td><span class="skState st-${r.status}">${esc(SIT_STW[r.status])}</span>${r.keep ? ' <small class="xtHow">keep</small>' : ''}${look}</td><td class="skActs1"><span class="skRowBtns">${main}${r.id && ['open', 'held', 'kept'].includes(r.status) ? `<button class="linkbtn" data-skmore="${i}" aria-label="More for ${esc(w ? sitName(w) : r.tag || 'this test')}">More</button>` : ''}</span></td></tr>`; }).join('')}</tbody></table>
+      return `<tr class="${r.look.length ? 'look' : ''}"><td class="stu">${nm}</td><td>${esc(line)}</td><td class="num">${esc(q)}</td><td class="num ${r.look.includes('time') ? 'away' : ''}">${['open', 'held', 'kept'].includes(r.status) ? esc(mins(r.left)) : ''}</td><td class="num ${r.away ? 'away' : ''}">${r.status === 'new' ? '' : r.away ?? 0}</td><td><span class="skState st-${r.status}">${esc(SIT_STW[r.status])}</span>${r.keep ? ' <small class="xtHow">keep</small>' : ''}${look}</td><td class="skActs1"><span class="skRowBtns">${main}${r.id && ['open', 'held', 'kept'].includes(r.status) ? `<button class="linkbtn" data-skmore="${i}" aria-label="More for ${esc(w ? sitName(w) : r.tag || 'this test')}">More</button>` : ''}</span></td></tr>`; }).join('')}</tbody></table>
       <p class="ghint">From the site at ${esc(EX().hm(sitBoardAt))}; it refreshes every 5 seconds while this is open.</p></section>` : `<div class="gempty xtEmpty"><h3>Nobody is testing</h3><p>Start a sitting in the cockpit (Tests › Run a test); the room shows here.</p></div>`}`;
   el.querySelectorAll('[data-skact]').forEach(b => b.onclick = async () => { const r = rows[+b.dataset.skact]; if (b.dataset.a === 'final' && !await ask(`Make this kept test final as it stands? Questions never reached earn nothing.`, 'Make final')) return; sitRowAct(r, b.dataset.a); });
   el.querySelectorAll('[data-skmore]').forEach(b => b.onclick = () => sitRowMore(rows[+b.dataset.skmore]));
@@ -507,7 +514,7 @@ function sitRowMore(r) {
   const m = $('#modal'); m.classList.remove('hidden'); m.classList.add('private'); const t = r.tid && sitTicket(r.tid); const w = t && (sitStudent(t) || t.student);
   const acts = r.status === 'open' ? ['hold', 'time', 'move', r.keep ? 'unkeep' : 'keep', 'end'] : r.status === 'held' ? ['resume', 'time', 'move', r.keep ? 'unkeep' : 'keep', 'end'] : ['final', 'time', 'move', 'unkeep'];
   const W = { hold: 'Hold', resume: 'Resume', time: 'Add time', move: 'Let it move to another device', keep: 'Keep (goes on with a continue ticket)', unkeep: 'Don\'t keep', end: 'End the test', final: 'Make final as it stands' };
-  m.innerHTML = `<div class="panel narrow"><header><h2>${esc(w ? sitName(w) : r.tag || 'This test')}</h2><button id="mClose" aria-label="Close">×</button></header><div class="body one"><p>${esc(t ? EX().ticketLine(t, t.scopeName) : r.name)} · ${esc(SIT_STW[r.status])}</p>
+  m.innerHTML = `<div class="panel narrow"><header><h2>${esc(w ? sitName(w) : r.tag || 'This test')}</h2><button id="mClose" aria-label="Close">×</button></header><div class="body one"><p>${esc(t ? EX().ticketLine(t, t.scopeName) : r.name)} · ${esc(SIT_STW[r.status])}${t && t.mult !== 100 && !sitMasked() ? ' · ' + esc(SIT_MULT[t.mult]) : ''}</p>
     <div class="skActs">${acts.map(a => `<button class="pill ${a === 'end' || a === 'final' ? '' : 'pale'}" data-a="${a}">${W[a]}</button>`).join('')}</div>
     <div class="skMins hidden" id="skMins"><label for="skMinsIn">Minutes</label><input id="skMinsIn" type="number" min="1" max="120" value="5"><button class="pill small" id="skMinsGo">Add</button></div>
     <div class="rp-actions"><button class="pill pale" id="mCancel">Cancel</button></div></div></div>`;

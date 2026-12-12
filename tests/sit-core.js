@@ -7,7 +7,8 @@ let fails = 0, passes = 0; const check = (c, m) => { console.log((c ? 'PASS ' : 
 (async () => {
   /* the tid: SHA-256 of "sit-ticket|" + norm(code), the first 16 hex characters (vectors computed with Node's own SHA-256) */
   const V = [['maple-otter-42', 'maple-otter-42', '51793808b41e3971'], ['  Maple Otter 42 ', 'maple-otter-42', '51793808b41e3971'], ['MAPLE_otter--42!', 'maple-otter-42', '51793808b41e3971'],
-    ['cedar-puffin-08', 'cedar-puffin-08', '292f2a9df5b037c8'], ['river-falcon-17', 'river-falcon-17', 'fa4743d037ed7575'], ['', '', '9de194ac72d68cf8']];
+    ['cedar-puffin-38', 'cedar-puffin-38', 'e4b4b89488cf88db'], ['river-falcon-57', 'river-falcon-57', '1ae75ebe4e2adf42'], ['Lunar Ferret 29', 'lunar-ferret-29', 'eb0dc17b11276fc5'], ['', '', '9de194ac72d68cf8'],
+    ['cedar-puffin-08', 'cedar-puffin-08', '292f2a9df5b037c8']];   // the last: a code made before the digits were 2-9 still hashes the same (its ticket stays good)
   for (const [c, n, t] of V) { check(E.sitNorm(c) === n, `norm(${JSON.stringify(c)}) = "${n}"`); check(await E.sitTid(c) === t, `tid(${JSON.stringify(c)}) = ${t}`); }
   const ref = c => nodeCrypto.createHash('sha256').update('sit-ticket|' + E.sitNorm(c)).digest('hex').slice(0, 16);
   let agree = true; for (let i = 0; i < 300; i++) { const c = E.sitCode(k => nodeCrypto.randomBytes(k)); if (await E.sitTid(c) !== ref(c)) agree = false; } check(agree, 'tid agrees with an independent SHA-256 for 300 random codes');
@@ -25,14 +26,27 @@ let fails = 0, passes = 0; const check = (c, m) => { console.log((c ? 'PASS ' : 
 
   /* the code: two words and two digits, every word and digit pair reachable, unbiased */
   let r = 0; const fixed = k => { const b = new Uint8Array(k); for (let i = 0; i < k; i++) b[i] = (r++ * 37) & 255; return b; };
-  const c1 = E.sitCode(fixed); check(/^[a-z]{3,7}-[a-z]{3,7}-\d\d$/.test(c1) && E.sitIsCode(c1), 'a code is word-word-dd and reads as a ticket\'s: ' + c1);
-  check(!E.sitIsCode('maple-otter-4') && !E.sitIsCode('maple-maple-42') && E.sitIsCode('Maple Otter 42'), 'sitIsCode takes only list words and two digits (case and separators forgiven)');
+  const c1 = E.sitCode(fixed); check(/^[a-z]{3,7}-[a-z]{3,7}-[2-9]{2}$/.test(c1) && E.sitIsCode(c1), 'a code is word-word-dd, each digit 2-9, and reads as a ticket\'s: ' + c1);
+  check(!E.sitIsCode('maple-otter-4') && !E.sitIsCode('maple-maple-42') && E.sitIsCode('Maple Otter 42') && !E.sitIsCode('lunar-ferret-00') && !E.sitIsCode('maple-otter-41') && !E.sitIsCode('maple-otter-10'), 'sitIsCode takes only list words and two digits 2-9 (case and separators forgiven); no 0 or 1 (review L5: 0 reads as O, 1 as l)');
+  { const tally = { a: {}, b: {} }; for (let i = 0; i < 40000; i++) { const d = E.sitCode(k => nodeCrypto.randomBytes(k)).slice(-2); tally.a[d[0]] = (tally.a[d[0]] || 0) + 1; tally.b[d[1]] = (tally.b[d[1]] || 0) + 1; }
+    const ks = o => Object.keys(o).sort().join(''), sp = o => Math.max(...Object.values(o)) / Math.min(...Object.values(o));
+    check(ks(tally.a) === '23456789' && ks(tally.b) === '23456789' && sp(tally.a) < 1.08 && sp(tally.b) < 1.08, 'in 40,000 codes each digit is 2-9 only and each of the eight comes up evenly (' + Math.min(...Object.values(tally.a)) + '–' + Math.max(...Object.values(tally.a)) + ', ' + Math.min(...Object.values(tally.b)) + '–' + Math.max(...Object.values(tally.b)) + ')'); }
   // evenly: a draw at or past the largest multiple of n is drawn again
   let q = [[255, 255, 255, 255], [0, 0, 0, 205]]; const seq = k => Uint8Array.from(q.shift());
   check(E.evenly(100, seq) === 5 && q.length === 0, 'a 32-bit draw past the last whole multiple of n is thrown away and drawn again');
   const counts = new Array(10).fill(0); for (let i = 0; i < 50000; i++) counts[E.evenly(10, k => nodeCrypto.randomBytes(k))]++;
   check(Math.max(...counts) / Math.min(...counts) < 1.08, 'draws are even (50,000 draws of 10: ' + Math.min(...counts) + '–' + Math.max(...counts) + ')');
   const seen = new Set(); for (let i = 0; i < 2000; i++) seen.add(E.sitCode(k => nodeCrypto.randomBytes(k))); check(seen.size > 1990, '2,000 codes: almost all different (' + seen.size + '); Tally re-draws any it holds');
+
+  /* tags (review H1): a random number 10-99, different for every ticket of the period in one Make, never a roster place */
+  const R = k => nodeCrypto.randomBytes(k); const d1 = E.drawTags(28, [], R);
+  check(d1.length === 28 && new Set(d1).size === 28 && d1.every(n => Number.isInteger(n) && n >= 10 && n <= 99), '28 tags: 28 different numbers from 10 to 99');
+  const held = Array.from({ length: 50 }, (_, i) => 10 + i * 1); const d2 = E.drawTags(40, held, R);
+  check(d2.every(n => !held.includes(n)) && new Set(d2).size === 40, 'the numbers the period\'s live tickets hold are left for last (40 drawn, 50 held: none of the held)');
+  const d3 = E.drawTags(60, held, R); check(new Set(d3).size === 60 && d3.slice(0, 40).every(n => !held.includes(n)) && d3.slice(40).every(n => held.includes(n)), 'past the free ones, held numbers come next, still never twice in one Make');
+  const d4 = E.drawTags(120, [], R); check(new Set(d4).size === 120 && d4.slice(0, 90).every(n => n <= 99) && d4.slice(90).every(n => n >= 100 && n <= 999), 'past 90 in one Make: 100-999, still all different');
+  { const first = {}; for (let i = 0; i < 18000; i++) { const n = E.drawTags(3, [], R)[0]; first[n] = (first[n] || 0) + 1; } const v = Object.values(first);
+    check(Object.keys(first).length === 90 && Math.max(...v) / Math.min(...v) < 1.6, 'every number 10-99 is as likely as any other (18,000 draws: ' + Math.min(...v) + '–' + Math.max(...v) + ' each)'); }
 
   /* the catalog, in the contract's words and its likely layouts */
   const CAT = require('./exam/sit.js').CATALOG; const c = E.readCatalog({ on: true, now: 5, ...CAT });
@@ -88,5 +102,11 @@ let fails = 0, passes = 0; const check = (c, m) => { console.log((c ? 'PASS ' : 
   check(fl([rec('A1', 1, 5), rec('A2', 2, 6)]).length === 0, 'Part 1 and Part 2 of one student are not "two tests"');
   check(fl([rec('A1', 1, 5), rec('A3', 1, 7)]).length === 1 && fl([rec('A1', 1, 5), rec('A3', 1, 7)])[0].part === 1, 'two records of the same part are, and the flag names the part');
   check(fl([rec('A1', 0, 5), rec('A3', 0, 7)]).length === 1, 'two whole tests still are');
+  /* Things to look at for a ticket test that ended (review L4): nothing reopens it in the cockpit */
+  const ended = (v, how, unr) => E.flags({ sec: 's4', course: 'm7', unit: 10, scope: '', kind: '', rows: [], recs: [{ ...rec('B1', 0, 5), v, ended: how, unreached: unr, awayN: 3, rule: { leave: 'end', after: 3 } }], fails: {}, picks: {} }).filter(f => f.code === 'B1' && ['left', 'teacher', 'day', 'time'].includes(f.kind));
+  const t2 = ended(2, 'teacher', 2)[0], l2 = ended(2, 'left', 1)[0], y2 = ended(2, 'day', 0)[0], t1 = ended(1, 'teacher', null)[0];
+  check(t2 && !/cockpit/.test(t2.todo) && /can't be reopened/.test(t2.todo) && /retake ticket/.test(t2.todo) && /2 questions never reached earn nothing/.test(t2.todo) && /ended before they handed it in/.test(t2.text), 'a ticket test you ended: no "open it again in the cockpit"; what applies: it stands or a retake ticket; the questions never reached said');
+  check(l2 && !/cockpit/.test(l2.todo) && /1 question never reached earns nothing/.test(l2.todo) && y2 && y2.kind === 'day' && /4:15/.test(y2.text) && !/never reached/.test(y2.todo), 'the same for one that ended itself (End after N) and one the 4:15 close ended');
+  check(t1 && /open the test again in the cockpit/.test(t1.todo) && !ended(1, 'day', null).length, 'a test of the old engine (v: 1) still says to open it again in the cockpit, as it can be');
   console.log(fails ? `\n${fails} FAILED (${passes} passed)` : `\nALL PASS (${passes})`); process.exitCode = fails ? 1 : 0;
 })().catch(e => { console.error(e); process.exit(1); });

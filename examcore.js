@@ -550,8 +550,12 @@ function flags(c) {
     push({ kind: 'twice', level: 'warn', names: [n], part: l[0].parts ? l[0].part : 0, uniq: l.map(function (x) { return x.code; }).sort().join(','), codes: l.map(function (x) { return x.code; }), text: shownName(n) + ' has ' + l.length + ' tests for ' + testName(c.course, c.unit, c.scope, c.scopeName, c.kind) + (l[0].parts ? ' Part ' + l[0].part : '') + ' (' + l.map(function (x) { return hm(x.started) + '–' + hm(x.finished) + (x.points != null ? ', ' + x.points + ' / ' + x.of : ''); }).join('; ') + ').',
       todo: 'Each was a separate sitting on the site. Choose the one that counts; the other stays in Tally, marked. If one isn\'t theirs, open it and press Not theirs.' }); });
   mineRecs.filter(here).forEach(function (x) {
+    /* a ticket test (a v: 2 record) that ended is final: nothing reopens it in the cockpit (the fresh-eyes review, L4). A test with
+       extra time left was kept instead, and goes on with a continue ticket (Tests › Tickets); it is not a record yet. */
+    var fin = x.v === 2, unr = fin && x.unreached > 0 ? ' ' + (x.unreached === 1 ? '1 question' : x.unreached + ' questions') + ' never reached earn' + (x.unreached === 1 ? 's' : '') + ' nothing.' : '';
+    var stands = 'It can\'t be reopened: decide whether the score stands, or give a retake ticket (Tests › Tickets).';
     if (x.ended === 'left') push({ kind: 'left', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test ended itself: they left it ' + (x.after || x.awayN || 'too many') + ' times.',
-      todo: 'The score is what was answered when it ended. Open the test to see when and for how long; then decide whether it stands or they sit it again (open the test again in the cockpit).' });
+      todo: fin ? 'The score is what was answered when it ended.' + unr + ' Open the test to see when and for how long. ' + stands : 'The score is what was answered when it ended. Open the test to see when and for how long; then decide whether it stands or they sit it again (open the test again in the cockpit).' });
     var so = outsidePeriod(x.started, c.period), fo = outsidePeriod(x.finished, c.period);
     if (so || fo) push({ kind: 'period', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + (so && fo ? ' took it ' + hm(x.started) + '–' + hm(x.finished) : so ? ' started at ' + hm(x.started) : ' finished at ' + hm(x.finished)) + ', outside the class period (' + hp(c.period.from) + '–' + hp(c.period.to) + ').',
       todo: 'Times are the site\'s clock. If it wasn\'t a make-up you allowed, open the test and look at its timeline.' });
@@ -559,10 +563,12 @@ function flags(c) {
     if (r && aw != null && r.after != null && ((r.leave === 'lock' && aw > r.after && !x.unlocks) || (r.leave === 'end' && aw >= r.after && x.ended !== 'left')))
       push({ kind: 'rule', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + ' left the test ' + aw + ' times under ' + (r.leave === 'lock' ? 'Lock after ' + r.after + ' and was never unlocked' : 'End after ' + r.after + ' and the test did not end') + ': the page on that device did not ' + (r.leave === 'lock' ? 'lock' : 'end the test') + '.',
         todo: 'Open the test and look at each time away, then talk to the student.' });
-    if (x.ended === 'teacher') push({ kind: 'teacher', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test did not finish: the site closed it with what was saved when the test closed.',
-      todo: 'The score counts only the answers saved before then. Decide whether it stands, or open the test again in the cockpit for them to finish.' });
+    if (x.ended === 'teacher') push({ kind: 'teacher', level: 'warn', code: x.code, names: [x.n], text: fin ? shownName(x.n) + '\'s test was ended before they handed it in.' : shownName(x.n) + '\'s test did not finish: the site closed it with what was saved when the test closed.',
+      todo: fin ? 'The site graded what was answered.' + unr + ' ' + stands : 'The score counts only the answers saved before then. Decide whether it stands, or open the test again in the cockpit for them to finish.' });
+    if (fin && x.ended === 'day') push({ kind: 'day', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test was still open at 4:15 pm: the site ended it.',
+      todo: 'The site graded what was answered.' + unr + ' ' + stands });
     if (x.ended === 'time') push({ kind: 'time', level: 'warn', code: x.code, names: [x.n], text: shownName(x.n) + '\'s test ran out of time' + (x.limit ? ' (' + x.limit + ' minutes allowed)' : '') + ': the site closed it with what was saved.',
-      todo: 'The score counts only the answers saved before the time ran out. Decide whether it stands, or let them finish another time (open the test again in the cockpit).' });
+      todo: fin ? 'The site graded what was answered.' + unr + ' ' + stands : 'The score counts only the answers saved before the time ran out. Decide whether it stands, or let them finish another time (open the test again in the cockpit).' });
   });
   // against the rest of the class (one class, one test, one day). Only against a clear majority: a group (the same opening,
   // else starts within half an hour of each other) holding at least 60% of the class's records. Two real sittings are one
@@ -653,10 +659,24 @@ function sitTid(code) { var C = (typeof globalThis !== 'undefined' ? globalThis 
 /* one number below n, evenly, from rand(k) → k random bytes (crypto.getRandomValues in the page): a 32-bit draw is taken only
    when it is below the largest multiple of n, so no remainder favors the small numbers */
 function evenly(n, rand) { var lim = Math.floor(4294967296 / n) * n; for (var t = 0; t < 1000; t++) { var b = rand(4), v = ((b[0] << 24) >>> 0) + (b[1] << 16) + (b[2] << 8) + b[3]; if (v < lim) return v % n; } throw new Error('random source'); }
-function sitCode(rand) { var d = evenly(100, rand); return WORDS1[evenly(WORDS1.length, rand)] + '-' + WORDS2[evenly(WORDS2.length, rand)] + '-' + (d < 10 ? '0' : '') + d; }
+/* the two digits are each 2-9 (the fresh-eyes review, L5, 12 Dec 2026: in DM Sans a 0 reads as an O, and a 1 as an l or an I), each
+   drawn evenly from the eight: 128 x 128 x 64 = 1,048,576 codes */
+var DIGITS = '23456789';
+function sitCode(rand) { return WORDS1[evenly(WORDS1.length, rand)] + '-' + WORDS2[evenly(WORDS2.length, rand)] + '-' + DIGITS[evenly(8, rand)] + DIGITS[evenly(8, rand)]; }
 // a code that reads as a ticket's (words from the lists, two digits)
-function sitIsCode(c) { var m = /^([a-z]+)-([a-z]+)-(\d\d)$/.exec(sitNorm(c)); return !!m && WORDS1.indexOf(m[1]) >= 0 && WORDS2.indexOf(m[2]) >= 0; }
+function sitIsCode(c) { var m = /^([a-z]+)-([a-z]+)-([2-9][2-9])$/.exec(sitNorm(c)); return !!m && WORDS1.indexOf(m[1]) >= 0 && WORDS2.indexOf(m[2]) >= 0; }
 
+/* A ticket's tag (the fresh-eyes review, H1, 12 Dec 2026): the period and a random number, never a roster place (4-01 was the first
+   surname). drawTags(n, avoid, rand) → n different numbers 10-99 in random order (a fair shuffle), those in `avoid` (the numbers the
+   period's live tickets hold now) only after every other one; past 90 in one Make, 100-999. */
+function drawTags(n, avoid, rand) {
+  var free = [], held = [], i; avoid = avoid || [];
+  for (i = 10; i <= 99; i++) (avoid.indexOf(i) >= 0 ? held : free).push(i);
+  var shuffle = function (a) { for (var k = a.length - 1; k > 0; k--) { var j = evenly(k + 1, rand), t = a[k]; a[k] = a[j]; a[j] = t; } return a; };
+  var out = shuffle(free).concat(shuffle(held)).slice(0, n);
+  if (out.length < n) { var big = []; for (i = 100; i <= 999; i++) big.push(i); out = out.concat(shuffle(big).slice(0, n - out.length)); }
+  return out;
+}
 /* The catalog (GET /api/tally/catalog): the contract names what is in it (per course and unit: title, sections with title,
    points and questions, lessons with scope and name, kit, cv; the engine's on; the site's time) but not its JSON layout; the
    site answers {on, now, units: [{course, unit, title, sections, lessons, kit, cv}]}. The reader takes that, and
@@ -757,7 +777,7 @@ function ticketLine(t, scopeName) {
 var fmtCode = function (c) { return SEAL.showCode(c); };
 function hm(ms) { if (ms == null) return '?'; var d = new Date(ms); var h = d.getHours(), m = d.getMinutes(); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); }
 
-var api = { sitNorm: sitNorm, sitTid: sitTid, sitCode: sitCode, sitIsCode: sitIsCode, evenly: evenly, WORDS1: WORDS1, WORDS2: WORDS2, readCatalog: readCatalog, proposeCut: proposeCut, cutOk: cutOk, partsOfCut: partsOfCut, TICKET_KEYS: TICKET_KEYS, wireTicket: wireTicket, ticketProblem: ticketProblem, readSent: readSent, badWords: badWords, readBoard: readBoard, ticketLine: ticketLine, kindGroup: kindGroup, TAG_RE: TAG_RE, PER_RE: PER_RE, TID_RE: TID_RE, KINDS: KINDS, acctAgrees: acctAgrees, nameStrength: nameStrength, addrOf: addrOf, acctRank: acctRank, acctReads: acctReads, acctFit: acctFit, acctCands: acctCands, acctLocal: acctLocal, teacherPayload: teacherPayload, teacherLink: teacherLink, b64u: b64u, NICKNAMES: NICKNAMES, osa: osa, rival: rival, COURSES: COURSES, clip: clip, placeAll: placeAll, flags: flags, hm: hm, clock: clock, dur: dur, rowsOf: rowsOf, readWhen: readWhen, readSheet: readSheet, tokens: tokens, partsOf: partsOf, edit: edit, matchName: matchName, nameKey: nameKey,
+var api = { drawTags: drawTags, DIGITS: DIGITS, sitNorm: sitNorm, sitTid: sitTid, sitCode: sitCode, sitIsCode: sitIsCode, evenly: evenly, WORDS1: WORDS1, WORDS2: WORDS2, readCatalog: readCatalog, proposeCut: proposeCut, cutOk: cutOk, partsOfCut: partsOfCut, TICKET_KEYS: TICKET_KEYS, wireTicket: wireTicket, ticketProblem: ticketProblem, readSent: readSent, badWords: badWords, readBoard: readBoard, ticketLine: ticketLine, kindGroup: kindGroup, TAG_RE: TAG_RE, PER_RE: PER_RE, TID_RE: TID_RE, KINDS: KINDS, acctAgrees: acctAgrees, nameStrength: nameStrength, addrOf: addrOf, acctRank: acctRank, acctReads: acctReads, acctFit: acctFit, acctCands: acctCands, acctLocal: acctLocal, teacherPayload: teacherPayload, teacherLink: teacherLink, b64u: b64u, NICKNAMES: NICKNAMES, osa: osa, rival: rival, COURSES: COURSES, clip: clip, placeAll: placeAll, flags: flags, hm: hm, clock: clock, dur: dur, rowsOf: rowsOf, readWhen: readWhen, readSheet: readSheet, tokens: tokens, partsOf: partsOf, edit: edit, matchName: matchName, nameKey: nameKey,
   qOf: qOf, answerText: answerText, keyText: keyText, readRecord: readRecord, courseName: courseName, testName: testName, testFull: testFull, testKey: testKey, sameTest: sameTest, scopeShort: scopeShort, minutes: minutes, outsidePeriod: outsidePeriod, distance: distance, nearCodes: nearCodes };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ExamCore = api;
 })(typeof self !== 'undefined' ? self : this);
