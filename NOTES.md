@@ -2523,6 +2523,9 @@ page ending between two finish times), the after/cont rules.
 - **After the review's five changes to Retakes by score** (b3ac30f): **88 suites · 2,911 passed · 2 failed · 3 crashed · 1 skipped**;
   every older suite exactly as on main; `sit-core.js` 67, `sit-e2e.js` 114, `sit-privacy.js` 14, `sit-retakes.js` 81; `sit-real.js`
   skipped (run on request); `shipped-build.js` 3 of 3 and `python3 build.py --check` clean.
+- **Tick all never ticks one who retook** (the coordinator's one change on review, 12 Dec): `sit-core.js` 67, `sit-e2e.js` 114,
+  `sit-privacy.js` 14, `sit-retakes.js` 84, `shipped-build.js` 3 of 3, `python3 build.py --check` clean. The full `npm test` was not
+  run again for it (one filter; the full run above passed on b3ac30f), as the coordinator asked.
 - The same five fail on main's code too, each run alone as well as in the full run, so they are neither this branch nor the machine's
   load: `conference.js`, `fast-pdf.js` and `round6.js` crash at `page.pdf` ("Page is already being printed": this session's headless
   Chromium after a page has called `print()`, recorded here since 4 Dec); `design-oct23.js` fails its first two checks because it sets
@@ -2566,8 +2569,10 @@ the report of everyone under the cutoff, Print report at any time, Tick all):
     retook the Unit 9 test (72%)", marker `second`, as an override is), and listed with the overrides on the student's page.
   - **cleared** (ticked by default), or what the retake rule wants, in its few words (unticked; ticking one is an **override**, chipped
     and logged as in Retakes). A student who retook and is not cleared shows both, and ticking them logs both.
-  - **Tick all**, above the list, ticks everyone who can be ticked (the flagged become overrides, the ones who retook second retakes;
-    a live ticket's holder stays unticked); with everyone ticked it reads **Untick all**.
+  - **Tick all**, above the list, means "everyone who flunked and hasn't retaken": it ticks every student under the cutoff with no
+    live ticket who has not retaken it (the flagged become overrides). Those who retook stay as they are: a second retake is only ever
+    ticked by hand, since Focus may still hold the old score of one who retook at 72% (the coordinator's call, 12 Dec, on review). Once
+    all of those are ticked it reads **Untick all**, which unticks everyone, a second retake ticked by hand too.
 - **One press** makes a retake ticket for each ticked student (kind `retake`, the student's time setting pinned, a random tag as now),
   sends them when connected (as every Make does), and the sheet then offers **Print tickets** (those new tickets: the full-name sheet),
   **Print report** and **Done**.
@@ -2582,12 +2587,13 @@ the report of everyone under the cutoff, Print report at any time, Tick all):
   page: a class is never split across pages (it moves whole to the next) unless it alone is longer than a page, and then it starts where
   it falls and runs on, so the first page is never left with the heading alone (the page measures each class at the printed width:
   `SIT_REPORT_FIT`).
-- **Checked** in `tests/sit-retakes.js` (81 checks, Chromium, the test build against the stand-in): the column reader on "Unit 9 Test
+- **Checked** in `tests/sit-retakes.js` (84 checks, Chromium, the test build against the stand-in): the column reader on "Unit 9 Test
   Corrections", "Unit 9 Re-test", "Unit 9 Test Review", "Unit 9 Pre-Test", "Unit 9 Exam", "Unit 9 Assessment", "Unit 9 Test",
   "Units 8-9 Test" and "Unit 9 Vocabulary Quiz", for both the score and the suggestions, and two Unit 9 columns; 4th and 5th Period's
   Unit 9 scores set above and below the cutoff, with a live retake ticket made Dec 8, two retakes back (72%, 65%), two started with no
   record yet, one blank, one not handed in, one excused, one whose only score is a site record; the list, its order, the scores, the
-  default ticks, each status's words; 60 / 70 / a typed 50; Tick all and Untick all; the chips; the report before Make and after (every
+  default ticks, each status's words; 60 / 70 / a typed 50; Tick all (never one who retook; one ticked by hand stays ticked) and
+  Untick all (everyone); the chips; the report before Make and after (every
   status, the class counts, the totals, the full names in order, no code, no time setting, every name whole, one Letter page), a long
   report printed to PDF and read back page by page (two classes past one page: each whole on its own page; a class longer than a page
   starts under the heading and runs on, the next one whole); the tickets made (only the ticked, the override and the second retake each

@@ -100,17 +100,23 @@ const SHOTS = process.env.SHOTS || tmp;
   await p.fill('#skCut', '50'); await p.dispatchEvent('#skCut', 'change'); await T.idle(300); R = await rowsNow();
   check(R.filter(r => r.n).length === under(50).length, 'typed: under 50% (' + R.filter(r => r.n).length + ')');
   await p.click('[data-skcv="60"]'); await T.idle(300);
-  // Tick all, Untick all
-  check(await T.text('#skTickAll') === 'Tick all', 'above the list: Tick all');
-  await p.click('#skTickAll'); await T.idle(300); R = await rowsNow(); stu = R.filter(r => r.n);
-  check(stu.filter(r => r.n !== c4[0].n).every(r => r.on) && !rowOf(c4[0].n).on && stu.find(r => r.n === c4[0].n).dis && /Make 9 retake tickets/.test(await T.text('#skGo')), 'Tick all ticks every one who can be ticked (9); the live ticket\'s holder stays unticked');
-  check(stu.every(r => (r.chips.includes('Override') === (r.on && !okMap.get(r.n))) && (r.chips.includes('Second retake') === (r.on && retook.includes(r.n)))), 'the flagged ones are marked Override, the ones who retook Second retake');
-  check(await T.text('#skTickAll') === 'Untick all', 'all ticked, it reads Untick all');
+  // Tick all ("everyone who flunked and hasn't retaken"), Untick all
+  const tick = async (n, on = true) => { const i = await A(n => [...document.querySelectorAll('.skScore tbody tr:not(.skCls)')].findIndex(r => r.querySelector('.stu').innerText.trim() === n), n); const sel = `.skScore tbody tr:not(.skCls) >> nth=${i} >> input`; if (on) await p.check(sel); else await p.uncheck(sel); await T.idle(250); };
+  const group = exp60.filter(x => x.n !== c4[0].n && !retook.includes(x.n)).map(x => x.n);   // under the cutoff, no live ticket, not retaken
+  check(group.length === 5 && await T.text('#skTickAll') === 'Tick all', 'above the list: Tick all');
   await p.click('#skTickAll'); await T.idle(300); stu = (await rowsNow()).filter(r => r.n);
-  check(stu.every(r => !r.on) && await T.text('#skTickAll') === 'Tick all' && await p.$eval('#skGo', b => b.disabled) && /Make 0 retake tickets/.test(await T.text('#skGo')), 'Untick all: nobody ticked, nothing to make, and it reads Tick all again');
+  check(stu.every(r => r.on === group.includes(r.n)) && rowOf(c4[0].n).dis && new RegExp('Make ' + group.length + ' retake tickets').test(await T.text('#skGo')), 'Tick all ticks everyone under the cutoff with no live ticket who has not retaken it (' + group.length + '); the ' + retook.length + ' who retook and the live ticket\'s holder stay unticked');
+  check(stu.every(r => r.chips.includes('Override') === (r.on && !okMap.get(r.n)) && !r.chips.includes('Second retake')), 'the flagged ones it ticks are marked Override; no second retake comes from Tick all');
+  check(await T.text('#skTickAll') === 'Untick all', 'all of those ticked, it reads Untick all');
+  // one who retook, ticked by hand, is a second retake, and Tick all leaves them as they are
+  await tick(c4[6].n); check(JSON.stringify((await rowsNow()).find(r => r.n === c4[6].n).chips) === '["Second retake"]' && await T.text('#skTickAll') === 'Untick all', 'one who retook can still be ticked by hand: Second retake');
+  await tick(c4[4].n, false); check(await T.text('#skTickAll') === 'Tick all', 'one of the others unticked: it reads Tick all again');
+  await p.click('#skTickAll'); await T.idle(300); stu = (await rowsNow()).filter(r => r.n);
+  check(stu.every(r => r.on === (group.includes(r.n) || r.n === c4[6].n)) && await T.text('#skTickAll') === 'Untick all', 'Tick all again: the others ticked; the one ticked by hand still ticked, the rest who retook still not');
+  await p.click('#skTickAll'); await T.idle(300); stu = (await rowsNow()).filter(r => r.n);
+  check(stu.every(r => !r.on) && await T.text('#skTickAll') === 'Tick all' && await p.$eval('#skGo', b => b.disabled) && /Make 0 retake tickets/.test(await T.text('#skGo')), 'Untick all unticks everyone, the one ticked by hand too: nothing to make, and it reads Tick all');
   check(await p.locator('#skPR').count() === 1 && !await p.$eval('#skPR', b => b.disabled), 'Print report is there with nothing to make');
-  // the ticks: two cleared ones (one retook: a second retake), the overrides (one retook as well)
-  const tick = async n => { const i = await A(n => [...document.querySelectorAll('.skScore tbody tr:not(.skCls)')].findIndex(r => r.querySelector('.stu').innerText.trim() === n), n); await p.check(`.skScore tbody tr:not(.skCls) >> nth=${i} >> input`); await T.idle(250); };
+  // the ticks: two cleared ones (one retook, ticked by hand: a second retake), the overrides (one retook as well)
   for (const x of [c4[5], c4[6], f4[0], f4[1]]) await tick(x.n);
   stu = (await rowsNow()).filter(r => r.n);
   check(JSON.stringify(rowOf(c4[5].n).chips) === '[]' && JSON.stringify(rowOf(c4[6].n).chips) === '["Second retake"]' && JSON.stringify(rowOf(f4[0].n).chips) === '["Override"]' && JSON.stringify(rowOf(f4[1].n).chips) === '["Second retake","Override"]',
