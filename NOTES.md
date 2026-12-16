@@ -2714,3 +2714,10 @@ This tool does not read the plan yet, so nothing here changed. When its part is 
 - **a unit's test can now cross a quarter's end** (A7's Unit 3 test moved from Q1 to Q2 on 4 Oct):
   nothing in Tally may assume a unit's test falls in the quarter the plan first gave it. The
   quarter ends themselves are unchanged.
+
+## Test dates moved for January and February (15 Dec 2026, evening)
+
+A7's and M7's ruling 63 (their NOTES and Windmill's HANDOFF have the plan). `quarters.js` TEST_DATES: A7 Unit 11 **Mon 11 Jan**,
+Unit 7 Tue 19 Jan, Unit 10 Mon 1 Feb, Unit 12 Thu 11 Feb, Units 8–9 Fri 19 Feb; M7 Unit 5 **Mon–Tue 25–26 Jan**, Unit 7
+Thu–Fri 11–12 Feb. Every other date is the same. It is only the starting list of a Tally with none saved: Croix's own Tally
+keeps the list he edits in Settings → Course → Test dates, and he was given the rows to change.
