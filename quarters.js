@@ -213,10 +213,11 @@ function todayISO() { const t = new Date(); return `${t.getFullYear()}-${pad2(t.
    than one day, else ''). A new Tally starts from the 2026-27 lists below; Settings → Course → Test dates edits them. */
 const TEST_DATES = {
   /* A7's Unit 11 test is Mon 11 Jan, after the winter break (A7 rulings 62 and 63, 10 and 15 Dec 2026), so Unit 7's is
-     Tue 19 Jan, Unit 10's Mon 1 Feb, Unit 12's Thu 11 Feb and Units 8–9's Fri 19 Feb — the plan as A7's
+     Tue 19 Jan; Units 8–9 are cut and have no test (ruling 64, 15 Dec), so Unit 10's is Thu 4 Feb, Unit 12's Tue 16 Feb,
+     Unit 13's Thu 25 Feb and Unit 14's Tue 9 Mar — the plan as A7's
      tools/scope_calendar.py lays it. A Tally that already has its list keeps it (Settings → Course). */
   acc: [['Unit 3', 'Exponents and Scientific Notation', '2026-10-15'], ['Unit 4', 'Solving Problems with Rational Numbers', '2026-10-26'], ['Unit 5', 'Multi-Step Proportional Relationships', '2026-11-05'], ['Unit 6', 'Relationships in Triangles', '2026-11-17'],
-    ['Unit 11', '', '2027-01-11'], ['Unit 7', '', '2027-01-19'], ['Unit 10', '', '2027-02-01'], ['Unit 12', '', '2027-02-11'], ['Units 8–9', '', '2027-02-19'], ['Unit 13', '', '2027-03-01'], ['Unit 14', '', '2027-03-11'], ['Units 15–16', '', '2027-04-12'], ['Unit 17', '', '2027-04-15']],
+    ['Unit 11', '', '2027-01-11'], ['Unit 7', '', '2027-01-19'], ['Unit 10', '', '2027-02-04'], ['Unit 12', '', '2027-02-16'], ['Unit 13', '', '2027-02-25'], ['Unit 14', '', '2027-03-09'], ['Units 15–16', '', '2027-04-12'], ['Unit 17', '', '2027-04-15']],
   /* M7 ruling 57 (Croix, 18 Nov 2026): Unit 10 tested after Thanksgiving, Unit 13 before the winter break (its grade in Q3),
      Unit 8 last; ruling 63 (15 Dec): Units 5 and 7 two class days later — the plan as M7's tools/mkscope.py lays it. A Tally that already has its list keeps it (Settings → Course). */
   on: [['Unit 3', 'Operations with Rational Numbers', '2026-09-24', '2026-09-25'], ['Unit 4', 'Area', '2026-10-19', '2026-10-20'], ['Unit 9', 'Algebraic Expressions', '2026-11-02', '2026-11-03'], ['Unit 10', 'Equations and Inequalities', '2026-12-01', '2026-12-02'],

@@ -12,7 +12,7 @@ const K = '1205050-7T1A';
   // 1. the lists Croix sent, there from the start
   const d0=await p.evaluate(()=>{ const T=window.__tally; const t=T.state.testDates; const on9=t.on.find(x=>x.unit==='Unit 9');
     return { acc:t.acc.length, on:t.on.length, first:t.acc[0], on9, u89:t.acc.find(x=>x.unit==='Units 8–9'), last:t.acc[t.acc.length-1] }; });
-  check(d0.acc===13 && d0.on===11 && d0.first.unit==='Unit 3' && d0.first.from==='2026-10-15' && d0.on9.from==='2026-11-02' && d0.on9.to==='2026-11-03' && d0.on9.title==='Algebraic Expressions' && d0.u89.from==='2027-02-19' && d0.last.unit==='Unit 17' && d0.last.from==='2027-04-15','a new Tally holds the 2026-27 test dates: 13 accelerated, 11 on-level (two days each): '+JSON.stringify(d0.on9));
+  check(d0.acc===12 && d0.on===11 && d0.first.unit==='Unit 3' && d0.first.from==='2026-10-15' && d0.on9.from==='2026-11-02' && d0.on9.to==='2026-11-03' && d0.on9.title==='Algebraic Expressions' && !d0.u89 && d0.last.unit==='Unit 17' && d0.last.from==='2027-04-15','a new Tally holds the 2026-27 test dates: 12 accelerated, 11 on-level (two days each): '+JSON.stringify(d0.on9));
   const nx=await p.evaluate(()=>{ const T=window.__tally; const n=(p,d)=>{ const x=T.nextTest(p,d); return x?x.unit+' '+x.from:'none'; };
     return { a1:n('acc','2026-10-25'), a2:n('acc','2026-10-26'), a3:n('acc','2026-10-27'), o1:n('on','2026-11-03'), o2:n('on','2026-11-04'), end:n('acc','2027-04-16'), oend:n('on','2027-04-29'),
       d1:T.testDays(T.nextTest('acc','2026-10-25')), d2:T.testDays(T.nextTest('on','2026-10-25')), d3:T.testDays({ from:'2026-12-04', to:'2026-12-07' }),
@@ -139,7 +139,7 @@ const K = '1205050-7T1A';
   const fs1=await fullSave(p); await p.click('#mCancel').catch(()=>{});
   check(fs1.json.state && fs1.json.state.testDates && fs1.json.state.testDates.acc.length===3 && fs1.json.state.testDates.on.length===11,'a Full save carries the test dates');
   const old=await p.evaluate(()=>{ const T=window.__tally; const s=JSON.parse(JSON.stringify(T.state)); delete s.testDates; T.adopt(s); return { acc:T.state.testDates.acc.length, on:T.state.testDates.on.length }; });
-  check(old.acc===13 && old.on===11,'a save from before test dates opens with the 2026-27 lists: '+JSON.stringify(old));
+  check(old.acc===12 && old.on===11,'a save from before test dates opens with the 2026-27 lists: '+JSON.stringify(old));
   console.log('errors:',errs); check(errs.length===0,'no errors'+(errs.length?': '+errs.join(' | '):''));
   await b.close(); done();
 })();

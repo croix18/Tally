@@ -2721,3 +2721,8 @@ A7's and M7's ruling 63 (their NOTES and Windmill's HANDOFF have the plan). `qua
 Unit 7 Tue 19 Jan, Unit 10 Mon 1 Feb, Unit 12 Thu 11 Feb, Units 8–9 Fri 19 Feb; M7 Unit 5 **Mon–Tue 25–26 Jan**, Unit 7
 Thu–Fri 11–12 Feb. Every other date is the same. It is only the starting list of a Tally with none saved: Croix's own Tally
 keeps the list he edits in Settings → Course → Test dates, and he was given the rows to change.
+
+## A7's Units 8–9 are cut: their test is off the list (15 Dec 2026, night)
+
+A7's ruling 64. `quarters.js` TEST_DATES: the Units 8–9 row is gone (12 accelerated tests), and Unit 10 is **Thu 4 Feb**, Unit 12
+Tue 16 Feb, Unit 13 Thu 25 Feb, Unit 14 Tue 9 Mar. Still only the starting list of a Tally with none saved.
