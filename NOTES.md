@@ -2612,15 +2612,18 @@ the report of everyone under the cutoff, Print report at any time, Tick all):
   analytics"*): each student by question and skill, first try against retake, time per question, the skills to work on before a retake,
   from the records Tally already opens. The site keeps only nameless question and test counts (its own `sit_qstat` / `sit_tstat`).
 
-## The ticket flow: a ticket for a student, the stop, Tests on the rail, Watch (18 Dec 2026; branch `tickets-flow`, NOT on main)
+## The ticket flow: a ticket for a student, the stop, Tests on the rail, Watch (18 Dec 2026; published 19 Dec 2026)
 
 Croix, 18 Dec 2026, the evening the retake week (14–18 Dec) ended (his words bind): *"I need you to look at tally. I want that thing
 to be perfect. But it's still wonky. The test tickets work ok but there are a lot of clicks to get there. And no way to stop me if the
 kid hasn't done their ixls. And also to print a retake is ridiculous. And I find it difficult to pull up a student who is currently
 testing to watch them."*
 
-**Not merged to `main`**: `main` is what the website hands Croix. He was shown what was found and what would be built (below), and told
-the stop can still be overridden and that Watch shows only what the site's board reports; publishing waits for his word.
+**Published 19 Dec 2026 at his word.** He was shown what was found and what was built (below, with screenshots and the branch's
+build), told the stop could still be overridden and that Watch shows only what the site's board reports, and asked whether to
+publish. Croix, 19 Dec 2026: *"Yes publish and merge. Yes, hard block on stop, and yes I want live answers in watch."* `tickets-flow`
+was merged to `main` (fast-forward) as it was tested. The hard block and the live answers are the work that follows (their own
+sections, once built).
 
 ### What was found (the build of 15 Dec, walked at 1366 × 768 against the stand-in)
 - One retake ticket on paper was **ten presses, three screens and a window**: the class, Tests, Tickets, Make tickets, Retakes, the
