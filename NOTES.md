@@ -2994,6 +2994,11 @@ primary once the end date has passed). Tick the IXL units that were that quarter
 
 ## Open items
 
+- **A review of the whole setup, and a plan for the room's controls in Tally** (19 Dec 2026; Croix: *"Is it possible to bring all
+  that test control that currently sits in the cockpit on the site to tally? How secure is the whole setup? And what would need to
+  be done to fortify it?"*). He was answered in chat; nothing was built and he has decided nothing yet. The long form is in the
+  site's repository, which is private (`SECURITY_REVIEW.md`, branch `security-review` of `croix18/mrshaffer-site`), and is kept
+  out of this one on purpose: this repository is public. Read it before the next work on the tickets, on either side.
 - (Dropped 9 Nov 2026: hosting Tally on GitHub Pages. Tally runs only from a downloaded file; see "Where Tally runs".)
 - **Rotate the fine-grained PAT** that was pasted into chat on 26 Sep once pushing is done.
 - First week of history: Race movement, trends, "since last import" and sliding need a second import.
