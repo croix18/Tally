@@ -9300,7 +9300,7 @@ let vaultK = null;   // { key, salt, iter }: made from the passphrase, in this t
 let vaultReady = false;   // this tab's state is the locked copy's (or this tab locked it): only then does it write
 let vaultBase = null;   // the state last written or taken in here, as text: the base of a merge with another tab's save
 let vaultDirty = false;   // a change made while this tab could not write (covered, or before a broken boot was mended)
-const vaultQ = { next: null, busy: false, note: null, waits: [] };   // next: the newest snapshot not yet locked; note: tally.v1 becomes VAULT_NOTE once a write lands
+const vaultQ = { next: null, busy: false, note: null, first: false, waits: [] };   // next: the newest snapshot not yet locked; note: tally.v1 becomes VAULT_NOTE once a write lands; first: the locked copy is this tab's to make
 let vaultSeq = 0;
 let vaultFollowing = false;   // the lock card is up because another tab set or changed the passphrase
 let vaultCardAbort = null;
@@ -9324,9 +9324,9 @@ async function vaultPump() {
       let env; try { env = JSON.stringify(await VX().lock(k, 'store', text)); } catch (e) { console.error('Tally: could not lock', e); saveFailed(e); continue; }
       if (vaultK !== k || !vaultOn) continue;   // the passphrase changed or went while this was locking: a newer snapshot follows, or none
       const cur = vaultText();
-      if (cur == null) { vaultDirty = true; vaultSync(); break; }   // removed or erased in another tab
-      if (!VX().fits(k, cur)) { vaultDirty = true; vaultFollow('changed'); break; }   // changed in another tab: this tab stops and asks
-      try { localStorage.setItem(VAULT_KEY, env); vaultBase = text; } catch (e) { vaultDirty = true; saveFailed(e); continue; }
+      if (cur == null && !vaultQ.first) { vaultDirty = true; vaultSync(); break; }   // removed or erased in another tab (first: this tab is making the locked copy)
+      if (cur != null && !VX().fits(k, cur)) { vaultDirty = true; vaultFollow('changed'); break; }   // changed in another tab: this tab stops and asks
+      try { localStorage.setItem(VAULT_KEY, env); vaultBase = text; vaultQ.first = false; } catch (e) { vaultDirty = true; saveFailed(e); continue; }
       try { const was = localStorage.getItem(LS_KEY); if (was == null || (vaultQ.note && (vaultQ.note.was === true || vaultQ.note.was === was))) localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {}
       vaultQ.note = null;
     }
@@ -9423,7 +9423,7 @@ async function vaultOpenFile(cfg, file) {
   return { cfg: c, k: r.k };
 }
 // A Tally with no passphrase opened a locked Full save: what it loads is locked with the same passphrase, or it would land here in plain text
-function vaultAdoptKey(k) { vaultOn = true; vaultK = k; vaultReady = true; vaultQ.note = { was: true }; vaultLockBroken(k); }
+function vaultAdoptKey(k) { vaultOn = true; vaultK = k; vaultReady = true; vaultQ.note = { was: true }; vaultQ.first = vaultText() == null; vaultLockBroken(k); }
 // a copy kept aside unlocked (tally.v1.broken, from a boot that couldn't read everything) is locked too when the passphrase is set
 async function vaultLockBroken(k) { let b = null; try { b = localStorage.getItem(LS_KEY + '.broken'); } catch (e) {} if (b == null) return;
   if (b !== VAULT_NOTE) { try { localStorage.setItem(VAULT_KEY + '.broken', JSON.stringify(await VX().lock(k, 'broken', b))); } catch (e) { return; } }
@@ -11885,6 +11885,7 @@ li{margin:3px 0}
 <p><b>Working in</b>: the unit each course is on (class bar). Until you pick one yourself it follows Focus's latest IXL column; your own pick is never changed. Units up to it are the grid's columns and count toward the Race and the Focus check.</p>
 <p><b>Ahead</b>: the grid's last column: skills at goal past the current unit, for students who have some. Tap it to open a later unit; <b>Not assigned → Assigned</b> there counts it early.</p>
 <p><b>Assigned</b>: a unit's button (open the unit). It overrides the rule for that unit, either way, for the whole course. A unit you unassign leaves the grid; the "N unassigned unit" button on the class bar brings it back. On-level's first unit is review and never counts (Settings → Course).</p>
+<p><b>Passphrase</b> (Settings › Files): locks what Tally keeps in this browser (names, grades, notes, time settings, Tests' key) and every Full save. It is asked each time Tally opens. It cannot be recovered by anyone: forgotten, what it locks stays locked, so write it down.</p>
 <p><b>Best</b>: a score from an earlier export that was higher than today's. A point once earned is kept.</p>
 <p><b>Copied</b>: a receipt of what went to Focus, and when. Tap it to see who has moved since.</p>
 <p><b>Focus ${ico('check', 'check')} / off</b>: whether the Focus column matches what Tally counts today.</p>
@@ -12315,7 +12316,7 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
     const n = state.order.length, r = state.order.filter(k => rosterState(state.sections[k]).count).length;
     const xk = state.exam && state.exam.pairs && state.exam.pairs.length;
     if (!await ask(`Clear everything Tally has saved in this browser: ${plural(n, 'class')}, ${plural(r, 'pasted roster')}, goals${xk ? ', and Tests\' key with every test it has opened' : ''}? ${xk ? 'The key is what opens your students\' test records: if no Full save of yours holds it, nobody can open those records again. ' : ''}${unsavedWork() ? 'A Full save downloads first, so you can get it back.' : 'Your last Full save still has it.'}`, 'Clear everything')) return; if (unsavedWork()) saveFull();
-    try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_KEY + '.broken'); localStorage.removeItem('tally.exam.local'); localStorage.removeItem(VAULT_KEY); localStorage.removeItem(VAULT_KEY + '.broken'); } catch (e) {} vaultOn = false; vaultK = null; vaultQ.next = null; try { xdbClear(); } catch (e) {} pinClear();   // the locked copy too (19 Dec 2026) try { sessionStorage.removeItem(GB_KEY); } catch (e) {} wiping = true; setTimeout(() => location.reload(), 700);   // lets the Full save finish downloading
+    try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_KEY + '.broken'); localStorage.removeItem('tally.exam.local'); localStorage.removeItem(VAULT_KEY); localStorage.removeItem(VAULT_KEY + '.broken'); } catch (e) {} vaultOn = false; vaultK = null; vaultQ.next = null; try { xdbClear(); } catch (e) {} pinClear(); /* the locked copy too (19 Dec 2026) */ try { sessionStorage.removeItem(GB_KEY); } catch (e) {} wiping = true; setTimeout(() => location.reload(), 700);   // lets the Full save finish downloading
   };
   $('#addCustom').onclick = () => { openCustomEditor(null, s.prep); };
   document.querySelectorAll('#stabs [data-stab]').forEach(b => b.onclick = () => { settingsTab = b.dataset.stab; document.querySelectorAll('#stabs [data-stab]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }); m.querySelectorAll('section.stab').forEach(x => x.classList.toggle('on', x.dataset.stab === settingsTab)); const gw = $('#gridwrap'); if (gw) gw.scrollTop = 0; });
