@@ -3297,6 +3297,20 @@ name in `tally.v1` (tested, on record). It locks the files that leave the comput
 delete the key database can switch the lock off unseen (the state's mark and the ring both gone); **the save message saying
 "locked" is the tell**, and a Full save file opened in a text editor shows `"locked"` at its start. An older Tally.html opened over
 it reads the plain state as it always did and its own Full saves are not locked.
+The same reach lets that file put a key of its own in the ring (and its check envelope in the record and in the state's mark):
+the box still reads "Full saves are locked", every save says locked and opens on this computer, and none opens anywhere with his
+sheet. Nothing on this browser is a secret from that file, so nothing Tally keeps here can tell; only what he types can.
+`tests/vault-shipped.js` has that on record.
+
+**Check the sheet** (added by the review, 19 Dec 2026, evening). In this mode he is not asked for the passphrase day to day
+(*"Remembering passwords is not one of my strong suits"*), so the first time he would learn that the paper is wrong is the day he
+needs a save on another computer: a passphrase set later than the sheet, a slip of the pen, or the planted key above. The box
+has **Check the sheet**: he types what the sheet has, and Tally locks a probe with the key in the ring (the key it really locks
+saves with) and opens it with the key the typed passphrase makes. The same key, or it does not open: "That is the passphrase in
+use: it opens the Full saves made on this computer." or "That is not the passphrase in use. Full saves made here do not open with
+it." The check envelope in the state is not used for this (anything could have rewritten it). Nothing is stored and nothing
+changes. The box's label now names both modes ("Passphrase: lock every Full save, or this browser too"); it had described the
+strict one only.
 
 **Checks** (`tests/vault-saves.js`, 51 checks, the build of these sources): 1 the default set (no lock card, `tally.v1` plain, no
 envelope); 2 Full and automatic saves locked, here with no question, in a fresh browser with the passphrase (everything back, a

@@ -193,6 +193,21 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await toBox(p); await p.click('#vaultNewPass'); await p.waitForTimeout(200); await p.fill('#vp1', PASS2); await p.fill('#vp2', PASS2); await p.click('#vpSave'); await p.waitForSelector('#vpDone', { timeout: 30000 }); await p.click('#vpDone'); await p.waitForTimeout(400);
     const f3 = await save(p);
     check(!!f3 && !(await opens(f3, PASS2)).err && (await opens(f3, PASS)).err === 'key' && !(await opens(f2, PASS)).err, 'a new passphrase set without the old one: the next save opens with the new one only, and the save made before still opens with the old one');
+    // Check the sheet: what he types against the key this browser really locks with
+    const checkSheet = async (pg, pass) => { await pg.click('#vaultSheetChk'); await pg.waitForTimeout(200); await pg.fill('#vpCur', pass); await pg.click('#vpSave');
+      await pg.waitForFunction(() => /not the passphrase in use/.test((document.querySelector('#vpMsg') || {}).textContent || '') || /That is the passphrase in use/.test((document.querySelector('#toast') || {}).textContent || ''), null, { timeout: 30000 });
+      const r = await pg.evaluate(() => ({ msg: (document.querySelector('#vpMsg') || {}).textContent || '', toast: (document.querySelector('#toast') || {}).textContent || '' })); const c = await pg.$('#vpCancel'); if (c) await c.click(); await pg.waitForTimeout(200); return r; };
+    const old = await checkSheet(p, PASS), cur = await checkSheet(p, PASS2);
+    check(/not the passphrase in use/.test(old.msg) && /That is the passphrase in use/.test(cur.toast), 'Check the sheet: the passphrase from before the new one is told apart ("' + old.msg + '"), the one in use is confirmed');
+    // the limit of this mode, on record: a file on the disk can put a key of its own in the ring; the saves then say locked and open
+    // with nobody's sheet. Nothing here is a secret from that file, so only what he types can tell: Check the sheet does.
+    await spyS.addScriptTag({ path: path.resolve('vault.js') });
+    await spyS.evaluate(async () => { const k = await TallyVault.makeKey('a passphrase that is not his'), check = await TallyVault.lock(k, 'check', 'tally');
+      const db = await new Promise(r => { const q = indexedDB.open('tally-keys'); q.onsuccess = () => r(q.result); }); await new Promise(r => { const tx = db.transaction('k', 'readwrite'); tx.objectStore('k').put({ on: true, cur: k.salt, iter: k.iter, check, keys: [{ key: k.key, salt: k.salt, iter: k.iter, at: Date.now() }] }, 'ring'); tx.oncomplete = () => { db.close(); r(); }; });
+      const st = JSON.parse(localStorage.getItem('tally.v1')); st.settings.saveLock = { salt: k.salt, iter: k.iter, check }; localStorage.setItem('tally.v1', JSON.stringify(st)); });
+    await p.reload(); await p.waitForTimeout(1800); await toBox(p);
+    const boxNow = (await p.textContent('#vaultBox')).replace(/\s+/g, ' '); const f5 = await save(p); await toBox(p); const swapped = await checkSheet(p, PASS2);
+    check(/Full saves are locked/.test(boxNow) && !!f5 && (await opens(f5, PASS2)).err === 'key' && /not the passphrase in use/.test(swapped.msg), 'the limit on record: a key planted in the ring from outside goes unseen by Tally (the box still reads locked, the next save opens with no sheet of his), and Check the sheet is what tells him');
     await p.close(); await cS.close();
     // a fresh browser, the saves-only file
     const cF = await b.newContext({ acceptDownloads: true, viewport: { width: 1366, height: 768 } }); const q = await openS(cF);
