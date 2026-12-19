@@ -3183,6 +3183,10 @@ the coordinator runs it. Run here, on the code as it is on the branch:
 - **After the review's F1/F2 (19 Dec 2026, late afternoon)**: vault-core 32, vault 54, vault-tabs 36, vault-old 16, saving 32,
   privacy-screen 36, settings 38, plain 63, style-contract 14, shipped-build 3, sit-privacy 19, reminders-lab-guide 26:
   12 suites, 369 passed, 0 failed. The 49-suite run above was before F1/F2.
+- **After the review's G1–G3**: vault-core 32, vault 54, vault-tabs 46, vault-old 16, saving 32, privacy-screen 36, settings 38,
+  plain 63, style-contract 14, shipped-build 3: 10 suites, 334 passed, 0 failed. One earlier run of the same set had vault-tabs fail
+  "B follows: unlocked, and says so" once (a fixed 1.5 s wait under load); the check now waits for the tab to follow, and passed
+  four runs in a row.
 - `reminders-lab-guide` failed once on the way ("the Guide prints on two pages": 3): the Guide's passphrase line first went into
   "Words on the screen" and pushed it to a third page; it is now one sentence in the Full save step, and the suite passes (26).
 - The four failures known on `main` (date-tied: `design-oct23` 2, `audit-nov15-quar` TIM-04 1, `weekly-layout` 1) are in suites not
