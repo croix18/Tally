@@ -318,13 +318,14 @@ document.addEventListener('focusout', () => setTimeout(extIdle, 50));
    · with no passphrase nothing changes: tally.v1 is plain JSON, every save is written at once, nothing below waits;
    · with one, the state is only in tally.v1.vault, locked. tally.v1 holds VAULT_NOTE, words an older Tally.html can't read as
      JSON: it says it couldn't read the data (and downloads the note) instead of opening an empty Tally without a word, and it
-     can't touch the locked copy, which is under a key it has never heard of. What it saves in tally.v1 meanwhile is taken in
-     at the next unlock (vaultFound);
+     can't touch the locked copy, which is under a key it has never heard of. What it saves in tally.v1 meanwhile is set aside,
+     locked, as a file, and never taken in (vaultQuarantine: nothing unlocked in storage is trusted);
    · the key is made from the passphrase at the lock card and kept in this tab's memory only (not extractable);
    · save() takes its snapshot at once, then locks and writes it, one write at a time, the newest snapshot last (vaultPump);
      leaving the page while a write is on its way asks first;
    · a tab without the key never writes: one that sees the passphrase set or changed in another tab covers itself and asks
-     for it (vaultFollow), then takes the other tab's state in by the 14 Nov merge.
+     for it (vaultFollow), then takes the other tab's state in by the 14 Nov merge;
+   · a tab WITH the key trusts storage only where its key vouches for it (F1 below, vaultDecide).
    NOTES.md "The passphrase" has the whole of it, with every place Tally writes in the browser. */
 const VAULT_KEY = LS_KEY + '.vault';
 const VAULT_NOTE = 'Tally is locked with a passphrase in this browser. This Tally.html is older than the lock and cannot open it; nothing was lost. Download the newest Tally (mrshaffer.org, Teacher, Tally), open it and type your passphrase.';
@@ -358,8 +359,7 @@ async function vaultPump() {
       let env; try { env = JSON.stringify(await VX().lock(k, 'store', text)); } catch (e) { console.error('Tally: could not lock', e); saveFailed(e); continue; }
       if (vaultK !== k || !vaultOn) continue;   // the passphrase changed or went while this was locking: a newer snapshot follows, or none
       const cur = vaultText();
-      if (cur == null && !vaultQ.first) { vaultDirty = true; vaultSync(); break; }   // removed or erased in another tab (first: this tab is making the locked copy)
-      if (cur != null && !VX().fits(k, cur)) { vaultDirty = true; vaultFollow('changed'); break; }   // changed in another tab: this tab stops and asks
+      if (!vaultQ.first && (cur == null || !VX().fits(k, cur))) { if (vaultQ.next == null) vaultQ.next = text; vaultDirty = true; vaultCheck(); break; }   // gone, or not under this key: vaultDecide says whether another Tally tab did it (its say-note) or not; storage alone never makes this tab let go (first: this tab is making the copy, or putting it back)
       try { localStorage.setItem(VAULT_KEY, env); vaultBase = text; vaultQ.first = false; } catch (e) { vaultDirty = true; saveFailed(e); continue; }
       try { const was = localStorage.getItem(LS_KEY); if (was == null || (vaultQ.note && (vaultQ.note.was === true || vaultQ.note.was === was))) localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {}
       vaultQ.note = null;
@@ -380,12 +380,12 @@ function vaultTakeIn(base, theirs, msg) {
 }
 // tally.v1.vault changed in another tab
 function vaultArrive() {
-  const t = vaultText(); if (t == null) { vaultSync(); return; }
+  const t = vaultText(); if (t == null) { if (vaultHolding()) vaultCheck(); else vaultSync(); return; }
   if (!vaultOn) { vaultFollow('set'); return; }
   if (vaultFollowing) return;   // the card is up: it reads the newest copy when the passphrase is typed
-  if (!vaultK || !VX().fits(vaultK, t)) { vaultFollow('changed'); return; }
+  if (!vaultK || !VX().fits(vaultK, t)) { if (vaultHolding()) vaultCheck(); else vaultFollow('changed'); return; }
   const seq = ++vaultSeq, base = vaultBase != null ? vaultBase : JSON.stringify(stateForSave());
-  VX().unlock(vaultK, t, 'store').then(theirs => { if (seq !== vaultSeq || !vaultOn || vaultFollowing) return; vaultReady = true; /* another tab's good copy mends a boot that couldn't read the old one */ vaultTakeIn(base, theirs, 'Updated with the changes made in another Tally tab.'); }, () => vaultFollow('changed'));
+  VX().unlock(vaultK, t, 'store').then(theirs => { if (seq !== vaultSeq || !vaultOn || vaultFollowing) return; vaultReady = true; /* another tab's good copy mends a boot that couldn't read the old one */ vaultTakeIn(base, theirs, 'Updated with the changes made in another Tally tab.'); }, () => { if (vaultHolding()) vaultCheck(); else vaultFollow('changed'); });   // under this key and won't open: changed by something that isn't Tally
 }
 // the locked copy is gone: erased in another tab (start over), or the passphrase was removed there (this tab follows, unlocked)
 function vaultSync() {
@@ -393,6 +393,11 @@ function vaultSync() {
   let plain = null; try { plain = localStorage.getItem(LS_KEY); } catch (e) {}
   if (plain == null || !state) { if (!bootError) { wiping = true; extPending = null; location.reload(); } return; }
   if (plain === VAULT_NOTE || !vaultOn) return;   // half-way through another tab's change: its next write brings the rest
+  vaultDrop(plain);
+}
+// the passphrase was removed in another tab: this tab follows, unlocked, and takes the plain copy in. For a tab that holds the
+// key only when that tab's say-note says so (vaultDecide)
+function vaultDrop(plain) {
   const base = vaultBase != null ? vaultBase : JSON.stringify(stateForSave());
   if (vaultCardAbort) vaultCardAbort();
   vaultOn = false; vaultK = null; vaultReady = false; vaultFollowing = false; vaultQ.next = null; vaultBase = null;
@@ -407,40 +412,67 @@ function vaultFollow(why) {
   if (veiled()) unveil();
   vaultCard(why === 'set' ? 'follow-set' : 'follow-changed', vaultText).then(r => {
     if (!r) return; vaultFollowing = false; vaultK = r.k; vaultReady = true;
-    vaultTakeIn(base, r.text, 'Unlocked. This tab has the other tab\'s changes.'); vaultFoundSoon();   // an older Tally.html may have saved meanwhile
+    vaultTakeIn(base, r.text, 'Unlocked. This tab has the other tab\'s changes.'); vaultCheck();   // anything left unlocked in tally.v1 meanwhile is set aside
   });
 }
-// What an older Tally.html (one that knows nothing of the passphrase) saved in tally.v1 while Tally was locked: every class it
-// has that this one doesn't is added, a class both have keeps the locked copy, every Tests key is kept, and what it saved is
-// downloaded, locked, so nothing of it is lost. Then tally.v1 holds the note again. Said in one message (R7).
-let vaultFoundT = null;
-function vaultFoundSoon() { clearTimeout(vaultFoundT); vaultFoundT = setTimeout(() => { let t = null; try { t = localStorage.getItem(LS_KEY); } catch (e) {} if (t && t !== VAULT_NOTE) vaultFound(t, true); }, 1200); }
-function vaultFound(text, live) {
-  if (!vaultOn || !vaultK || !vaultReady || vaultFollowing) return;
-  let theirs = null; try { theirs = JSON.parse(text); } catch (e) {}
-  if (!theirs || typeof theirs !== 'object' || !theirs.sections || typeof theirs.sections !== 'object') return;   // not a Tally state: left as it is
-  if (!Object.keys(safeObj(theirs.sections)).length && !(theirs.exam && Array.isArray(theirs.exam.pairs) && theirs.exam.pairs.length)) { try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {} return; }   // an empty Tally's save (no class, no key): nothing to take in
-  const mine = JSON.parse(JSON.stringify(stateForSave())); const lab = (st, k) => (st.sections[k] && typeof st.sections[k].label === 'string' && st.sections[k].label) || k;
-  const tsec = safeObj(theirs.sections), added = [], differ = [];
-  const sig = x => JSON.stringify([x.students, x.scores, x.date, x.grades && x.grades.importedAt, x.grades && Array.isArray(x.grades.assignments) ? x.grades.assignments.length : 0, x.roster || '', x.stuNotes || {}]);   // what makes two copies of a class different work (a save by another build adds or drops fields of its own)
-  const merged = { ...safeObj(theirs), ...mine, sections: { ...mine.sections }, order: (mine.order || []).slice(), pools: { ...safeObj(theirs.pools), ...(mine.pools || {}) } };
-  for (const k of Object.keys(tsec)) { const x = tsec[k]; if (!x || typeof x !== 'object') continue;
-    if (!mine.sections[k]) { const y = { ...x }; const tp = theirs.pools && theirs.pools[y.prep];   // a class carved from the other copy's course export keeps that export's skills
-      if (y.poolSkills && tp && Array.isArray(tp.skills) && JSON.stringify(tp) !== JSON.stringify((mine.pools || {})[y.prep])) { y.skills = tp.skills; delete y.poolSkills; }
-      merged.sections[k] = y; added.push(lab(theirs, k)); }
-    else if (sig(mine.sections[k]) !== sig(x)) differ.push(lab(mine, k)); }
-  for (const k of [...(Array.isArray(theirs.order) ? theirs.order : []), ...Object.keys(tsec)]) if (typeof k === 'string' && merged.sections[k] && !merged.order.includes(k)) merged.order.push(k);
-  const me = mine.exam || {}, te = theirs.exam && typeof theirs.exam === 'object' ? theirs.exam : {}; const ex = merged.exam = { ...me };
-  ex.pairs = [...new Set([...(me.pairs || []), ...(Array.isArray(te.pairs) ? te.pairs : [])])]; const sk = new Set((me.sites || []).map(x => x.key));
-  ex.sites = [...(me.sites || []), ...(Array.isArray(te.sites) ? te.sites : []).filter(x => x && !sk.has(x.key))]; ex.recs = { ...safeObj(te.recs), ...(me.recs || {}) };
-  if (te.locked || me.locked) ex.locked = { ...safeObj(te.locked), ...(me.locked || {}) };
-  const newKeys = ex.pairs.length - (me.pairs || []).length;
-  const s2 = hydrate(merged); if (!s2) return;
+/* F1 (review of 19 Dec 2026): the passphrase is against another HTML file opened from the disk, and that file shares Tally's
+   storage: it can read it, and it can also write and delete keys while a Tally tab is open. So a tab that holds the key trusts
+   only what opens with that key. Its state in memory is the truth; it never drops its key, turns plain, discards its state or
+   reloads because storage changed, unless another Tally tab holding the same key said beforehand, in a note locked with that
+   key (tally.v1.vault.say: {op: 'change' | 'remove' | 'erase', at, salt}), that it was changing, removing or erasing the
+   passphrase. Anything else is tampering: the tab puts its own locked copy back from memory and the note back in tally.v1,
+   and says so once. Tabs without the key (a plain tab, a tab at the lock card) behave as before. */
+const SAY_KEY = VAULT_KEY + '.say';
+const vaultHolding = () => vaultOn && !!vaultK && vaultReady && !vaultFollowing && !wiping && !!state;
+// the note another tab leaves before it changes, removes or erases the passphrase, locked with the key in use
+async function vaultSay(op, salt) { const env = await VX().lock(vaultK, 'say', JSON.stringify({ op, at: Date.now(), ...(salt ? { salt } : {}) })); localStorage.setItem(SAY_KEY, JSON.stringify(env)); }
+// → the note, when it opens with this tab's key and is recent (ten minutes), else null
+async function vaultSaid() { let t = null; try { t = localStorage.getItem(SAY_KEY); } catch (e) {} if (!t || !vaultK) return null;
+  try { const n = JSON.parse(await VX().unlock(vaultK, t, 'say')); return n && ['change', 'remove', 'erase'].includes(n.op) && typeof n.at === 'number' && Math.abs(Date.now() - n.at) < 600000 ? n : null; } catch (e) { return null; } }
+let vaultChecking = null, vaultTamperSaid = 0;
+function vaultCheck() { if (!vaultHolding()) { if (!vaultFollowing) vaultSync(); return; } if (vaultChecking) { vaultChecking.again = true; return; }
+  vaultChecking = { again: false }; (async () => { try { do { vaultChecking.again = false; await vaultDecide(); } while (vaultChecking.again && vaultHolding()); } catch (e) { console.error(e); } finally { vaultChecking = null; } })(); }
+async function vaultDecide() {
+  if (!vaultHolding()) return; const say = await vaultSaid(); if (!vaultHolding()) return;
+  if (say && say.op === 'erase') { wiping = true; extPending = null; location.reload(); return; }   // Clear all Tally data in another tab
+  const cur = vaultText(); let plain = null; try { plain = localStorage.getItem(LS_KEY); } catch (e) {}
+  let saltOf = null; try { saltOf = cur == null ? null : VX().read(cur).kdf.salt; } catch (e) {}
+  if (cur != null && saltOf === vaultK.salt) {
+    let fine = false; try { await VX().unlock(vaultK, cur, 'store'); fine = true; } catch (e) {} if (!vaultHolding()) return;
+    if (!fine) { vaultTamper(); return; }   // under this key and doesn't open: changed by something that isn't Tally
+    if (say && say.op === 'remove') return;   // another tab is removing it: its plain copy follows
+    if (plain !== VAULT_NOTE) { const found = plain != null ? vaultQuarantine(plain, 0, true) : ''; try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {}   // F2: never taken in
+      if (found) toast(`${Date.now() - vaultTamperSaid < 30000 ? 'Something other than Tally changed Tally\'s locked data in this browser. This tab put its copy back. ' : ''}${found}`, true, 20000); }   // one message, with the tampering said a moment ago
+    if (vaultQ.next != null && !vaultQ.busy) vaultPump(); return;
+  }
+  if (cur != null && say && say.op === 'change' && say.salt === saltOf) { vaultFollow('changed'); return; }   // changed in another Tally tab
+  if (cur == null && say && say.op === 'remove') { if (plain == null || plain === VAULT_NOTE) return; let st = null; try { st = JSON.parse(plain); } catch (e) {}   // the plain copy is on its way
+    if (st && st.sections && typeof st.sections === 'object') { vaultDrop(plain); return; } }
+  vaultTamper();
+}
+// the locked copy gone, replaced or damaged by something that isn't Tally: this tab's copy goes back, from memory
+function vaultTamper() {
+  if (!vaultHolding()) return; let plain = null; try { plain = localStorage.getItem(LS_KEY); } catch (e) {}
+  const found = plain != null && plain !== VAULT_NOTE ? vaultQuarantine(plain, 0, true) : '';
+  vaultQ.first = true; vaultQ.note = { was: true }; vaultWrite();
+  const said = Date.now() - vaultTamperSaid > 30000 || !!found; if (Date.now() - vaultTamperSaid > 30000) vaultTamperSaid = Date.now();   // said once; said again only with what it set aside (the message replaces the last)
+  if (said || found) toast(`${said ? 'Something other than Tally changed Tally\'s locked data in this browser. This tab put its copy back.' : ''}${said && found ? ' ' : ''}${found}`, true, found ? 20000 : 12000);
+}
+/* F2: what is found unlocked in tally.v1 while this tab holds the key (an older Tally.html's save, or something planted by
+   another file) is set aside, never taken in: no class, key pair, site key, record or setting comes in from storage that
+   nothing vouches for. A Tally state with a class or a key pair is downloaded once a page load, locked, as tally-found-….json
+   (an older build's work is not lost: opening that file gives it back, as a Full save does), and said in one message. The
+   caller puts the note back. Until 19 Dec 2026 (afternoon) this merged classes and keys in; the review showed that let any
+   local file plant classes, site keys and forged records. */
+let vaultQuarantined = false;
+function vaultQuarantine(text, delay, quiet) {   // quiet: the message is returned, for the caller's own
+  let st = null; try { st = JSON.parse(text); } catch (e) {}
+  const n = st && st.sections && typeof st.sections === 'object' ? Object.keys(safeObj(st.sections)).length : 0, keys = st && st.exam && Array.isArray(st.exam.pairs) ? st.exam.pairs.length : 0;
+  if ((!n && !keys) || vaultQuarantined || !vaultK) return ''; vaultQuarantined = true;
   const name = 'tally-found-' + stamp(new Date().toISOString()) + '.json';
-  vaultDownload({ tally: 4, full: { saved: new Date().toISOString(), classes: Array.isArray(theirs.order) ? theirs.order.length : Object.keys(tsec).length, how: 'found' }, state: theirs }, name);
-  try { adopt(s2); } catch (e) { console.error(e); return; }
-  printCache = { n: -1, v: '' }; saveCount++; vaultQ.note = { was: text }; storeState(); render();
-  setTimeout(() => toast(`An older Tally.html saved here without the passphrase${live ? ', in another tab' : ''}. ${added.length ? `${esc(added.join(', '))} ${added.length === 1 ? 'was' : 'were'} not here and ${added.length === 1 ? 'is' : 'are'} added. ` : ''}${differ.length ? `${esc(differ.join(', '))}: the copy kept here stays; import ${differ.length === 1 ? 'its' : 'their'} exports again if that Tally had newer ones. ` : ''}${newKeys > 0 ? `${plural(newKeys, 'Tests key')} added. ` : ''}Everything it saved is downloaded, locked, as ${esc(name)}.${live ? ' Close that tab.' : ''}`, true, 20000), live ? 0 : 400);
+  vaultDownload({ tally: 4, full: { saved: new Date().toISOString(), classes: n, how: 'found' }, state: st }, name);
+  const msg = `Unlocked Tally data was found in this browser (${n ? plural(n, 'class') : plural(keys, 'Tests key')}), saved by an older Tally.html or by another file. It was not added. It is kept, locked, as ${esc(name)}. If an older Tally had newer exports, import them here again.`;
+  if (quiet) return msg; setTimeout(() => toast(msg, true, 20000), delay || 0); return msg;
 }
 // a file locked with this tab's passphrase (a Full save, the found copy, a copy before a repair), downloaded
 function vaultDownload(cfg, name) {
@@ -472,6 +504,7 @@ async function vaultSet(pass) {
   try { localStorage.setItem(VAULT_KEY, env); }
   catch (e) { try { localStorage.setItem(LS_KEY, VAULT_NOTE); localStorage.setItem(VAULT_KEY, env); } catch (e2) { try { localStorage.removeItem(VAULT_KEY); if (was != null) localStorage.setItem(LS_KEY, was); } catch (e3) {} throw e2; } }   // full: the plain copy makes room for the locked one, or comes back
   try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {}
+  try { localStorage.removeItem(SAY_KEY); } catch (e) {}   // a note left by an earlier passphrase
   vaultOn = true; vaultK = k; vaultReady = true; vaultBase = text; await vaultLockBroken(k); save();   // save: anything changed while the key was being made
 }
 // the passphrase typed now opens the locked copy in storage (Change and Remove ask for it) → its key
@@ -481,13 +514,14 @@ async function vaultChange(cur, next) {
   let bk = null; try { bk = localStorage.getItem(VAULT_KEY + '.broken'); } catch (e) {} let bk2 = null;
   if (bk) { try { const e0 = VX().read(bk); bk2 = JSON.stringify(await VX().lock(k, e0.ctx, await VX().unlock(old, e0))); } catch (e) {} }
   await vaultFlush(); const text = JSON.stringify(stateForSave()); const env = JSON.stringify(await VX().lock(k, 'store', text));
+  await vaultSay('change', k.salt);   // F1: the other tabs follow a change only when this note, under the key they hold, names its salt
   const t = vaultText(); if (t == null || !VX().fits(vaultK, t)) throw Object.assign(new Error('another tab'), { why: 'tab' });
   localStorage.setItem(VAULT_KEY, env); vaultK = k; vaultBase = text; if (bk2) { try { localStorage.setItem(VAULT_KEY + '.broken', bk2); } catch (e) {} } save();
 }
 async function vaultRemove(cur) {
   const old = await vaultProve(cur); await vaultFlush();
   let bkPlain = null; try { const bk = localStorage.getItem(VAULT_KEY + '.broken'); if (bk) bkPlain = await VX().unlock(old, VX().read(bk)); } catch (e) {}
-  const env = vaultText(); const text = JSON.stringify(stateForSave());
+  const env = vaultText(); const text = JSON.stringify(stateForSave()); await vaultSay('remove');   // F1: the note the other tabs need before they let go
   localStorage.removeItem(VAULT_KEY);   // first, so another tab that sees the plain copy knows the passphrase went (and doesn't take it for an older Tally's)
   try { localStorage.setItem(LS_KEY, text); } catch (e) { try { localStorage.setItem(VAULT_KEY, env); } catch (e2) {} throw e; }   // no room: the locked copy goes back
   try { localStorage.removeItem(VAULT_KEY + '.broken'); if (bkPlain != null) localStorage.setItem(LS_KEY + '.broken', bkPlain); } catch (e) {}
@@ -496,7 +530,7 @@ async function vaultRemove(cur) {
 // everything Tally keeps in this browser, the locked copy included (Erase on the lock card; Settings' Clear all Tally data)
 async function vaultEraseAll() {
   wiping = true; vaultOn = false; vaultK = null; vaultQ.next = null;
-  try { [LS_KEY, LS_KEY + '.broken', VAULT_KEY, VAULT_KEY + '.broken', 'tally.exam.local'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { [LS_KEY, LS_KEY + '.broken', VAULT_KEY, VAULT_KEY + '.broken', SAY_KEY, 'tally.exam.local'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
   try { await xdbClear(); } catch (e) {} pinClear(); try { sessionStorage.removeItem(GB_KEY); } catch (e) {}
 }
 /* The lock card: at boot before anything is read ('boot'), when another tab set or changed the passphrase ('follow-set',
@@ -533,12 +567,15 @@ function vaultKeepRaw(name) { const st = JSON.parse(bootRaw); vaultDownload({ ta
 // the passphrase's own keys, and tally.v1 while Tally is locked: true when handled here, false for the plain-mode code below
 function vaultStorage(e) {
   if (!state) { if ((e.key === VAULT_KEY && e.newValue == null) || e.key === null) location.reload(); return true; }   // at the lock card: removed or erased elsewhere, start again
+  if (e.key === SAY_KEY || e.key === VAULT_KEY + '.broken') return true;
+  if (vaultHolding()) {   // F1: storage moves this tab only where its key, or another tab's say-note under it, vouches for the move
+    if (e.key === VAULT_KEY && e.newValue != null) vaultArrive(); else if (e.key === VAULT_KEY || e.key === null || (e.key === LS_KEY && e.newValue !== VAULT_NOTE)) vaultCheck();
+    return e.key === VAULT_KEY || e.key === LS_KEY || e.key === null;
+  }
   if (e.key === VAULT_KEY) { if (e.newValue == null) vaultSync(); else vaultArrive(); return true; }
-  if (e.key === VAULT_KEY + '.broken') return true;
   if (e.key !== LS_KEY || e.newValue == null) return false;   // tally.v1 removed: "Clear all Tally data" in another tab, as before
   if (vaultText() == null) { if (vaultOn) { vaultSync(); return true; } return false; }   // plain, as before (or the passphrase has just gone)
   if (!vaultOn) { vaultFollow('set'); return true; }
-  if (e.newValue !== VAULT_NOTE) vaultFoundSoon();   // an older Tally.html, open in another tab, saved in plain text
   return true;
 }
 // leaving while a locked write is still on its way (or with changes made while this tab couldn't write) asks first
@@ -3351,6 +3388,7 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
     const n = state.order.length, r = state.order.filter(k => rosterState(state.sections[k]).count).length;
     const xk = state.exam && state.exam.pairs && state.exam.pairs.length;
     if (!await ask(`Clear everything Tally has saved in this browser: ${plural(n, 'class')}, ${plural(r, 'pasted roster')}, goals${xk ? ', and Tests\' key with every test it has opened' : ''}? ${xk ? 'The key is what opens your students\' test records: if no Full save of yours holds it, nobody can open those records again. ' : ''}${unsavedWork() ? 'A Full save downloads first, so you can get it back.' : 'Your last Full save still has it.'}`, 'Clear everything')) return; if (unsavedWork()) saveFull();
+    if (vaultOn && vaultK) { try { await vaultSay('erase'); } catch (e) {} }   // F1: another unlocked tab starts over only on this note (it stays: the tabs read it after the keys go)
     try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_KEY + '.broken'); localStorage.removeItem('tally.exam.local'); localStorage.removeItem(VAULT_KEY); localStorage.removeItem(VAULT_KEY + '.broken'); } catch (e) {} vaultOn = false; vaultK = null; vaultQ.next = null; try { xdbClear(); } catch (e) {} pinClear(); /* the locked copy too (19 Dec 2026) */ try { sessionStorage.removeItem(GB_KEY); } catch (e) {} wiping = true; setTimeout(() => location.reload(), 700);   // lets the Full save finish downloading
   };
   $('#addCustom').onclick = () => { openCustomEditor(null, s.prep); };
@@ -3647,8 +3685,8 @@ window.__tally = { vault: { get on() { return vaultOn; }, get ready() { return v
 $('#toast').addEventListener('click', e => { if (e.target.closest('button')) return; $('#toast').classList.remove('show'); });
 // An older save can have a course with no "Working in" (it ran on a guess). Give it one before the first paint, and leave
 // a note on the Overview's card — a toast alone is gone in seconds and never shows when Tally reopens on the Board.
-// a locked Tally: what an older Tally.html saved in tally.v1 meanwhile comes in now, before anything else is written (R7, 19 Dec 2026)
-if (vaultOn && vaultReady) { let left = null; try { left = localStorage.getItem(LS_KEY); } catch (e) {} if (left && left !== VAULT_NOTE) vaultFound(left, false); else if (left == null) { try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {} } }
+// a locked Tally: what an older Tally.html (or anything else) saved in tally.v1 meanwhile is set aside, locked, and the note goes back (R7; F2)
+if (vaultOn && vaultReady) { let left = null; try { left = localStorage.getItem(LS_KEY); } catch (e) {} if (left !== VAULT_NOTE) { if (left) vaultQuarantine(left, 600); try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {} } }   // F2: set aside, never taken in
 try { const wi = bootError ? [] : defaultWorkingIn(); if (wi.length) { noteWorkingIn(wi); save(); setTimeout(() => toast(wi.map(x => `${x.prep === 'acc' ? 'Accelerated' : 'On-level'}: ${esc(wiText(x))}`).join('<br>'), false, 9000), 400); } } catch (e) { console.error('Tally: could not set Working in', e); }
 render();
 try { examLoadLocked().then(() => { if (view.mode === 'tests') render(); }); } catch (e) { console.error(e); }   // Tests: the locked texts from IndexedDB (exams.js)

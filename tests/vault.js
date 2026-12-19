@@ -155,7 +155,7 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   // Erase from Settings removes the locked copy
   await p.evaluate(() => window.__tally.vault.set('heron maple tundra puffin cobalt')); await p.evaluate(() => window.__tally.vault.flush());
   await settings(p); await p.click('#wipe'); await p.waitForTimeout(1500);
-  const wiped = await ls(p); check(!Object.keys(wiped).some(k => /^tally\.v1/.test(k)), 'Clear all Tally data removes the locked copy too: ' + (Object.keys(wiped).join(', ') || 'nothing left'));
+  const wiped = await ls(p); check(!Object.keys(wiped).some(k => /^tally\.v1/.test(k) && k !== 'tally.v1.vault.say') && (!wiped['tally.v1.vault.say'] || JSON.parse(wiped['tally.v1.vault.say']).ctx === 'say'), 'Clear all Tally data removes the locked copy too (only its say-note stays, a locked note that it was erased): ' + (Object.keys(wiped).join(', ') || 'nothing left'));
   await p.waitForTimeout(1000); const aw = await p.evaluate(() => ({ lock: !document.querySelector('#vaultLock').classList.contains('hidden'), n: window.__tally ? window.__tally.state.order.length : -1, keys: Object.keys(localStorage) }));
   check(!aw.lock && aw.n === 0, '…and Tally starts empty, with no lock ' + JSON.stringify(aw));
   // Erase from the lock card

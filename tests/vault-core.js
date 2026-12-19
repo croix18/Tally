@@ -34,9 +34,9 @@ const why = async p => { try { await p; return null; } catch (e) { return e.why 
   check(await why(V.openWith(PASS, { ...env, kdf: { ...env.kdf, iter: 1000 } }, 'store')) === 'format' && await why(V.openWith(PASS, { ...env, kdf: { ...env.kdf, iter: 9e9 } }, 'store')) === 'format', 'a count too small (a weak key) or too big (a page that hangs) is not taken from a file');
   check(await why(V.unlock(k, '{"tally":4}', 'store')) === 'format' && await why(V.unlock(k, 'Tally is locked with a passphrase', 'store')) === 'format' && await why(V.unlock(k, { ...env, ct: 'not base64 !' }, 'store')) === 'format', 'what is not an envelope is refused as such');
   check(V.fits(k, text) && !V.fits(await V.makeKey(PASS), text), 'fits: a key fits an envelope made with its salt; the same passphrase with a new salt does not');
-  check(await why(V.lock(k, 'elsewhere', state)) === 'format', 'only the four uses (store, full, found, broken) can be locked');
+  check(await why(V.lock(k, 'elsewhere', state)) === 'format', 'only the five uses (store, full, found, broken, say) can be locked');
   // Full save and other uses round trip
-  for (const ctx of ['full', 'found', 'broken']) { const e = await V.lock(k, ctx, state); check((await V.unlock(k, e, ctx)) === state, ctx + ': round trip'); }
+  for (const ctx of ['full', 'found', 'broken', 'say']) { const e = await V.lock(k, ctx, state); check((await V.unlock(k, e, ctx)) === state, ctx + ': round trip'); }
   check((await V.unlock(k, await V.lock(k, 'store', 'Ünïcödé ✓ 𝑥² — “quotes”'), 'store')) === 'Ünïcödé ✓ 𝑥² — “quotes”', 'any Unicode text comes back as it was');
   // Suggest
   const list = C.WORDS1.concat(C.WORDS2); check(new Set(list).size === 256, 'Suggest draws from the 256 ticket words (no word in both lists): 8 bits a word');

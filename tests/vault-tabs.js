@@ -1,7 +1,7 @@
 // The passphrase and several tabs (19 Dec 2026; R6 of the brief for Croix's "Yes" to the passphrase). A tab that doesn't hold
 // the key never writes over the locked store; a tab follows when another sets, changes or removes the passphrase; the 14 Nov
 // merge keeps working when both hold the key. Break-in 4: one tab sets a passphrase while the other has unsaved edits.
-const { chromium, fs, path, exe, check, done, APP, pick, more } = require('./lib');
+const { chromium, fs, path, exe, check, done, tmp, APP, pick, more } = require('./lib');
 const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember finch delta';
 (async () => {
   const b = await chromium.launch({ executablePath: exe }); const errs = [];
@@ -47,11 +47,14 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   check((await B.evaluate(() => window.__tally.state.settings.teacherName)) === 'Both ways', '…and the other way');
   // no echo: quiet for a while, no writes back and forth
   const w0 = await A.evaluate(() => localStorage.getItem('tally.v1.vault')); await A.waitForTimeout(1500); check((await A.evaluate(() => localStorage.getItem('tally.v1.vault'))) === w0, 'two tabs that hold the key don\'t echo each other\'s saves');
-  // A changes the passphrase: B follows
+  // A changes the passphrase: B follows (with an edit being typed)
+  await more(B, '#btnSettings'); await B.waitForTimeout(300); await B.click('#stabs [data-stab="class"]').catch(() => {}); await B.waitForTimeout(100);
+  const r1 = await B.evaluate(() => document.querySelector('#roster').value); await B.fill('#roster', r1 + '\nQuintessa, Bram');
   await A.evaluate(([a, b]) => window.__tally.vault.change(a, b), [PASS, PASS2]); await A.evaluate(() => window.__tally.vault.flush()); await B.waitForTimeout(800);
   check(await covered(B) && /changed in another Tally tab/.test(await B.textContent('#vaultLock')), 'A changes the passphrase: B covers itself and asks for the new one');
   await unlock(B, PASS); check(await covered(B), '…the old one no longer opens it');
-  await unlock(B, PASS2); check(!(await covered(B)) && (await B.evaluate(() => window.__tally.state.settings.teacherName)) === 'Both ways', '…the new one does');
+  await unlock(B, PASS2); check(!(await covered(B)) && (await B.evaluate(() => window.__tally.state.settings.teacherName)) === 'Both ways' && /Quintessa, Bram/.test(await B.evaluate(() => document.querySelector('#roster').value)), '…the new one does, and the edit being typed is still there');
+  await B.click('#mSave'); await B.waitForTimeout(300); await B.evaluate(() => window.__tally.vault.flush());
   // a tab locked at boot holds no state and writes nothing
   const C = await open(ctx); check(await covered(C) && (await C.evaluate(() => typeof window.__tally)) === 'undefined', 'a third tab opens on the lock card');
   await A.evaluate(() => { window.__tally.state.settings.teacherName = 'While C waits'; window.__tally.save(); }); await A.evaluate(() => window.__tally.vault.flush()); await C.waitForTimeout(500);
@@ -63,6 +66,62 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   check(!(await covered(C)) && (await C.evaluate(() => window.__tally.state.settings.teacherName)) === 'While C waits', 'C, which was waiting at the card, starts over plain with everything');
   await B.evaluate(() => { window.__tally.state.settings.teacherName = 'Plain again'; window.__tally.save(); }); await A.waitForTimeout(500);
   check((await A.evaluate(() => window.__tally.state.settings.teacherName)) === 'Plain again' && JSON.parse((await ls(A))['tally.v1']).settings.teacherName === 'Plain again', 'plain tabs merge as before');
+  // Clear all in one tab: the other (holding the key) starts over empty
+  await A.evaluate(p => window.__tally.vault.set(p), PASS); await A.evaluate(() => window.__tally.vault.flush()); await B.waitForTimeout(800); await unlock(B, PASS);
+  check(!(await covered(B)) && await B.evaluate(() => window.__tally.vault.key), 'set again; B follows and holds the key');
+  await B.evaluate(() => { window.__mark = 1; });
+  await more(A, '#btnSettings'); await A.waitForTimeout(300); await seeTab(A, '#wipe'); await A.click('#wipe'); await B.waitForTimeout(2500);
+  const bw = await B.evaluate(() => ({ mark: window.__mark, n: window.__tally ? window.__tally.state.order.length : -1, lock: !document.querySelector('#vaultLock').classList.contains('hidden') }));
+  check(bw.mark === undefined && bw.n === 0 && !bw.lock, 'E: Clear all Tally data in A (its say-note under the key): B reloads and starts empty ' + JSON.stringify(bw));
+  await C.close();
+  // ---- F1: another HTML file, opened from the disk, writes and deletes Tally's storage while a tab holds the key
+  const ctx3 = await b.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true }); let T = await open(ctx3); const dls = [];
+  const onDl = pg => pg.on('download', async d => { const f = path.join(tmp, 'f1-' + Date.now() + '-' + d.suggestedFilename()); await d.saveAs(f); dls.push({ name: d.suggestedFilename(), file: f }); }); onDl(T);
+  await T.setInputFiles('#file', [path.resolve('fixtures', ixl)]); await T.waitForTimeout(500);
+  await T.fill('#rpText', fs.readFileSync('fixtures/focus_roster_scrubbed.txt', 'utf8')); await T.click('#rpSave'); await T.waitForTimeout(300);
+  const mk = await T.evaluate(async () => { const T = window.__tally, A = window.__all, S = window.ExamSeal; const sec = T.state.order[0], s = T.state.sections[sec]; A.sitSetMult(sec, s.students[3], 150);
+    const kp = await S.makeTallyKey(); T.state.exam.pairs.push(JSON.stringify({ priv: kp.priv, pub: kp.pub, made: new Date().toISOString() })); const pk = await S.makeTallyKey(); T.save();
+    return { names: s.students.slice(0, 6), d: kp.priv.d, t: s.students[3], n: T.state.order.length, pairs: JSON.stringify(T.state.exam.pairs), planted: JSON.stringify({ priv: pk.priv, pub: pk.pub, made: '2026-12-19T12:00:00.000Z' }), pd: pk.priv.d }; });
+  await T.evaluate(p => window.__tally.vault.set(p), PASS); await T.evaluate(() => window.__tally.vault.flush());
+  const dir = path.join(tmp, 'elsewhere2', 'x'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'other.html'), '<!doctype html><meta charset="utf-8"><title>other</title>');
+  const Q = await ctx3.newPage(); await Q.goto('file://' + path.join(dir, 'other.html'));
+  const SITE = 'S'.repeat(87), CODE = 'K7QF2M9DX4TB';
+  const planted = JSON.stringify({ settings: { teacherName: 'Planted' }, sections: { 'period-9': { key: 'period-9', label: 'Planted class', prep: 'on', students: ['Mallorie Evesdropper'], skills: [], scores: [] } }, order: ['period-9'], pools: {}, active: 'period-9', pendingCfg: {}, exam: { v: 2, pairs: [mk.planted], sites: [{ key: SITE, made: 1, paired: '2026-12-19' }], recs: { [CODE]: { got: '2026-12-19', src: 'site', who: null, no: [], nobody: false, was: null, sum: { points: 50, of: 50 } } } } });
+  const badT = t => mk.names.filter(n => t.includes(n)).concat(/"d\\?":/.test(t) ? ['"d":'] : [], t.includes(mk.d) ? ['d'] : [], t.includes(mk.t) ? ['time'] : []);
+  const dumpQ = () => Q.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))));
+  const openStore = () => T.evaluate(async p => { try { const r = await window.TallyVault.openWith(p, localStorage.getItem('tally.v1.vault'), 'store'); return r.text; } catch (e) { return 'refused ' + e.why; } }, PASS);
+  const NOTE2 = await T.evaluate(() => window.__tally.vault.NOTE);
+  // A: the locked copy removed and a plain state written in its place; then the tab saves an edit
+  await Q.evaluate(t => { localStorage.removeItem('tally.v1.vault'); localStorage.setItem('tally.v1', t); }, planted); await T.waitForTimeout(1500);
+  await T.evaluate(() => { window.__tally.state.settings.teacherName = 'Edit after tampering'; window.__tally.save(); }); await T.evaluate(() => window.__tally.vault.flush()); await T.waitForTimeout(300);
+  let dq = await dumpQ(); let txt = await openStore(); let ts = await T.evaluate(() => ({ on: window.__tally.vault.on, key: window.__tally.vault.key, n: window.__tally.state.order.length, p9: !!window.__tally.state.sections['period-9'], teacher: window.__tally.state.settings.teacherName, toast: document.querySelector('#toast').textContent, covered: !document.querySelector('#vaultLock').classList.contains('hidden') }));
+  check(!badT(dq).length && JSON.parse(dq)['tally.v1'] === NOTE2 && !!JSON.parse(dq)['tally.v1.vault'], 'A: after another file removed the locked copy and wrote a plain state, and the tab saved: everything readable holds no name, time setting or "d":; the locked copy and the note are back' + (badT(dq).length ? ' FOUND ' + badT(dq) : ''));
+  check(/Edit after tampering/.test(txt) && !/Planted|Mallorie/.test(txt) && ts.on && ts.key && !ts.covered && ts.n === mk.n && !ts.p9 && ts.teacher === 'Edit after tampering', 'A: the copy back opens with the passphrase and has the edit; the tab kept its key, every class and its edit; the planted state is nowhere in it ' + JSON.stringify(ts).slice(0, 200));
+  check(/Something other than Tally changed Tally's locked data in this browser\. This tab put its copy back\./.test(ts.toast) && /It was not added/.test(ts.toast), 'A: said plainly, with what was set aside: "' + ts.toast.slice(0, 200) + '…"');
+  // B: everything cleared
+  await T.evaluate(() => { window.__mark = 7; }); await Q.evaluate(() => localStorage.clear()); await T.waitForTimeout(1800); await T.evaluate(() => window.__tally.vault.flush());
+  dq = await dumpQ(); txt = await openStore(); ts = await T.evaluate(() => ({ mark: window.__mark, n: window.__tally.state.order.length, covered: !document.querySelector('#vaultLock').classList.contains('hidden') }));
+  check(ts.mark === 7 && ts.n === mk.n && !ts.covered && /Edit after tampering/.test(txt) && JSON.parse(dq)['tally.v1'] === NOTE2 && !badT(dq).length, 'B: localStorage.clear(): no reload, state kept, the locked copy and the note back ' + JSON.stringify(ts));
+  // C: a locked copy made with ANOTHER passphrase put in its place
+  const foreign = await T.evaluate(async () => { const k = await window.TallyVault.makeKey('someone else entirely here'); return JSON.stringify(await window.TallyVault.lock(k, 'store', JSON.stringify({ settings: {}, sections: {}, order: [] }))); });
+  await Q.evaluate(t => localStorage.setItem('tally.v1.vault', t), foreign); await T.waitForTimeout(1800); await T.evaluate(() => window.__tally.vault.flush());
+  txt = await openStore(); ts = await T.evaluate(() => ({ n: window.__tally.state.order.length, covered: !document.querySelector('#vaultLock').classList.contains('hidden'), key: window.__tally.vault.key }));
+  check(!ts.covered && ts.key && ts.n === mk.n && /Edit after tampering/.test(txt) && (await Q.evaluate(() => localStorage.getItem('tally.v1.vault'))) !== foreign, 'C: a planted copy under another passphrase: the tab is not covered, its own copy is back, nothing lost');
+  // the same envelope damaged under this tab's own salt
+  const damaged = await T.evaluate(() => { const e = JSON.parse(localStorage.getItem('tally.v1.vault')); e.ct = (e.ct[0] === 'A' ? 'B' : 'A') + e.ct.slice(1); return JSON.stringify(e); });
+  await Q.evaluate(t => localStorage.setItem('tally.v1.vault', t), damaged); await T.waitForTimeout(1500); await T.evaluate(() => window.__tally.vault.flush());
+  check(!(await covered(T)) && /Edit after tampering/.test(await openStore()), '…and a copy under its own salt that does not open (changed text): its copy goes back too');
+  // D: a planted plain state with a class, a key pair, a site key and a record, written three times
+  await T.reload(); await T.waitForTimeout(500); await unlock(T, PASS); dls.length = 0;
+  for (let i = 0; i < 3; i++) { await Q.evaluate(t => localStorage.setItem('tally.v1', t), planted); await T.waitForTimeout(1300); }
+  await T.evaluate(() => window.__tally.vault.flush());
+  const sd = await T.evaluate(([CODE, SITE, pd]) => { const X = window.__tally.state.exam; return { p9: !!window.__tally.state.sections['period-9'], pair: X.pairs.some(p => p.includes(pd)), site: X.sites.some(s => s.key === SITE), rec: !!X.recs[CODE], teacher: window.__tally.state.settings.teacherName, toast: document.querySelector('#toast').textContent }; }, [CODE, SITE, mk.pd]);
+  const fd = dls.filter(d => /^tally-found-/.test(d.name)); const fdt = fd[0] ? fs.readFileSync(fd[0].file, 'utf8') : '';
+  check(!sd.p9 && !sd.pair && !sd.site && !sd.rec && sd.teacher !== 'Planted', 'D: none of the planted class, key pair, site key, record or setting is in the state ' + JSON.stringify(sd).slice(0, 120));
+  check(fd.length === 1 && JSON.parse(fdt).locked && !/Mallorie|period-9/.test(fdt), 'D: written three times, the found file is downloaded once, locked (' + fd.length + ')');
+  check(/Unlocked Tally data was found in this browser \(1 class\)/.test(sd.toast) && /It was not added/.test(sd.toast) && (await Q.evaluate(() => localStorage.getItem('tally.v1'))) === NOTE2, 'D: the note is back, and the message says it was not added: "' + sd.toast.slice(0, 130) + '…"');
+  check(await T.evaluate(() => JSON.parse(window.__tally.state.exam.pairs.length ? '1' : '0')) === 1 && (await T.evaluate(() => JSON.stringify(window.__tally.state.exam.pairs))) === mk.pairs, 'D: the tab\'s own key pairs as they were');
+  await ctx3.close();
   // the guard itself: a plain tab whose storage gets a locked copy it hasn't heard of yet never writes plain over it
   const ctx2 = await b.newContext(); const D = await open(ctx2); await D.evaluate(() => { window.__tally.state.settings.teacherName = 'D'; window.__tally.save(); });
   const fake = await A.evaluate(() => localStorage.getItem('tally.v1'));

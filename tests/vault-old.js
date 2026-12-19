@@ -1,7 +1,7 @@
 // The passphrase and older copies of Tally (19 Dec 2026; R7 and R8 of the brief for Croix's "Yes" to the passphrase). He keeps
 // old downloads ("Tally (3).html"). This boots the REAL build from before the passphrase (commit 444fbdf, the last main before
 // it) over a locked store: it must say it could not read the data, never touch the locked copy, and what it saves meanwhile
-// must come into the new build at the next unlock with nothing lost on either side. It also opens a locked Full save in the
+// is never taken into the new build (review F2, 19 Dec 2026: unlocked storage is not trusted) but set aside, locked, as a file. It also opens a locked Full save in the
 // old build: refused, the data there left alone. And an old build saving in another tab while the new one is open.
 // Made-up data only (the scrubbed fixtures).
 const { chromium, fs, path, exe, check, done, tmp, APP, pick } = require('./lib');
@@ -55,12 +55,12 @@ const PASS = 'heron maple tundra puffin cobalt', PREV = '444fbdf';
   N = await open(APP); check(!(await N.isHidden('#vaultLock')), 'the new build opens on its lock card');
   await unlock(N, PASS); await N.evaluate(() => window.__tally.vault.flush()); await N.waitForTimeout(500);
   const got = await N.evaluate(([sec, n1]) => { const T = window.__tally; return { order: T.state.order.slice(), pairs: JSON.stringify(T.state.exam.pairs), time: window.__all.sitMultOf(sec, n1), toast: document.querySelector('#toast').textContent, p1: !!(T.state.sections['period-1'] && T.state.sections['period-1'].students.length && T.state.sections['period-1'].grades) }; }, [made.sec, made.n1]);
-  check(got.order.includes(made.sec) && got.order.includes('period-1') && got.p1, 'BREAK-IN 5a: every class is there: the locked one and the one the old build imported, with its gradebook (' + got.order.join(', ') + ')');
+  check(got.order.includes(made.sec) && !got.order.includes('period-1') && !got.p1, 'BREAK-IN 5a (F2): every class of the locked copy is there, and the class the old build saved unlocked is NOT taken in (' + got.order.join(', ') + ')');
   check(got.pairs === made.pairs && got.time === 200, '…the key pairs and the time setting intact');
-  check(/An older Tally\.html saved here without the passphrase/.test(got.toast) && /1st Period|period-1|Period 1/i.test(got.toast) && /is added/.test(got.toast) && /downloaded, locked, as tally-found-/.test(got.toast), 'it says plainly what it found: "' + got.toast + '"');
+  check(/Unlocked Tally data was found in this browser \(1 class\)/.test(got.toast) && /It was not added/.test(got.toast) && /kept, locked, as tally-found-/.test(got.toast), 'it says plainly what it found, and that it was not added: "' + got.toast + '"');
   const fd = downloads.find(d => /^tally-found-/.test(d.name)); const fdt = fd ? fs.readFileSync(fd.file, 'utf8') : '';
-  check(fd && JSON.parse(fdt).locked && !JSON.parse(fdt).state && !bad(fdt).length && !/period-1"|students/.test(fdt), 'what the old build saved is downloaded, locked (nothing of it lost, nothing readable)');
-  st = await ls(N); check(st['tally.v1'] === NOTE && st['tally.v1.vault'] !== V0 && !bad(JSON.stringify(st)).length && !JSON.stringify(st).includes('"period-1"'), 'tally.v1 holds the note again; nothing is left in plain text');
+  check(fd && JSON.parse(fdt).locked && !JSON.parse(fdt).state && !bad(fdt).length && !/period-1"|students/.test(fdt), 'what the old build saved is downloaded, locked (its work is not lost: the file opens as a Full save; nothing readable)');
+  st = await ls(N); check(st['tally.v1'] === NOTE && !bad(JSON.stringify(st)).length && !JSON.stringify(st).includes('"period-1"'), 'tally.v1 holds the note again; nothing is left in plain text');
   // the found copy opens (with the passphrase made in this session: no question) and is the old build's Tally
   // an old build that made a Tests key and changed a class the locked copy also has: the key joins, the class says so
   const forged = JSON.parse(JSON.stringify(oldState)); forged.sections[made.sec] = { ...forged.sections['period-1'], key: made.sec, label: 'Changed elsewhere' }; forged.order = [...forged.order, made.sec];
@@ -69,15 +69,16 @@ const PASS = 'heron maple tundra puffin cobalt', PREV = '444fbdf';
   await N.evaluate(t => localStorage.setItem('tally.v1', t), JSON.stringify(forged)); downloads.length = 0;
   await N.reload(); await N.waitForTimeout(500); await unlock(N, PASS); await N.evaluate(() => window.__tally.vault.flush());
   const g2 = await N.evaluate(sec => { const T = window.__tally; return { pairs: T.state.exam.pairs.slice(), label: T.state.sections[sec].label, toast: document.querySelector('#toast').textContent }; }, made.sec);
-  check(g2.pairs.length === JSON.parse(made.pairs).length + 1 && g2.pairs.includes(kp2) && JSON.parse(made.pairs).every(x => g2.pairs.includes(x)), 'a Tests key made in the old build joins the keys here (none lost)');
-  check(g2.label === made.label && /the copy kept here stays/.test(g2.toast) && /1 Tests key added/.test(g2.toast), 'a class both have: the locked copy is kept and the message says so (its other version is in the found file): "' + g2.toast.slice(0, 160) + '…"');
+  check(g2.pairs.length === JSON.parse(made.pairs).length && !g2.pairs.includes(kp2) && JSON.parse(made.pairs).every(x => g2.pairs.includes(x)), 'a Tests key found unlocked is not taken in; the keys here are as they were');
+  check(g2.label === made.label && /It was not added/.test(g2.toast), 'a class both have: the locked copy as it was, and the message says what was found was not added: "' + g2.toast.slice(0, 160) + '…"');
   // ---- live: an old build opened in another tab while the new one is open and unlocked
+  await N.reload(); await N.waitForTimeout(500); await unlock(N, PASS);   // a new page load: the found copy goes out once a page load
   downloads.length = 0; const O2 = await open(OLD); await O2.waitForTimeout(500);
   await O2.setInputFiles('#file', [path.resolve('fixtures', on)]); await O2.waitForTimeout(1000);
   await newClass(O2, 'focus_gradebook_pool_p2.csv', '2', 'on');
   await N.waitForTimeout(2500); await N.evaluate(() => window.__tally.vault.flush());
   const live = await N.evaluate(() => ({ order: window.__tally.state.order.slice(), toast: document.querySelector('#toast').textContent, v1: localStorage.getItem('tally.v1') }));
-  check(live.order.includes('period-2') && /in another tab/.test(live.toast) && live.v1 === NOTE, 'an old build saving in another tab: its class comes in within seconds, the note goes back, and he is told to close that tab: "' + live.toast.slice(0, 120) + '…"');
+  check(!live.order.includes('period-2') && /It was not added/.test(live.toast) && live.v1 === NOTE, 'an old build saving in another tab: its class is not taken in, the note goes back, and it is said: "' + live.toast.slice(0, 120) + '…"');
   await O2.close();
   check(errs.filter(e => !/Tally \(3\)/.test(e)).length === 0, 'no errors in the new build' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close(); done();

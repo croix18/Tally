@@ -3029,20 +3029,48 @@ branch for you to approve before anything is published?"* He answered: *"Yes"*. 
   it writes nothing and covers itself. A tab that sees the passphrase set or changed elsewhere covers itself and asks for it
   (`vaultFollow`: "The passphrase was set / changed in another Tally tab."); what is being typed under the card stays; once it
   is typed, the other tab's state comes in by the 14 Nov merge (`vaultTakeIn` → `settleExt`/`merge3`, base = the state this tab
-  last wrote or took in). Removed elsewhere: the tab drops to plain and says so (`vaultSync`). Two tabs that hold the key merge
-  as plain tabs do (`vaultArrive`), and a tab with no change of its own takes the other's save without writing it back (no echo).
+  last wrote or took in). Two tabs that hold the key merge as plain tabs do (`vaultArrive`), and a tab with no change of its own
+  takes the other's save without writing it back (no echo).
+- **A tab that holds the key trusts storage only where the key vouches for it** (the coordinator's review F1, 19 Dec 2026,
+  afternoon). The passphrase is against another HTML file opened from the disk, and that file shares Tally's storage: it can
+  read it, and also write and delete keys while a Tally tab is open and unlocked. The first version let such a file switch an
+  open tab to plain (remove `tally.v1.vault`, write any state into `tally.v1`: the tab dropped its key, took that state in and
+  from then on wrote the whole real state in plain text), reload it (remove both keys: the state in memory gone), or strand it
+  under a card (plant a copy the key doesn't fit). Now, for a tab with the key (`vaultHolding()`), **its state in memory is the
+  truth**:
+  - **The say-note.** Before Change, Remove or Clear all Tally data, the tab doing it writes `tally.v1.vault.say`: a note locked
+    with the CURRENT key (`ctx: 'say'`), `{op: 'change' | 'remove' | 'erase', at, salt}` (`vaultSay`). Another tab that holds
+    that key follows only when the note opens with its key, is under ten minutes old and names the op (for a change, the new
+    copy's salt must be the note's) (`vaultSaid`, `vaultDecide`): then it asks for the new passphrase, drops to plain and takes
+    the plain copy in (`vaultDrop`), or reloads, as before. A note under an earlier key opens with no later key; setting a
+    passphrase removes old notes. The note stays after Clear all (the other tabs read it after the keys go): a locked note
+    naming the op, no data.
+  - **No valid note is tampering, never a reason to let go.** The locked copy missing, present but not under this key (with no
+    matching change note), under this key but not opening (changed text), or storage cleared: the tab keeps its key and state,
+    puts its own locked copy back from memory (the write queue, as a "first" write) and the note back in `tally.v1`, and says
+    once: *"Something other than Tally changed Tally's locked data in this browser. This tab put its copy back."* No plain
+    write, no reload, no card (`vaultTamper`). `vaultPump`'s two checks, the storage listener's `tally.v1` and `tally.v1.vault`
+    branches and `localStorage.clear()` all go through `vaultCheck` → `vaultDecide`; no path reaches the old drop (`vaultSync`)
+    from a key-holding tab without a valid note.
+  - **Tabs without the key are as before**: a plain tab that sees a locked copy appear covers itself; a tab at the boot card
+    reloads when the copy goes; a covered tab follows as before. **Erase from the boot card** leaves no note (that tab has no
+    key): another tab that is open and unlocked keeps its data and puts its copy back. That is on purpose: a tab that can't
+    prove it knows the passphrase can't make an unlocked one throw its data away.
 - **Older copies of Tally** (`Tally (3).html`): the build before this (444fbdf) reads `tally.v1`, which is now the note: it can't
   parse it, so it does what it does with any unreadable data: keeps it as `tally.v1.broken`, downloads it as
   `tally-unreadable-….json` (the note: "Tally is locked with a passphrase in this browser. This Tally.html is older than the lock
   and cannot open it; nothing was lost. Download the newest Tally (mrshaffer.org, Teacher, Tally), open it and type your
   passphrase."), says *"Tally couldn't read what this browser had saved, so it started empty."* and starts empty. It never touches
-  `tally.v1.vault`, a key it has never heard of. If it is used, it saves in `tally.v1` in plain text; the new build takes that in at
-  the next unlock, or within seconds when it is open in another tab (`vaultFound`): each class it has that the locked copy doesn't
-  is added; a class both have keeps the locked copy (compared by its students, scores, dates, gradebook, roster and notes); every
-  Tests key and record it has joins; everything it saved is downloaded, locked, as `tally-found-….json` (a Full save: opening it
-  gives back the old build's Tally as it was); then `tally.v1` is the note again; one message says what was found ("1st Period ·
-  Accelerated was not here and is added." / "…: the copy kept here stays; import its exports again if that Tally had newer
-  ones." / "1 Tests key added." / "Close that tab."). The old build opening a locked Full save asks "Open the Full save…?" (only
+  `tally.v1.vault`, a key it has never heard of. If it is used, it saves in `tally.v1` in plain text. **What is found unlocked in
+  `tally.v1` is set aside, never taken in** (review F2; `vaultQuarantine`): at the next unlock, or within a second or two when
+  it is written while a tab holds the key, a state with a class or a key pair is downloaded, locked, as `tally-found-….json`
+  (a Full save: opening it gives back what that Tally had; at most once a page load however often it is written), the note goes
+  back, and one message says so: *"Unlocked Tally data was found in this browser (2 classes), saved by an older Tally.html or by
+  another file. It was not added. It is kept, locked, as tally-found-….json. If an older Tally had newer exports, import them
+  here again."* No class, key pair, site key, record or setting comes in. (The first version merged classes, keys and records in;
+  any local file could then have planted a class, a site key that makes forged records check out, or forged records. The
+  requirement "without losing either side's data" was the coordinator's and was withdrawn: the found file keeps the old build's
+  work.) The old build opening a locked Full save asks "Open the Full save…?" (only
   when it holds classes) and then refuses it, "not a Tally file", with its data left alone: the file has `full` but no `state`.
 - **Erase** (Settings' Clear all Tally data, and the card's Erase) removes the locked copy too. **The PIN and the privacy screen**
   are unchanged beside it. **The Guide** has one line (in the Full save step: two printed pages is a test). **The content security
@@ -3086,10 +3114,13 @@ branch for you to approve before anything is published?"* He answered: *"Yes"*. 
 - **A boot that can't read part of the locked state** keeps the locked text aside (`tally.v1.vault.broken`) and downloads the data
   as it was as a locked Full save; if it can't read it at all, the tab writes nothing at all until a Full save is opened (no empty
   state over the locked copy). With part of it read, the rest is used and saved, as plain Tally does.
-- **What an older build saved, merged**: classes added, a class both have keeps the locked copy, keys and records joined, the rest of
-  the state (settings, tickets) kept from the locked copy; the found copy downloaded locked whatever was found (an empty save by an
-  older build, no class and no key, is dropped without a word). Comparing "the same class" by students, scores, dates, gradebook,
-  roster and notes, so fields an older build writes differently don't raise "differs".
+- **What is found unlocked in `tally.v1`** (the review, F2): set aside, never merged; the found file only for a state with a class
+  or a key pair (an empty save, or something that isn't a Tally state, is just replaced by the note, without a word); the found
+  file and its message once a page load. When the tampering message and the found message come together they are one message.
+- **The say-note's age**: ten minutes, either way of the clock. **The tampering message**: once, then again only with what was set
+  aside (a message replaces the last). **A locked copy under this tab's own salt that doesn't open** counts as tampering too.
+- **An older locked copy put back while a tab is open** opens with the key, so it comes in by the merge as another tab's save
+  ("Updated with the changes made in another Tally tab."): not prevented (see the limits below).
 - **An older build's "Clear all Tally data"** (asked, "0 classes") would empty `tally.exam.local` and the Tests database (the
   sealed texts; every Full save carries them) but not the locked copy. Not prevented: it is a deliberate, confirmed act in a file
   this build cannot change.
@@ -3120,6 +3151,15 @@ tokens), `tickets.js` (`sitQuiet` waits for a state), suites `tests/vault-core.j
    over a locked store, and opening a locked save (`vault-old.js`). 6. A locked Full save in a fresh browser with the passphrase:
    every class, name, time setting and key pair back, and the restored key opens a record sealed to it. 7. Remove: plain again,
    the locked copy gone.
+The review's (F1, F2), in `vault-tabs.js` and `vault-old.js`: A. a page from another folder removes the locked copy and writes a
+plain state into `tally.v1`, then the tab saves an edit: storage holds no name, time setting or `"d":`, the locked copy is back and
+opens with the passphrase, the tab has every class and its edit, the planted state is nowhere. B. `localStorage.clear()`: no
+reload, state kept, copy back. C. a copy locked with another passphrase put in its place: the tab is not covered, its copy is back
+(and one under its own salt with changed text: the same). D. a planted state with a class, a key pair, a site key and a record,
+written three times: none of the four in the state, the found file downloaded once and locked, the note back. E. two real tabs:
+Change in one, the other asks for the new passphrase and keeps an edit being typed; Remove, the other goes plain; Clear all, the
+other reloads empty. F. the previous build's classes saved over the note: not in the state after the unlock, the found file
+locked, every class of the locked copy and the key intact (and a key and a changed class from it: not taken in either).
 
 ### Suite runs (19 Dec 2026, afternoon)
 `node tests/run.js <prefixes>` (it builds the test build first). The whole suite was **not** run here (about an hour on this box);
@@ -3141,6 +3181,12 @@ the coordinator runs it. Run here, on the code as it is on the branch:
   run here.
 
 ### Not done / unsure
+- **What the passphrase does NOT do.** It keeps the data secret; it cannot keep it from being destroyed or rolled back. Another
+  local page can still DELETE Tally's storage, or put back an OLDER locked copy it saved earlier, while Tally is closed: the next
+  start then asks for the passphrase and opens the older copy (or nothing). While a tab is open and unlocked it puts its own
+  copy back when the copy is deleted or replaced by one it can't open; but an older locked copy (made with the same passphrase)
+  opens, so it comes in through the merge as "another tab's save" (its message shows; not prevented). Full saves are the remedy
+  for both.
 - **Full saves made before the passphrase are plain** and stay so; the copies in his Drive should be replaced by a new (locked) one
   and the old ones deleted. Tally can't reach them.
 - Five suggested words are about 40 bits (see above). The Promethean's Chromebox may take a second or two for the 600,000 rounds.
