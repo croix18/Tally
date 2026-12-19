@@ -141,7 +141,7 @@ if (require.main === module) (async () => {
   check(!!rq && rq.student.sec === S5 && /^5-\d\d$/.test(rq.tag) && rq.state === 'sent', 'a 5th Period student given a ticket from 4th Period\'s page: their own class and tag (' + (rq && rq.tag) + ')');
   check(!(await T.text('.skList')).includes(rq.code), 'it is listed with 5th Period, not 4th');
 
-  /* ---- 5. from the retake list: everyone, flagged, a logged override ---- */
+  /* ---- 5. from the retake list: everyone, flagged; a flagged student cannot be ticked (the hard block, 19 Dec 2026) ---- */
   await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(600); await p.click('[data-skm="retake"]'); await T.idle(300);
   const rrows = await p.locator('.skRet tbody tr').count(), flagged = await p.locator('.skRet tbody tr.skFlag').count();
   check(rrows === 28, 'the retake list shows everyone in the class (' + rrows + ')');
@@ -149,19 +149,24 @@ if (require.main === module) (async () => {
   const sugg = await A(([k]) => window.__all.classStudents(window.__tally.state.sections[k]).map(n => [n, window.__all.sitSuggest(window.__tally.state.sections[k], n)]).filter(x => x[1].length), [S4]);
   check(sugg.length > 0 && sugg.every(x => x[1].every(g => g.pct < 70 && g.unit === 9)), `suggested where Tally can tell: Unit 9 (a Focus score under 70%, a unit the site publishes) for ${sugg.length} students`);
   const fi = await A(() => [...document.querySelectorAll('.skRet tbody tr')].findIndex(r => r.classList.contains('skFlag')));
-  const fname = sorted4[fi]; await p.check(`[data-skrt="${fi}"]`); await T.idle(200);
-  check(await p.locator('.skRet tbody tr.skFlag .xtChip.warn').count() === 1 && /Override/.test(await T.text('.skRet tr.skFlag .xtChip')), 'ticking a flagged student marks it an override');
-  await T.shot('t07-retakes'); await p.click('#skGo'); await T.idle(400);
-  // the stop (18 Dec 2026): nothing is made for a student the retake rule does not clear until he says so
-  X = await T.sit(); check(!Object.values(X.tickets).some(t => t.student.n === fname && t.kind === 'retake') && /1 of 1 is not clear to retake/.test(await T.text('.skHalt')) && (await T.text('.skHaltList')).includes(await A(n => window.__all.shown(n), fname)) && /IXL of /.test(await T.text('.skAsOf')),
-    'Make stops for a student the retake rule does not clear: who, why and the day the numbers are from; nothing is made yet');
-  check(await p.locator('#skHaltOk').count() === 0 && /Give it anyway/.test(await T.text('#skHaltAll')) && await p.locator('#skHaltBack').count() === 1, 'with nobody cleared among them the stop offers Give it anyway, or Back');
-  await p.click('#skHaltBack'); await T.idle(200); check(await p.locator('.skRet').count() === 1 && await p.isChecked(`[data-skrt="${fi}"]`), 'Back returns to the list as it was');
-  await p.click('#skGo'); await T.idle(300); await p.click('#skHaltAll'); await T.idle(1800);
-  X = await T.sit(); const ov = Object.values(X.tickets).find(t => t.student.n === fname && t.kind === 'retake');
-  check(!!ov && ov.log.some(e => e[2] === 'override' && /retake rule did not clear/.test(e[1]) && /^\d{4}-\d\d-\d\dT/.test(e[0])), 'the override is written to the ticket\'s log with the time');
-  await A(([k, n]) => window.__all.openProfile(k, n), [S4, fname]); await T.idle(400);
-  check(/Overrides[\s\S]*retake given/i.test(await T.text('#pSit')), 'and is on the student\'s page under Overrides');
+  const fname = sorted4[fi];
+  // THE HARD BLOCK (Croix, 19 Dec 2026: "Yes, hard block on stop"; until then a flagged row could be ticked, "Override", and passed at Make)
+  check(await p.isDisabled(`[data-skrt="${fi}"]`) && await p.locator('.skRet tbody tr.skFlag input:disabled').count() === flagged && await p.locator('.skRet tbody tr.skFlag input:checked').count() === 0 && await p.locator('.skRet .xtChip').count() === 0 && !/override|anyway/i.test(await T.text('.skPanel')),
+    'THE HARD BLOCK: a student the retake rule does not clear cannot be ticked, and nothing on the sheet says override or anyway');
+  check(/^Flagged: not cleared by your retake rule\.$/.test((await T.text('.skBody .ghint')).trim()) && /IXL of /.test(await T.text('.skAsOf')) && await p.locator('.skAsOf [data-skimp]').count() === 1, 'the list says what a flag is, the day its numbers are from, and offers Import a newer export');
+  { await A(i => { const b = document.querySelector(`[data-skrt="${i}"]`); b.disabled = false; b.click(); }, fi); await T.idle(250);
+    check(await p.isDisabled(`[data-skrt="${fi}"]`) && !(await p.isChecked(`[data-skrt="${fi}"]`)) && await p.isDisabled('#skGo'), 'even with its box forced open and pressed, the row does not stay ticked and there is nothing to make'); }
+  const ci = await A(() => [...document.querySelectorAll('.skRet tbody tr')].findIndex(r => !r.classList.contains('skFlag') && !r.classList.contains('skHas')));
+  const cname = sorted4[ci]; await p.check(`[data-skrt="${ci}"]`); await T.idle(200);
+  check(await p.locator('.skRet .xtChip').count() === 0 && /Make 1 ticket/.test(await T.text('#skGo')), 'a cleared student ticked: one ticket to make, nothing marked on the row');
+  await T.shot('t07-retakes'); await p.click('#skGo'); await T.idle(1800);
+  X = await T.sit(); const rt = Object.values(X.tickets).find(t => t.student.n === cname && t.kind === 'retake' && t.state === 'sent' && !mine.some(m => m.tid === t.tid) && t.batch !== (ro[0] || {}).batch);
+  check(!!rt && !rt.log.some(e => e[2]) && await p.locator('.skHalt').count() === 0 && await p.locator('.skPanel').count() === 0, 'Make makes the retake ticket at once (no stop in between), and nothing is noted against it');
+  check(!Object.values(X.tickets).some(t => t.student.n === fname && t.kind === 'retake'), 'the flagged student has no retake ticket');
+  // a ticket made by the override before the hard block keeps what its log says, and the student's page still lists it
+  await A(tid => { const t = window.__all.sitS().tickets[tid]; t.log.push([new Date().toISOString(), 'Override: retake given though the retake rule did not clear it (2 IXL skills in Unit 10)', 'override']); window.__tally.save(); }, rt.tid);
+  await A(([k, n]) => window.__all.openProfile(k, n), [S4, cname]); await T.idle(400);
+  check(/Overrides[\s\S]*retake given/i.test(await T.text('#pSit')), 'a ticket made by the override before 19 Dec still shows on the student\'s page under Overrides');
   await T.toTests('4th'); await T.view('tickets');
 
   /* ---- 6. print: ten to a Letter page, measured ---- */

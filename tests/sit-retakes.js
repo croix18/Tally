@@ -4,8 +4,10 @@
 // Focus scores set per student, above and below the cutoff. The column reader (Tally's own: a unit test, never corrections, a re-test,
 // a review, a pre-test, a quiz or two units' test); the students under the cutoff, each with what stands: a live retake ticket made
 // earlier ("made Dec 8", can't be ticked), retook with the retake's score ("retook · 72%"), retook with no record yet ("retook"),
-// cleared, not cleared and why; ticked by default only when cleared and not retook; overrides and second retakes, chipped and logged
-// once each; Tick all / Untick all; the report as it stands before Make and after (every status, the totals, no codes, no time
+// cleared, not cleared and why; ticked by default only when cleared and not retook; THE HARD BLOCK (19 Dec 2026, Croix: "Yes, hard
+// block on stop"): a row the retake rule does not clear cannot be ticked, and no ticket is made for it (the override of 11 Dec is
+// gone; a ticket made by it before still says so); a second retake, ticked by hand, chipped and logged once; Tick all / Untick
+// all; the report as it stands before Make and after (every status, the totals, no codes, no time
 // settings, every name whole, a class never split across pages unless it alone is longer than one); the ticket sheet; a second run
 // after a retake ticket is used; the privacy audit over every request.
 // PNGs: $RETAKE_SHEET_PNG (the sheet) and $RETAKE_REPORT_PNG (the report's page), else the suite's temp folder.
@@ -47,7 +49,9 @@ const SHOTS = process.env.SHOTS || tmp;
   check(RD.two === 40, 'two Unit 9 test columns: the one most of the class has a score in (40%, not the lone 29 of 30)');
 
   /* ---- what stands before the sheet opens ---- */
-  const mk = (x, kind) => A(async ([k, n, kind]) => { const m = await window.__all.sitMake([{ who: { sec: k, n }, course: 'm7', unit: 9, scope: '', kind, parts: 0, cut: [] }]); await window.__all.sitSend(m); return m[0].tid; }, [x.sec, x.n, kind]);
+  // A retake ticket from before (made while the rule cleared the student, or by the override that ended on 19 Dec 2026): sitMake makes
+  // none for a student the rule does not clear, so it is made as a test and set to a retake before it is sent.
+  const mk = (x, kind) => A(async ([k, n, kind]) => { const m = await window.__all.sitMake([{ who: { sec: k, n }, course: 'm7', unit: 9, scope: '', kind: kind === 'retake' ? 'test' : kind, parts: 0, cut: [] }]); m[0].kind = kind; window.__tally.save(); await window.__all.sitSend(m); return m[0].tid; }, [x.sec, x.n, kind]);
   // the only score of one 5th Period student is a record from the site: a Unit 9 test ticket, taken, 10 of 30
   const t5 = await mk(s5[2], 'test'); await T.ctl('/__ctl/sit/start', { tid: t5 }); await T.ctl('/__ctl/sit/finish', { tid: t5, points: 10, of: 30 });
   // retook, the record back: 72% (cleared) and 65% (not cleared)
@@ -57,7 +61,7 @@ const SHOTS = process.env.SHOTS || tmp;
   const r3 = await mk(c4[6], 'retake'); await T.ctl('/__ctl/sit/start', { tid: r3 });
   const r4 = await mk(s5[0], 'retake'); await T.ctl('/__ctl/sit/start', { tid: r4 });
   // a live retake ticket, made on Dec 8
-  const r0 = await mk(c4[0], 'retake'); await A(tid => { window.__all.sitS().tickets[tid].made = '2026-12-08T17:00:00.000Z'; window.__tally.save(); }, r0);
+  const r0 = await mk(c4[0], 'retake'); await A(tid => { const t = window.__all.sitS().tickets[tid]; t.made = '2026-12-08T17:00:00.000Z'; t.log.push(['2026-12-08T17:00:00.000Z', 'Override: retake given though the retake rule did not clear it (1 missing)', 'override']); window.__tally.save(); }, r0);   // and it was an override then: its log still says so
   await A(() => window.__all.sitRecords(true)); await T.idle(1500); await A(() => window.__all.examVerifyAll()); await T.idle(800); await A(() => window.__all.sitBoardPeek(true)); await T.idle(500);
   { const R0 = await A(([xs]) => xs.map(x => { const r = window.__all.sitRetakeOf(x.sec, x.n, 'm7', 9); return { live: !!r.live, retook: r.retook, pct: r.rscore ? Math.round(r.rscore.pct * 10) / 10 : null }; }), [[c4[0], c4[1], f4[1], c4[6], s5[0]].map(x => ({ sec: x.sec, n: x.n }))]);
     check(R0[0].live && !R0[0].retook && R0[1].retook && R0[1].pct === 72 && !R0[1].live && R0[2].retook && R0[2].pct === 65 && R0[3].retook && R0[3].pct == null && R0[4].retook && R0[4].pct == null,
@@ -102,11 +106,22 @@ const SHOTS = process.env.SHOTS || tmp;
   await p.click('[data-skcv="60"]'); await T.idle(300);
   // Tick all ("everyone who flunked and hasn't retaken"), Untick all
   const tick = async (n, on = true) => { const i = await A(n => [...document.querySelectorAll('.skScore tbody tr:not(.skCls)')].findIndex(r => r.querySelector('.stu').innerText.trim() === n), n); const sel = `.skScore tbody tr:not(.skCls) >> nth=${i} >> input`; if (on) await p.check(sel); else await p.uncheck(sel); await T.idle(250); };
-  const group = exp60.filter(x => x.n !== c4[0].n && !retook.includes(x.n)).map(x => x.n);   // under the cutoff, no live ticket, not retaken
-  check(group.length === 5 && await T.text('#skTickAll') === 'Tick all', 'above the list: Tick all');
+  stu = (await rowsNow()).filter(r => r.n);
+  const group = exp60.filter(x => x.n !== c4[0].n && !retook.includes(x.n) && okMap.get(x.n)).map(x => x.n);   // under the cutoff, cleared, no live ticket, not retaken
+  const flagged = exp60.filter(x => !okMap.get(x.n)).map(x => x.n);   // the retake rule does not clear them (two of them retook as well)
+  // THE HARD BLOCK (19 Dec 2026, Croix: "Yes, hard block on stop"): a flagged row cannot be ticked at all, and there is no override
+  check(flagged.length === 5 && stu.filter(r => flagged.includes(r.n)).every(r => r.dis && !r.on && !r.chips.length) && !/override|anyway/i.test(await T.text('.skPanel')), 'THE HARD BLOCK: the ' + flagged.length + ' the retake rule does not clear cannot be ticked, and nothing on the sheet says override or anyway');
+  { const i = await A(n => [...document.querySelectorAll('.skScore tbody tr:not(.skCls)')].findIndex(r => r.querySelector('.stu').innerText.trim() === n), f4[0].n); const was = await T.text('#skGo');
+    await A(i => { const b = [...document.querySelectorAll('.skScore tbody tr:not(.skCls)')][i].querySelector('input'); b.disabled = false; b.click(); }, i); await T.idle(300); const r = (await rowsNow()).filter(r => r.n).find(r => r.n === f4[0].n);
+    check(r.dis && !r.on && await T.text('#skGo') === was, 'even with its box forced open and pressed, a flagged row does not stay ticked and nothing more would be made'); }
+  { const g = await A(() => { const t = document.querySelector('.skScore'), h = t.querySelector('tr.skCls th'); return { t: t.getBoundingClientRect().width, h: h.getBoundingClientRect().width, first: t.querySelector('tbody tr:not(.skCls) td').getBoundingClientRect().width }; });
+    check(g.h >= g.t - 2 && g.first < 60, `a class's heading runs the width of the list and the tick column is narrow (heading ${Math.round(g.h)} of ${Math.round(g.t)} px, ticks ${Math.round(g.first)} px)`); }
+  check(/IXL of .* · Focus of /.test(await T.text('.skAsOf')) && await p.locator('.skAsOf [data-skimp]').count() === 1, 'under the list: the day the flags\' numbers are from, and Import a newer export: ' + (await T.text('.skAsOf')).replace(/\s+/g, ' ').trim());
+  check(group.length === 2 && await T.text('#skTickAll') === 'Untick all', 'above the list: with every cleared student who has not retaken it ticked already, it reads Untick all');
+  await tick(c4[4].n, false); check(await T.text('#skTickAll') === 'Tick all', 'one of them unticked: it reads Tick all');
   await p.click('#skTickAll'); await T.idle(300); stu = (await rowsNow()).filter(r => r.n);
-  check(stu.every(r => r.on === group.includes(r.n)) && rowOf(c4[0].n).dis && new RegExp('Make ' + group.length + ' retake tickets').test(await T.text('#skGo')), 'Tick all ticks everyone under the cutoff with no live ticket who has not retaken it (' + group.length + '); the ' + retook.length + ' who retook and the live ticket\'s holder stay unticked');
-  check(stu.every(r => r.chips.includes('Override') === (r.on && !okMap.get(r.n)) && !r.chips.includes('Second retake')), 'the flagged ones it ticks are marked Override; no second retake comes from Tick all');
+  check(stu.every(r => r.on === group.includes(r.n)) && rowOf(c4[0].n).dis && new RegExp('Make ' + group.length + ' retake tickets').test(await T.text('#skGo')), 'Tick all ticks everyone under the cutoff the rule clears, with no live ticket, who has not retaken it (' + group.length + '); the flagged, the ' + retook.length + ' who retook and the live ticket\'s holder stay unticked');
+  check(stu.every(r => !r.chips.length), 'no chip comes from Tick all: no second retake, and there is no override');
   check(await T.text('#skTickAll') === 'Untick all', 'all of those ticked, it reads Untick all');
   // one who retook, ticked by hand, is a second retake, and Tick all leaves them as they are
   await tick(c4[6].n); check(JSON.stringify((await rowsNow()).find(r => r.n === c4[6].n).chips) === '["Second retake"]' && await T.text('#skTickAll') === 'Untick all', 'one who retook can still be ticked by hand: Second retake');
@@ -116,12 +131,12 @@ const SHOTS = process.env.SHOTS || tmp;
   await p.click('#skTickAll'); await T.idle(300); stu = (await rowsNow()).filter(r => r.n);
   check(stu.every(r => !r.on) && await T.text('#skTickAll') === 'Tick all' && await p.$eval('#skGo', b => b.disabled) && /Make 0 retake tickets/.test(await T.text('#skGo')), 'Untick all unticks everyone, the one ticked by hand too: nothing to make, and it reads Tick all');
   check(await p.locator('#skPR').count() === 1 && !await p.$eval('#skPR', b => b.disabled), 'Print report is there with nothing to make');
-  // the ticks: two cleared ones (one retook, ticked by hand: a second retake), the overrides (one retook as well)
-  for (const x of [c4[5], c4[6], f4[0], f4[1]]) await tick(x.n);
+  // the ticks: two cleared ones, one of whom retook (ticked by hand: a second retake)
+  for (const x of [c4[5], c4[6]]) await tick(x.n);
   stu = (await rowsNow()).filter(r => r.n);
-  check(JSON.stringify(rowOf(c4[5].n).chips) === '[]' && JSON.stringify(rowOf(c4[6].n).chips) === '["Second retake"]' && JSON.stringify(rowOf(f4[0].n).chips) === '["Override"]' && JSON.stringify(rowOf(f4[1].n).chips) === '["Second retake","Override"]',
-    'ticked: one who retook shows Second retake; a flagged one Override; one both, both');
-  const ticked = [c4[5], c4[6], f4[0], f4[1]];
+  check(JSON.stringify(rowOf(c4[5].n).chips) === '[]' && JSON.stringify(rowOf(c4[6].n).chips) === '["Second retake"]' && rowOf(f4[0].n).dis && !rowOf(f4[0].n).on && rowOf(f4[1].n).dis && !rowOf(f4[1].n).on,
+    'ticked: one who retook shows Second retake; the flagged ones stay as they are, one who retook among them');
+  const ticked = [c4[5], c4[6]];
   check(new RegExp('Make ' + ticked.length + ' retake tickets').test(await T.text('#skGo')) && !await p.$eval('#skGo', b => b.disabled), 'one press makes a retake ticket for each ticked student (' + ticked.length + '), Print report beside it');
   { await p.setViewportSize({ width: 1366, height: 1500 }); await T.idle(300); const panel = await p.$('.skPanel'); const out = process.env.RETAKE_SHEET_PNG || path.join(SHOTS, 'retake-sheet.png'); fs.mkdirSync(path.dirname(out), { recursive: true });
     const whole = await A(() => { const b = document.querySelector('.skBody'); return b.scrollHeight <= b.clientHeight + 1; }); await panel.screenshot({ path: out }); await p.setViewportSize({ width: 1366, height: 768 }); await T.idle(200);
@@ -151,30 +166,25 @@ const SHOTS = process.env.SHOTS || tmp;
   const W = (x, w) => [x.n, w], nc = x => 'Not cleared: ' + why.get(x.n);
   { const { rp, RP } = await report();
     check(/Retakes · M7 · Unit 9 Test/.test(RP.h1) && /Scored under 60%/.test(RP.meta) && new RegExp(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })).test(RP.meta), 'the report: the test, the cutoff, the date (' + RP.meta + ')');
-    await statusCheck(RP, new Map([W(c4[0], 'Retake ticket'), W(c4[1], 'Retook · 72%'), W(c4[4], 'Cleared · no ticket'), W(c4[5], 'Cleared · no ticket'), W(c4[6], 'Retook'), W(f4[0], nc(f4[0])), W(f4[1], 'Retook · 65%'), W(s5[0], 'Retook'), W(s5[2], nc(s5[2])), W(s5[4], nc(s5[4]))]),
-      '10 under 60% · 1 retake ticket · 4 retook · 3 not cleared · 2 cleared, no ticket', 'Before Make, as it stands (the ticked with no ticket yet: as they are)');
+    await statusCheck(RP, new Map([W(c4[0], 'Retake ticket · override'), W(c4[1], 'Retook · 72%'), W(c4[4], 'Cleared · no ticket'), W(c4[5], 'Cleared · no ticket'), W(c4[6], 'Retook'), W(f4[0], nc(f4[0])), W(f4[1], 'Retook · 65%'), W(s5[0], 'Retook'), W(s5[2], nc(s5[2])), W(s5[4], nc(s5[4]))]),
+      '10 under 60% · 1 retake ticket · 4 retook · 3 not cleared · 2 cleared, no ticket · 1 override', 'Before Make, as it stands (the ticked with no ticket yet: as they are; a ticket made by the old override still says so)');
     await rp.close(); }
   check(JSON.stringify(Object.keys(X0.tickets).sort()) === JSON.stringify(Object.keys((await T.sit()).tickets).sort()), 'printing the report made no ticket');
   const before = Object.keys((await T.sit()).tickets);
-  await p.click('#skGo'); await T.idle(500);
-  // the stop (18 Dec 2026): three of the four ticked are an override, a second retake, or both; nothing is made until he says which
-  { const halt = (await T.text('.skHalt')).replace(/\s+/g, ' '), sh = async x => A(n => window.__all.shown(n), x.n);
-    check(JSON.stringify(Object.keys((await T.sit()).tickets).sort()) === JSON.stringify(before.slice().sort()) && /3 of 4 are not clear to retake/.test(halt), 'Make stops: 3 of the 4 ticked are not clear to retake, and nothing is made yet');
-    check(halt.includes(await sh(f4[0]) + ' ' + why.get(f4[0].n)) && halt.includes(await sh(c4[6]) + ' retook') && halt.includes(await sh(f4[1]) + ' ' + why.get(f4[1].n) + ' · retook · 65%') && !halt.includes(await sh(c4[5])), 'the stop names each with the reason: not cleared (and why), retook, or both; the cleared one is not on it');
-    check(/Only the 1 cleared/.test(await T.text('#skHaltOk')) && /All 4 anyway/.test(await T.text('#skHaltAll')) && /IXL of .* · Focus of /.test(await T.text('.skAsOf')), 'and offers Only the 1 cleared, All 4 anyway, or Back, with the day the IXL and Focus numbers are from'); }
-  await p.click('#skHaltAll'); await T.idle(2500);
+  await p.click('#skGo'); await T.idle(2500);
+  // no stop stands between the list and Make (19 Dec 2026): what could be ticked is cleared, or a second retake ticked by hand
+  check(await p.locator('.skHalt').count() === 0 && await p.locator('#skHaltAll').count() === 0 && !/anyway/i.test(await T.text('.skPanel')), 'Make goes straight through: nothing on the list waits for a second yes');
   let X = await T.sit(); const made = Object.values(X.tickets).filter(t => !before.includes(t.tid)); const madeOf = x => made.find(t => t.student.n === x.n);
   check(made.length === ticked.length && made.every(t => t.kind === 'retake' && t.course === 'm7' && t.unit === 9 && !t.scope && !t.parts) && JSON.stringify(made.map(t => t.student.n).sort()) === JSON.stringify(ticked.map(x => x.n).sort()), 'a retake ticket each for exactly the ticked students: Unit 9, kind retake');
   check(made.every(t => t.state === 'sent' && /^[45]-\d\d$/.test(t.tag) && t.mult === 100), 'sent to the site, each with a tag as now and the student\'s time setting');
   const logs = t => ({ ov: t.log.filter(e => e[2] === 'override'), sr: t.log.filter(e => e[2] === 'second') });
-  check(logs(madeOf(f4[0])).ov.length === 1 && /did not clear/.test(logs(madeOf(f4[0])).ov[0][1]) && !logs(madeOf(f4[0])).sr.length && !logs(madeOf(c4[5])).ov.length && !logs(madeOf(c4[5])).sr.length, 'the override is logged on its ticket, once; the cleared one\'s ticket logs neither');
+  check(made.every(t => !logs(t).ov.length) && !logs(madeOf(c4[5])).sr.length && !Object.values(X.tickets).some(t => !before.includes(t.tid) && flagged.includes(t.student.n)), 'no new ticket carries an override, the cleared one\'s logs nothing, and no flagged student has a new ticket');
   check(logs(madeOf(c4[6])).sr.length === 1 && logs(madeOf(c4[6])).sr[0][1] === 'Second retake: already retook the Unit 9 test' && !logs(madeOf(c4[6])).ov.length, 'a second retake is logged on its ticket, once: "' + logs(madeOf(c4[6])).sr[0][1] + '"');
-  check(logs(madeOf(f4[1])).sr.length === 1 && logs(madeOf(f4[1])).sr[0][1] === 'Second retake: already retook the Unit 9 test (65%)' && logs(madeOf(f4[1])).ov.length === 1, 'retook and not cleared: the second retake and the override, each logged once');
   check(!made.some(t => t.student.n === c4[0].n) && Object.values(X.tickets).filter(t => t.student.n === c4[0].n && t.kind === 'retake' && t.unit === 9).length === 1, 'no second ticket for the student who held one');
-  check(/4 retake tickets made/.test(await T.text('.skDone')) && /1 already had one/.test(await T.text('.skDone')) && await p.locator('#skPT').count() === 1 && await p.locator('#skPR').count() === 1 && /^Done$/.test((await T.text('#mCancel')).trim()), 'then: Print tickets, Print report, Done');
+  check(/2 retake tickets made/.test(await T.text('.skDone')) && /1 already had one/.test(await T.text('.skDone')) && await p.locator('#skPT').count() === 1 && await p.locator('#skPR').count() === 1 && /^Done$/.test((await T.text('#mCancel')).trim()), 'then: Print tickets, Print report, Done');
   { const { rp, RP } = await report();
-    await statusCheck(RP, new Map([W(c4[0], 'Retake ticket'), W(c4[1], 'Retook · 72%'), W(c4[4], 'Cleared · no ticket'), W(c4[5], 'Retake ticket'), W(c4[6], 'Retake ticket · second retake'), W(f4[0], 'Retake ticket · override'), W(f4[1], 'Retake ticket · override · second retake'), W(s5[0], 'Retook'), W(s5[2], nc(s5[2])), W(s5[4], nc(s5[4]))]),
-      '10 under 60% · 5 retake tickets · 2 retook · 2 not cleared · 1 cleared, no ticket · 2 overrides · 2 second retakes', 'After Make');
+    await statusCheck(RP, new Map([W(c4[0], 'Retake ticket · override'), W(c4[1], 'Retook · 72%'), W(c4[4], 'Cleared · no ticket'), W(c4[5], 'Retake ticket'), W(c4[6], 'Retake ticket · second retake'), W(f4[0], nc(f4[0])), W(f4[1], 'Retook · 65%'), W(s5[0], 'Retook'), W(s5[2], nc(s5[2])), W(s5[4], nc(s5[4]))]),
+      '10 under 60% · 3 retake tickets · 3 retook · 3 not cleared · 1 cleared, no ticket · 1 override · 1 second retake', 'After Make');
     const pdf = await rp.pdf({ format: 'Letter', preferCSSPageSize: true }).catch(e => null); { const n = pdf ? (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length : 0; check(n === 1, 'one Letter page (' + (pdf ? n : 'no PDF') + ')'); }
     { const html = await rp.content(); const c2 = await T.browser.newContext({ viewport: { width: 816, height: 1056 }, deviceScaleFactor: 2 }); const pp = await c2.newPage(); await pp.setContent(html); await pp.emulateMedia({ media: 'print' }); await pp.addStyleTag({ content: 'body{padding:.6in!important}' }); await pp.waitForTimeout(300);
       const out = process.env.RETAKE_REPORT_PNG || path.join(SHOTS, 'retake-report.png'); fs.mkdirSync(path.dirname(out), { recursive: true }); await pp.screenshot({ path: out, clip: { x: 0, y: 0, width: 816, height: 1056 } }); const png = fs.readFileSync(out);
@@ -213,15 +223,15 @@ const SHOTS = process.env.SHOTS || tmp;
   check(await p.$eval('#skCut', e => e.value) === '60', 'opened again, it starts at the cutoff he last used');
   stu = (await rowsNow()).filter(r => r.n);
   check(rowOf(c4[5].n).why === 'retook · 75%' && !rowOf(c4[5].n).on && !rowOf(c4[5].n).dis && !rowOf(c4[5].n).chips.length, 'the one who used it: "retook · 75%", unticked, can be ticked');
-  check([c4[6], f4[0], f4[1]].every(x => { const r = rowOf(x.n); return r && r.dis && !r.on && r.why === 'has a retake ticket · made ' + today; }), 'the others given a ticket a moment ago: "has a retake ticket · made ' + today + '", unticked, can\'t be ticked');
+  check((r => !!r && r.dis && !r.on && r.why === 'has a retake ticket · made ' + today)(rowOf(c4[6].n)) && (r => !!r && r.dis && !r.on && r.why === why.get(f4[0].n))(rowOf(f4[0].n)) && (r => !!r && r.dis && !r.on && r.why === 'retook · 65% | ' + why.get(f4[1].n))(rowOf(f4[1].n)),
+    'the other one given a ticket a moment ago: "has a retake ticket · made ' + today + '", can\'t be ticked; the flagged ones are as they were: no ticket was made for them');
   await p.click('[data-skcv="70"]'); await T.idle(300); stu = (await rowsNow()).filter(r => r.n);
   const band = stu.filter(r => r.on).map(r => r.n);
   check(band.length === 2 && band.includes(c4[2].n) && band.includes(c4[4].n), 'at 70%: ticked, the cleared ones with no ticket who have not retaken it (the one left unticked last time, the one in the 60-70% band): ' + band.join(', '));
   await tick(c4[5].n); stu = (await rowsNow()).filter(r => r.n);
-  check(JSON.stringify(rowOf(c4[5].n).chips) === '["Second retake"]', 'ticked: Second retake (cleared: no override)');
-  const before2 = Object.keys((await T.sit()).tickets); await p.click('#skGo'); await T.idle(500);
-  check(/1 of 3 is not clear to retake/.test((await T.text('.skHalt')).replace(/\s+/g, ' ')) && /retook · 75%/.test(await T.text('.skHaltList')) && /Only the 2 cleared/.test(await T.text('#skHaltOk')) && /All 3 anyway/.test(await T.text('#skHaltAll')), 'the stop again: 1 of 3 is not clear (a second retake, 75%); Only the 2 cleared, or All 3 anyway');
-  await p.click('#skHaltAll'); await T.idle(2000); X = await T.sit(); const made2 = Object.values(X.tickets).filter(t => !before2.includes(t.tid));
+  check(JSON.stringify(rowOf(c4[5].n).chips) === '["Second retake"]', 'ticked: Second retake');
+  const before2 = Object.keys((await T.sit()).tickets); await p.click('#skGo'); await T.idle(2500); X = await T.sit(); const made2 = Object.values(X.tickets).filter(t => !before2.includes(t.tid));
+  check(await p.locator('.skHalt').count() === 0, 'again straight through');
   const m5 = made2.find(t => t.student.n === c4[5].n);
   check(made2.length === 3 && m5 && made2.some(t => t.student.n === c4[2].n) && made2.some(t => t.student.n === c4[4].n), 'one press: a ticket each for the three ticked, none for anyone holding one');
   check(m5 && logs(m5).sr.length === 1 && logs(m5).sr[0][1] === 'Second retake: already retook the Unit 9 test (75%)' && !logs(m5).ov.length && !logs(made2.find(t => t.student.n === c4[2].n)).sr.length, 'its log says "second retake" once, with the retake\'s score: "' + (m5 ? logs(m5).sr.map(e => e[1]).join(' / ') : '') + '"');

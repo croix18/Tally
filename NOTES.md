@@ -2622,8 +2622,9 @@ testing to watch them."*
 **Published 19 Dec 2026 at his word.** He was shown what was found and what was built (below, with screenshots and the branch's
 build), told the stop could still be overridden and that Watch shows only what the site's board reports, and asked whether to
 publish. Croix, 19 Dec 2026: *"Yes publish and merge. Yes, hard block on stop, and yes I want live answers in watch."* `tickets-flow`
-was merged to `main` (fast-forward) as it was tested. The hard block and the live answers are the work that follows (their own
-sections, once built).
+was merged to `main` (fast-forward) as it was tested. The hard block is the next section ("The retake stop is a hard block"); the
+live answers have their own once built. What this section says of the override ("Give it anyway", "All N anyway", the halt) is how
+it was for one night: read the next section for how it is.
 
 ### What was found (the build of 15 Dec, walked at 1366 × 768 against the stand-in)
 - One retake ticket on paper was **ten presses, three screens and a window**: the class, Tests, Tickets, Make tickets, Retakes, the
@@ -2766,6 +2767,86 @@ Tests), `students.js` (`#pLive`, the Retake card's Ticket, `profileLeave`), `exa
 - A test in parts can't be made for several classes with different breaks (one break for the Make, as for one class).
 - The Overview does not show who is testing (the rail's count does).
 - Live answers (above) and the per-student analytics of 12 Dec are still to come.
+
+## The retake stop is a hard block (19 Dec 2026; branch `stop-hard`)
+
+Croix, 19 Dec 2026, 9:11 am, answering whether the stop built the night before should be one he cannot pass (his words bind):
+*"Yes publish and merge. Yes, hard block on stop, and yes I want live answers in watch."* This section is the second of the three.
+It ends his rule of 11 Dec for the retake list (*"Show everyone and flag. But let me manually override as needed."*): everyone is
+still shown and flagged; the override is gone.
+
+### What it is now
+- **A retake ticket is never made for a student the retake rule does not clear** (`retakeStatus`, students.js: nothing not handed
+  in, every IXL unit Focus grades at goal). No tick, no "anyway", no second screen.
+- **One function says no**: `sitRetakeBarred(req)` (tickets.js, above `sitMake`), and `sitMake` drops such a request before it
+  draws a tag. So the three screens cannot make one, and neither can anything added later that calls `sitMake`.
+- **For a student** (the Ticket sheet): the card of a student who is not cleared shows what is owed and the day the numbers are
+  from, as on 18 Dec, with no tick under it. The other students on the sheet still get their tickets in the same press (the
+  button counts only what will be made; the foot reads "Alexander Garcia-Lopez not cleared: no retake ticket", and the message
+  after the press names who got none). With nobody else on the sheet the buttons are off and Enter does nothing.
+- **Retakes and Retakes by score**: a flagged row's box is disabled. Tick all ticks only whom the rule clears. The halt screen of
+  18 Dec ("3 of 4 are not clear to retake · Only the 1 cleared · All 4 anyway · Back") is gone: there is nothing left to ask, so
+  Make goes straight through. Under each list: the day the flags' numbers are from.
+- **The way on is the work itself.** A stop that cannot be passed must not strand him when the student did the IXL yesterday and
+  Tally's export is a week old, so the stop (and the line under each list) has **Import a newer export**: the file picker, and
+  the open sheet reads the new numbers the moment the import is done (`sitSheetFresh`, called at the end of `importFiles`; the
+  cards and both lists are judged again, a tick on the retake list stays where the rule still clears the student). The same
+  happens for a file dropped on Tally while the sheet is open.
+- The Guide's Retake paragraph says there is no override.
+
+### Decided here, without asking (told to him in the summary)
+- **A ticket made as a Test, Quiz or Check is not judged.** The rule is about retakes. A make-up (a student absent on test day,
+  usually with missing work for the same reason) has to go through, and Focus may already hold a 0 for it, so "has a score" cannot
+  be what makes a ticket a retake. This is also the one door left in the wall: he can make a "Test" ticket for a unit the student
+  has already taken. It says Test on the paper and in the record, not Retake. If he wants that door shut, it is a few lines in
+  `rowState` (treat kind test + a real score as a retake), and the 0-for-absent case needs his answer first.
+- **A second retake is still his call.** His rule says nothing about how many, the 12 Dec list let him tick one by hand, and what
+  he asked to be stopped was "the kid hasn't done their ixls". For a student the rule clears: on the card a tick, now worded
+  **Give a second retake**; on the lists the tick by hand; noted on the ticket's log as before ("Second retake: already retook the
+  Unit 9 test (70%)"). For a student the rule does not clear there is nothing to tick.
+- **A continue ticket is not judged** (`cont`): it carries on a sitting that was already allowed. Its own override (a continue
+  ticket for a student with no extra time left, 12 Dec) is unchanged and still logged.
+- **An unused retake ticket he already made still prints again**, whatever the rule says today: it was made when he was allowed
+  to. But one the site has held more than 14 days (it may have expired there) gets a new code only if the rule clears the student
+  now: a new code is a new ticket. New code on a ticket's own row in Tickets is untouched (the old code is void in the same step).
+- **Tickets made by the override before today keep saying so**: the log line, "Retake ticket · override" and "N overrides" on the
+  by-score report, and Overrides on the student's page all still read the mark; nothing can add a new one for the retake rule.
+
+### Found on the way
+- **The class heading of Retakes by score was broken on main for a morning.** 18 Dec's `.skCls{display:flex}` (the class chips of
+  For the class) also caught `tr.skCls`, the class heading row of the by-score list: the heading shrank to its words and the tick
+  column grew to a third of the list. It went to main with the publish of 9:15 am on 19 Dec (a Saturday) and is fixed here
+  (`div.skCls`); sit-retakes.js now measures the heading and the tick column.
+
+### Files
+- `tickets.js`: `sitRetakeBarred`, `sitMake` (the filter), `sitSheetLive` / `sitSheetFresh`, and in `sitMakeSheet`: `rowState` (an
+  old ticket is judged), `barredPick` / `barred` / `needsOver` / `blocked`, `pickHtml` (`.skStop.hard`, `[data-skimp]`, "Give a
+  second retake"), both lists (disabled boxes, the hints, `asOfLine`), `plan()` (no `why`, nothing barred on it), `foot()`,
+  `go(print)` (no `pass`, the names of who got none), the wiring; the halt (`M.halt`, `#skHalt*`) removed.
+- `app.js`: `importFiles` calls `sitSheetFresh()`; the Guide's Retake paragraph. `app.html`: `.skWay`, `.skAsOf`, `div.skCls`;
+  the halt's styles removed. `README.md`: Tickets, and "The stop is a hard block".
+- `tests/sit-flow.js` (114 checks, was 99), `tests/sit-retakes.js` (90, was 88), `tests/sit-e2e.js` (119, was 118).
+
+### Checked
+- sit-flow: the card has no tick and no "anyway"; Enter makes nothing; the retake of another unit is stopped the same; a Quiz and
+  a Test are not; `sitMake` asked directly makes none (and a Test and a continue ticket are not barred); with two more students
+  on the sheet the press makes their two tickets, none for the stopped one, and the message names him; a 5th Period student is
+  stopped beside them and named too; **Import a newer export on the stop, with the sheet open**: a newer IXL export (the fixture a
+  month on, his skills at 100) is read, the sheet is still there, his card reads cleared and Enter makes, sends and prints his
+  retake with nothing noted against it; the second retake is a tick ("Give a second retake") and logged; an old ticket still gets
+  its new code for a cleared student; the retake list's flagged rows cannot be ticked.
+- sit-retakes: the five flagged rows cannot be ticked, not even with the box forced open and pressed; Tick all ticks the two the
+  rule clears; Make goes straight through and makes exactly the ticked; no new ticket carries an override; the report before and
+  after (a ticket made by the old override still reads "Retake ticket · override"); the second run.
+- sit-e2e: the retake list of 4th Period, a flagged row forced, a cleared one made at once; an override from before still on the
+  student's page.
+- A retake ticket from before the block is put into those suites' fixtures as a test set to a retake before it is sent (`mk` in
+  sit-retakes.js), since `sitMake` makes none.
+
+### Not done / unsure
+- The stop does not say how to link a student whose IXL is "not linked" (it names it; the fix is on the student's page as before).
+- Nothing tells him afterwards that a student was stopped (no list of the day's refusals). The by-score report has "Not cleared:
+  why" for everyone under the cutoff, which is the nearest thing.
 
 ## Weekly routine
 

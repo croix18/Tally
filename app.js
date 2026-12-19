@@ -496,7 +496,7 @@ function points(sec, unit, si) {
 
 /* ---------- import ---------- */
 /* 10 Dec 2026: a drop that leaves FAST rows matched to nobody opens "FAST results without a student" once, after every file and its own dialogs (conference.js) */
-async function importFiles(files) { fastImporting++; try { return await importFilesNow(files); } finally { fastImporting--; fastAfterImport(); } }
+async function importFiles(files) { fastImporting++; try { return await importFilesNow(files); } finally { fastImporting--; fastAfterImport(); sitSheetFresh(); } }   // an open ticket sheet judges its students again by the new numbers (tickets.js, 19 Dec 2026)
 async function importFilesNow(files) {
   let ok = [], fails = [], skipped = 0, gbImported = [], deferred = [], poolImported = [], sameData = [], courseFixed = []; const pdfOut = { lines: [], fails };   // a PDF's result joins the Overview's import lines
   for (const f of files) {
@@ -2685,7 +2685,7 @@ li{margin:3px 0}
 <p><b>Quarters</b>: when a quarter ends (2026–27: Oct 9, Dec 18, Mar 4, May 28) close it from the Overview. An assignment belongs to the quarter its Focus due date falls in. Tally keeps that quarter's gradebook and stops raising its missing work and Focus checks; open it under Grades → Q1. If the next quarter's export arrives first, the old quarter is kept automatically.</p>
 <p><b>Seating</b>: draw the room once, then generate a chart for a class from flags, keep-apart links and standing. Tap a student to see why they're there, lock them, or swap. Prints a teacher and a student copy.</p>
 <p><b>Reports</b> (a class's tab, and All classes'): weekly reports, FAST reports and the IXL still owed, for one class or all, with whose signed report is back beside them. Two-sided printing starts every student on a new sheet. The weekly report names the next test (Settings → Course).</p>
-<p><b>Retake</b>: a student may retake an assessment when nothing is missing and every IXL skill in the unit the course is working in is at goal. The Students list, the student's page and Show student say "eligible" or what stands in the way.</p>
+<p><b>Retake</b>: a student may retake an assessment when nothing is missing and every IXL skill in the unit the course is working in is at goal. The Students list, the student's page and Show student say "eligible" or what stands in the way. A retake ticket is made only for an eligible student: there is no override, and a newer IXL or Focus export is the way on.</p>
 <p><b>Conference form</b>: on a student's page. Tally fills in the school's parent conference form (grades, FAST, missing work, assessments under 70%, retakes) and drafts Strengths and Concerns. Edit anything, then Print; edits are kept.</p>
 <p><b>Notes and Family</b>: on a student's page: dated notes, parent contacts, a contact log, a box per weekly report to tick when it comes back signed (the Reports tab lists who is still out). Hidden when names are hidden, never on the Board.</p>
 <p><b>FAST and PDFs</b>: import the Focus FAST report like any file; scores show on the student's page and the conference form. The state's score report PDF adds percentiles and categories; IXL's Students Quickview PDF adds questions, time and last practice by skill.</p>

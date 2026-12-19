@@ -2,8 +2,10 @@
 // there. And no way to stop me if the kid hasn't done their ixls. And also to print a retake is ridiculous. And I find it difficult to
 // pull up a student who is currently testing to watch them."), end to end in Chromium on the test build against the stand-in site:
 //   a ticket for a student from the header: found by name from any class, the test Tally proposes, one press makes it, sends it and asks
-//   for the print box; the stop for a retake the retake rule does not clear (what is owed, by name, and the day the numbers are from), a
-//   second retake, a ticket already held; nothing printed for a ticket the site does not hold; For the class over several classes;
+//   for the print box; the stop for a retake the retake rule does not clear (what is owed, by name, and the day the numbers are from),
+//   which since 19 Dec 2026 is a hard block (Croix: "Yes, hard block on stop": no way past it on the card, the others' tickets still
+//   made, sitMake itself refusing, and the way on being a newer export read with the sheet open); a second retake, a ticket already
+//   held; nothing printed for a ticket the site does not hold; For the class over several classes;
 //   Retakes with its class; the rail's Tests (every class: Live and Tickets), its count of who is testing, the quiet look at the board;
 //   Watch from the finder, the row and the student's page: the question, answered, flagged, the time left, away, last heard, the time
 //   on each question, Hold and five more minutes; the score on a finished row; Hide names; a short window; the privacy audit.
@@ -53,36 +55,58 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
     check(await p.locator('.skPick.stop').count() === 1 && /Not cleared for a retake/.test(st) && st.includes(rA.unit + ' IXL') && st.includes(rA.need + ' skill' + (rA.need === 1 ? '' : 's') + ' to go · goal 60'), 'THE STOP: the card says not cleared for a retake and what is owed: ' + rA.unit + ' IXL, ' + rA.need + ' to go');
     check(rA.short.filter(nm => st.includes(nm)).length === rA.need && /(not started|\d+)/.test(st), 'the skills nearest the goal by name, each with its score, as many as are needed (' + rA.short.filter(nm => st.includes(nm)).join(' · ') + ')');
     check(st.includes('IXL of ' + ixl) && !/Focus of/.test(st), 'and the day the IXL numbers are from (' + ixl + '); nothing is missing, so no Focus date'); }
-  check(await p.isDisabled('#skGoP') && await p.isDisabled('#skGo') && /Alexander Garcia-Lopez not cleared/.test(await foot()), 'neither Make can be pressed, and the foot says who is not cleared');
+  check(await p.isDisabled('#skGoP') && await p.isDisabled('#skGo') && /Alexander Garcia-Lopez not cleared: no retake ticket/.test(await foot()), 'neither Make can be pressed (there is nothing to make), and the foot says who gets no retake ticket');
+  // THE HARD BLOCK (19 Dec 2026, Croix: "Yes, hard block on stop"): no tick, no "anyway", no other way past it on the card
+  check(await p.locator('[data-skov]').count() === 0 && await p.locator('.skStop.hard').count() === 1 && !/anyway|override/i.test(await T.text('.skPanel')) && await p.locator('.skStop.hard [data-skimp]').count() === 1 && /Import a newer export/.test(await T.text('.skStop')), 'THE HARD BLOCK: the card has no way past the stop (no tick, no "anyway"); what it offers is Import a newer export');
+  { const before = T.ctx.pages().length; await p.focus('#skFind'); await p.keyboard.press('Enter'); await T.idle(500); check(T.ctx.pages().length === before && await p.locator('.skPanel').count() === 1 && Object.keys((await T.sit()).tickets).length === 0, 'Enter does not get past it: nothing is made, the sheet stays'); }
+  await p.selectOption('[data-skru="0.0"]', 'm7|10'); await T.idle(200); check(await p.locator('.skStop.hard').count() === 1 && await p.isDisabled('#skGoP'), 'the retake of another unit is stopped the same: the rule judges the student');
+  await p.selectOption('[data-skru="0.0"]', 'm7|9'); await T.idle(200);
   await p.selectOption('[data-skrk="0.0"]', 'quiz'); await T.idle(200);
   check(await p.locator('.skStop').count() === 0 && !(await p.isDisabled('#skGoP')), 'a quiz is not a retake: no stop');
-  await p.selectOption('[data-skrk="0.0"]', 'retake'); await T.idle(200); await p.check('[data-skov="0"]'); await T.idle(250);
-  check(await p.locator('.skPick.stop').count() === 0 && await p.locator('.skStop.over').count() === 1 && !(await p.isDisabled('#skGoP')) && /Make and print 1 ticket/.test(await foot()) && !/not cleared/.test(await foot()), 'Give it anyway: the stop stays on the card, quiet, and Make and print can be pressed');
-  await p.selectOption('[data-skru="0.0"]', 'm7|10'); await T.idle(200); check(!(await p.isChecked('[data-skov="0"]')) && await p.isDisabled('#skGoP'), 'changing the test takes the override back: it was given for the other test');
-  await p.selectOption('[data-skru="0.0"]', 'm7|9'); await T.idle(200); await p.check('[data-skov="0"]'); await T.idle(200);
+  await p.selectOption('[data-skrk="0.0"]', 'test'); await T.idle(200);
+  check(await p.locator('.skStop').count() === 0 && !(await p.isDisabled('#skGoP')) && /Make and print 1 ticket/.test(await foot()), 'nor is a ticket made as a Test (a make-up): the retake rule judges retakes');
+  await p.selectOption('[data-skrk="0.0"]', 'retake'); await T.idle(200); check(await p.locator('.skStop.hard').count() === 1 && await p.isDisabled('#skGoP'), 'back to Retake: stopped again');
+  // and under the screen: the one function that makes a ticket refuses it, whoever asks
+  { const got = await A(async ([k, n]) => { const A = window.__all; const rt = await A.sitMake([{ who: { sec: k, n }, course: 'm7', unit: 9, scope: '', kind: 'retake', parts: 0, cut: [] }]); return { rt: rt.length, held: Object.keys(A.sitS().tickets).length, barred: A.sitRetakeBarred({ who: { sec: k, n }, kind: 'retake' }), test: A.sitRetakeBarred({ who: { sec: k, n }, kind: 'test' }), cont: A.sitRetakeBarred({ who: { sec: k, n }, kind: 'retake', cont: 'x' }) }; }, [S4, alex]);
+    check(got.rt === 0 && got.held === 0 && got.barred === true && got.test === false && got.cont === false, 'asked directly, sitMake makes no retake ticket for a student the rule does not clear; a Test is not barred, nor a continue ticket (a sitting already allowed)'); }
   // a second student, cleared; a third with no score for the unit being worked in
   const rC = rule[S4].find(x => x.n === caleb), rK = rule[S4].find(x => x.n === kofi);
   await p.fill('#skFind', 'hughes'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(250);
   check(rC.ok && await p.$eval('[data-skrk="1.0"]', e => e.value) === 'retake' && /cleared/.test(await T.text('[data-skpi="1"] .skClear')) && await p.locator('[data-skpi="1"] .skStop').count() === 0, 'a cleared student: the retake proposed, "cleared", no stop');
   await p.fill('#skFind', 'abara'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(250);
   check(rK.sg.length === 0 && await p.$eval('[data-skrk="2.0"]', e => e.value) === 'test' && await p.$eval('[data-skru="2.0"]', e => e.value) === 'm7|10' && await p.locator('[data-skpi="2"] .skStop').count() === 0 && await p.locator('[data-skpi="2"] .skClear').count() === 0, 'a student with nothing under 70% and no score for the unit being worked in: its test (a make-up), which the retake rule does not judge');
+  check(/Make and print 2 tickets/.test(await foot()) && !(await p.isDisabled('#skGoP')) && /Alexander Garcia-Lopez not cleared: no retake ticket/.test(await foot()), 'the other two can be made: the press counts 2 tickets, and the foot still says who gets none');
   await p.fill('#skFind', 'quinlan'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(250);
-  check(/5th Period/.test(await T.text('[data-skpi="3"] .skPickHead')) && /Make and print 4 tickets/.test(await foot()), 'a 5th Period student beside three of 4th Period: four tickets in one press');
-  await p.click('[data-skpx="3"]'); await T.idle(200); check(await p.locator('.skPick').count() === 3 && /Make and print 3 tickets/.test(await foot()), 'Remove takes a student off');
+  check(/5th Period/.test(await T.text('[data-skpi="3"] .skPickHead')) && await p.locator('[data-skpi="3"] .skStop.hard').count() === 1 && /Make and print 2 tickets/.test(await foot()) && /Alexander Garcia-Lopez, Rory Quinlan not cleared: no retake ticket/.test(await foot()), 'a 5th Period student the rule does not clear, beside three of 4th Period: stopped too, and named with the other');
+  await p.selectOption('[data-skrk="3.0"]', 'quiz'); await T.idle(200); check(/Make and print 3 tickets/.test(await foot()) && /Alexander Garcia-Lopez not cleared/.test(await foot()) && !/Quinlan/.test(await foot()), 'given a quiz instead, the 5th Period student is in the press: three tickets across two classes');
+  await p.click('[data-skpx="3"]'); await T.idle(200); check(await p.locator('.skPick').count() === 3 && /Make and print 2 tickets/.test(await foot()), 'Remove takes a student off');
 
   /* ---- 3. one press: made, sent, the print box asked for ---- */
   const viewBefore = await A(() => JSON.stringify({ m: window.__tally.state.active, t: document.querySelector('#ctabs [aria-selected="true"]').textContent }));
   const pop = await popup(() => p.click('#skGoP'));
   check(await pop.evaluate(() => window.__printed) === 1, 'Make and print: the sheet opens and asks for the print box by itself, once');
   { const N = await pop.evaluate(SHEET_MEASURE); const names = N.map(x => x.nm).sort();
-    check(N.length === 3 && JSON.stringify(names) === JSON.stringify(['Alexander Garcia-Lopez', 'Caleb Hughes', 'Kofi Abara']) && N.every(x => x.whole && x.cdOne && x.inTicket), 'the sheet: the three tickets, each full name whole and each code on one line');
-    check(N.filter(x => /Unit 9 Test · Retake/.test(x.as)).length === 2 && N.filter(x => /^M7 · Unit 10 Test$/.test(x.as.trim())).length === 1, 'two say Unit 9 Test · Retake, one Unit 10 Test'); }
+    check(N.length === 2 && JSON.stringify(names) === JSON.stringify(['Caleb Hughes', 'Kofi Abara']) && N.every(x => x.whole && x.cdOne && x.inTicket), 'the sheet: the two tickets, each full name whole and each code on one line; none for Alexander');
+    check(N.filter(x => /Unit 9 Test · Retake/.test(x.as)).length === 1 && N.filter(x => /^M7 · Unit 10 Test$/.test(x.as.trim())).length === 1, 'one says Unit 9 Test · Retake, one Unit 10 Test'); }
   await pop.close(); await T.idle(400);
   let X = await T.sit(); const by = n => Object.values(X.tickets).filter(t => t.student.n === n);
-  check(Object.keys(X.tickets).length === 3 && Object.values(X.tickets).every(t => t.state === 'sent' && !!t.printed && t.log.some(e => e[1] === 'Sent') && t.log.some(e => e[1] === 'Printed')), 'the three tickets are on the site and marked printed');
-  check(by(alex)[0].log.filter(e => e[2] === 'override').length === 1 && /retake rule did not clear it \(/.test(by(alex)[0].log.find(e => e[2] === 'override')[1]) && !by(caleb)[0].log.some(e => e[2]) && !by(kofi)[0].log.some(e => e[2]), 'the override is on Alexander\'s ticket, once, with the reason; the others\' tickets log none');
-  check(await p.locator('.skPanel').count() === 0 && await A(() => JSON.stringify({ m: window.__tally.state.active, t: document.querySelector('#ctabs [aria-selected="true"]').textContent })) === viewBefore && /3 tickets made/.test(await T.text('#toast')), 'the sheet is gone and Tally is where it was: no trip to Tickets');
-  check((await T.state()).tickets.length === 3, 'the site holds the three');
+  check(Object.keys(X.tickets).length === 2 && Object.values(X.tickets).every(t => t.state === 'sent' && !!t.printed && t.log.some(e => e[1] === 'Sent') && t.log.some(e => e[1] === 'Printed')), 'the two tickets are on the site and marked printed');
+  check(by(alex).length === 0 && !Object.values(X.tickets).some(t => t.log.some(e => e[2])) && /2 tickets made\. Alexander Garcia-Lopez: not cleared, no retake ticket\./.test(flat(await T.text('#toast'))), 'Alexander has no ticket, no ticket carries an override, and the message after says who got none: ' + flat(await T.text('#toast')));
+  check(await p.locator('.skPanel').count() === 0 && await A(() => JSON.stringify({ m: window.__tally.state.active, t: document.querySelector('#ctabs [aria-selected="true"]').textContent })) === viewBefore, 'the sheet is gone and Tally is where it was: no trip to Tickets');
+  check((await T.state()).tickets.length === 2, 'the site holds the two');
+
+  /* ---- 3b. the way on is the work itself: a newer IXL export, read with the sheet open ---- */
+  await open(); await p.fill('#skFind', 'al ga'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(300);
+  check(await p.locator('.skStop.hard').count() === 1 && await p.isDisabled('#skGoP'), 'asked again for Alexander: stopped as before');
+  { const dir = path.resolve('fixtures', 'exams'), f = fs.readdirSync(dir).find(x => /^IXL-Score-Grid.*7T4A/.test(x)), rows = fs.readFileSync(path.join(dir, f), 'utf8').split('\n'), col = rows[0].split(',').indexOf('Alexander Garcia-Lopez');
+    const newer = path.join(tmp, f.replace('2026-11-16', '2026-12-19')); fs.writeFileSync(newer, rows.map((r, i) => { if (!i || !r.trim()) return r; const c = r.split(','); c[col] = '100'; return c.join(','); }).join('\n'));   // the same export a month on, Alexander at 100 on every skill
+    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('.skStop.hard [data-skimp]')]); await fc.setFiles([newer]); await T.idle(1500); }
+  { const r2 = await A(([k, n]) => { const r = window.__all.retakeStatus(window.__tally.state.sections[k], n); return { ok: r.ok, d: window.__all.dataDate(window.__tally.state.sections[k]) }; }, [S4, alex]);
+    check(r2.ok && r2.d === '2026-12-19' && await p.locator('.skPanel').count() === 1 && await p.locator('.skPick').count() === 1 && /Alexander Garcia-Lopez/.test(await T.text('.skPickHead')), 'Import a newer export, on the stop: the export is read (IXL of ' + r2.d + ') and the sheet is still there, with his card');
+    check(await p.locator('.skStop').count() === 0 && /cleared/.test(await T.text('.skClear')) && !(await p.isDisabled('#skGoP')) && /Make and print 1 ticket/.test(await foot()) && !/not cleared/.test(await foot()), 'the card is judged again by the new numbers: cleared, no stop, and the ticket can be made'); }
+  { await p.focus('#skFind'); const pp = await popup(() => p.keyboard.press('Enter')); const N = await pp.evaluate(SHEET_MEASURE); await pp.close(); await T.idle(400); X = await T.sit();
+    check(N.length === 1 && N[0].nm === 'Alexander Garcia-Lopez' && /Unit 9 Test · Retake/.test(N[0].as) && by(alex).length === 1 && by(alex)[0].kind === 'retake' && by(alex)[0].state === 'sent' && !by(alex)[0].log.some(e => e[2]), 'Enter: his retake ticket is made, sent and at the printer, with nothing noted against it'); }
+  check(Object.keys(X.tickets).length === 3 && (await T.state()).tickets.length === 3, 'three tickets now, here and on the site');
 
   /* ---- 4. a ticket already held prints again; a second retake stops ---- */
   await open(); await p.fill('#skFind', 'hughes'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(300);
@@ -97,8 +121,9 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
   check(await p.$eval('[data-skrk="0.0"]', e => e.value) !== 'retake' || await p.$eval('[data-skru="0.0"]', e => e.value) !== 'm7|9', 'having retaken Unit 9, it is no longer what Tally proposes for him');
   await p.selectOption('[data-skrk="0.0"]', 'retake'); await T.idle(150); await p.selectOption('[data-skru="0.0"]', 'm7|9'); await T.idle(250);
   check(/Already retook the Unit 9 test/.test(await T.text('.skStop')) && /70%/.test(await T.text('.skStop')) && !/Not cleared/.test(await T.text('.skStop')) && await p.isDisabled('#skGoP'), 'a second retake of the same test stops too: "Already retook the Unit 9 test", with the retake\'s score (70%)');
-  await p.check('[data-skov="0"]'); await T.idle(200); await p.click('#skGo'); await T.idle(1500);
-  X = await T.sit(); { const t2 = by(caleb).find(t => t.state === 'sent'); check(!!t2 && t2.log.filter(e => e[2] === 'second').length === 1 && /already retook the Unit 9 test \(70%\)/.test(t2.log.find(e => e[2] === 'second')[1]) && !t2.printed && /1 ticket made\. Print it from Tickets/.test(await T.text('#toast')), 'Give it anyway, then Make (without printing): the second retake is on the ticket\'s log; it waits in Tickets to be printed'); }
+  check(await p.locator('.skStop.hard').count() === 0 && await p.locator('[data-skov="0"]').count() === 1 && /Give a second retake/.test(await T.text('.skOver')) && /Caleb Hughes already retook/.test(await foot()), 'the retake rule clears him, so this one is his call: a tick, "Give a second retake"; the foot says why it waits');
+  await p.check('[data-skov="0"]'); await T.idle(200); check(await p.locator('.skStop.over').count() === 1 && await p.locator('.skPick.stop').count() === 0 && !(await p.isDisabled('#skGoP')), 'ticked: the card is quiet and the press is free'); await p.click('#skGo'); await T.idle(1500);
+  X = await T.sit(); { const t2 = by(caleb).find(t => t.state === 'sent'); check(!!t2 && t2.log.filter(e => e[2] === 'second').length === 1 && /already retook the Unit 9 test \(70%\)/.test(t2.log.find(e => e[2] === 'second')[1]) && !t2.log.some(e => e[2] === 'override') && !t2.printed && /1 ticket made\. Print it from Tickets/.test(await T.text('#toast')), 'Give a second retake, then Make (without printing): the second retake is on the ticket\'s log; it waits in Tickets to be printed'); }
 
   /* ---- 5. nothing is printed for a ticket the site does not hold ---- */
   await T.ctl('/__ctl/sit/down', { routes: ['tickets'] });
@@ -132,12 +157,12 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
     check(await gone, 'once the print box has closed, the sheet\'s window closes by itself: he is back in Tally'); await T.idle(300); }
   await A(() => { window.fetch = window.__fetch; });
   X = await T.sit(); check(by(free).length === 1 && by(free)[0].state === 'sent', '…one ticket, on the site');
-  // through the stop by the keyboard: a 5th Period student the rule does not clear
+  // a 5th Period student the rule does not clear, by the keyboard: no retake; the test itself (a make-up) is not judged
   await open(); await p.fill('#skFind', 'quinlan'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(300);
-  { const before = T.ctx.pages().length; await p.keyboard.press('Enter'); await T.idle(600); check(T.ctx.pages().length === before && await p.locator('.skPanel').count() === 1 && Object.values((await T.sit()).tickets).every(t => t.student.n !== rory), 'Enter does not get past the stop: nothing is made'); }
-  await p.check('[data-skov="0"]'); await T.idle(250);
+  { const before = T.ctx.pages().length; await p.keyboard.press('Enter'); await T.idle(600); check(T.ctx.pages().length === before && await p.locator('.skPanel').count() === 1 && await p.locator('[data-skov]').count() === 0 && Object.values((await T.sit()).tickets).every(t => t.student.n !== rory), 'Enter does not get past the stop, and there is nothing on the card to tick: nothing is made'); }
+  await p.selectOption('[data-skrk="0.0"]', 'test'); await T.idle(250); await p.focus('#skFind');
   { const pp = await popup(() => p.keyboard.press('Enter')); await pp.close(); await T.idle(400); }
-  X = await T.sit(); check(by(rory).length === 1 && by(rory)[0].state === 'sent' && /^5-\d\d$/.test(by(rory)[0].tag) && by(rory)[0].log.some(e => e[2] === 'override'), 'Give it anyway, then Enter: a 5th Period ticket with its own period\'s tag, the override on its log');
+  X = await T.sit(); check(by(rory).length === 1 && by(rory)[0].state === 'sent' && by(rory)[0].kind === 'test' && /^5-\d\d$/.test(by(rory)[0].tag) && !by(rory)[0].log.some(e => e[2]), 'made as a Test, then Enter: a 5th Period ticket with its own period\'s tag, nothing noted against it');
 
   /* ---- 6. For the class over two classes; Retakes with its class ---- */
   await p.click('#rail .rc:has-text("4th")'); await T.idle(250); await p.click('#openTests'); await T.idle(300); await T.view('tickets'); await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(500);
@@ -154,8 +179,10 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
   check(await p.$eval('#skRetCls', e => e.value) === S4 && await p.locator('.skRet tbody tr').count() === 28, 'Retakes names its class (4th Period, 28 students)');
   { const i = await A(n => [...document.querySelectorAll('.skRet tbody tr')].findIndex(r => r.innerText.includes(n)), alex); const row = flat(await p.locator('.skRet tbody tr').nth(i).innerText());
     check(/has a retake ticket · made/.test(row) && await p.isDisabled(`[data-skrt="${i}"]`), 'a student who holds an unused retake ticket for the unit on their row can\'t be ticked again: ' + row.slice(0, 70)); }
+  { const n4 = rule[S4].filter(x => !x.ok && x.n !== alex).length; check(n4 > 0 && await p.locator('.skRet tbody tr.skFlag').count() === n4 && await p.locator('.skRet tbody tr.skFlag input:disabled').count() === n4 && await p.locator('.skRet tbody tr.skFlag input:checked').count() === 0 && !/override/i.test(await T.text('.skBody')), `the ${n4} the retake rule does not clear are flagged with the reason and cannot be ticked`);
+    check(/IXL of Dec 19 · today/.test(flat(await T.text('.skAsOf'))) && await p.locator('.skAsOf [data-skimp]').count() === 1, 'under the list: the day the flags\' numbers are from, and Import a newer export'); }
   await p.selectOption('#skRetCls', S5); await T.idle(300);
-  check(await p.locator('.skRet tbody tr').count() === 6 && rule[S5].every(x => !x.ok) && await p.locator('.skRet tbody tr.skFlag').count() === 5 && await p.locator('.skRet tbody tr.skHas').count() === 1, 'the other class chosen: its six students, five flagged and the one who holds a retake ticket');
+  check(await p.locator('.skRet tbody tr').count() === 6 && rule[S5].every(x => !x.ok) && await p.locator('.skRet tbody tr.skFlag').count() === 6 && await p.locator('.skRet tbody tr.skFlag input:disabled').count() === 6 && await p.locator('.skRet tbody tr.skHas').count() === 0 && await p.isDisabled('#skGoP') && await p.isDisabled('#skGo'), 'the other class chosen: its six students, none cleared: every row flagged, none can be ticked, nothing to make');
   await shut();
 
   /* ---- 7. the rail's Tests: every class's tickets ---- */

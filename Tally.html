@@ -36,9 +36,9 @@
 #modal .body.one p.skStopHead{margin:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;color:var(--bad);font-size:var(--t-m)}.skStop.over p.skStopHead{color:var(--navy)}.skStopHead .ico{align-self:center}.skStopHead b{font-weight:var(--w-heavy)}.skStopHead small{color:var(--navy);font-size:var(--t-xs);font-weight:var(--w-med);margin-left:auto}
 .skOwed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.skOwed li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:var(--t-m)}.skOwed b{font-weight:var(--w-bold)}.skOwed span{font-size:var(--t-s)}.skOwed small{flex-basis:100%;font-size:var(--t-s);color:var(--navy);line-height:1.45}.skOwed small i{font-style:normal;font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
 .skOver{display:flex;align-items:center;gap:8px;font-weight:var(--w-bold);font-size:var(--t-m);cursor:pointer;align-self:flex-start;padding-top:2px}.skOver input{width:18px;height:18px;accent-color:var(--bad)}
-.skHalt h3{margin:0 0 8px;display:flex;align-items:center;gap:8px;font-size:var(--t-xl);font-weight:var(--w-heavy);color:var(--bad)}.skHaltList{margin:0}.skHaltList td{padding:7px 8px;vertical-align:top}.skHaltList td.stu{font-weight:var(--w-bold);white-space:nowrap}#modal .body.one p.skAsOf{margin:8px 0 0;font-size:var(--t-s);color:var(--ink-soft)}
+#modal .body.one p.skWay{margin:0;font-size:var(--t-s)}.skWay .linkbtn,.skAsOf .linkbtn{font-size:inherit}#modal .body.one p.skAsOf{margin:8px 0 0;font-size:var(--t-s);color:var(--ink-soft);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
 .skRet tr.skHas td{color:var(--ink-soft)}
-.skCls{display:flex;flex-wrap:wrap;gap:6px}.skCls .pill.toggle[aria-pressed="true"],.skCls .pill.toggle[aria-pressed="true"]:hover{background:var(--navy);color:var(--white);border-color:var(--navy)}.skStuds .skStuCls{grid-column:1/-1;font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--teal);font-weight:var(--w-heavy);padding:8px 0 2px;border-bottom:1px solid var(--grid);margin-bottom:2px}.skStuds .skStuCls:first-child{padding-top:0}
+div.skCls{display:flex;flex-wrap:wrap;gap:6px}div.skCls .pill.toggle[aria-pressed="true"],div.skCls .pill.toggle[aria-pressed="true"]:hover{background:var(--navy);color:var(--white);border-color:var(--navy)}.skStuds .skStuCls{grid-column:1/-1;font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--teal);font-weight:var(--w-heavy);padding:8px 0 2px;border-bottom:1px solid var(--grid);margin-bottom:2px}.skStuds .skStuCls:first-child{padding-top:0}
 /* the rail's Tests; Live's list with one student pulled up to watch; a student's page while they are at a test */
 #rail .n.calm,#rail button.on .n.calm{background:var(--turq);color:var(--navy)}#rail .n.look{background:var(--coral);color:var(--bad)}
 #skLive{display:flex;flex-direction:column;gap:14px}
@@ -7813,7 +7813,8 @@ function xtGrid(g) {
 /* ---------- Tickets (12 Dec 2026; branch `tickets`): a printed ticket for each student and each check, quiz, test and retake ----------
    Croix, 11–12 Dec 2026: "We have tickets we give the students. I could have tally create a unique ticket/username for each student
    for each test. Id print them out before each test." · "if a kid has to take multiple retakes, they should have multiple tickets
-   generated." · on the retake list, "Show everyone and flag. But let me manually override as needed." · "I'll put in time
+   generated." · on the retake list, "Show everyone and flag. But let me manually override as needed." (the override ended on 19 Dec
+   2026: "Yes, hard block on stop": a retake his retake rule does not clear is not made, sitRetakeBarred) · "I'll put in time
    accommadations. And tally can adjust perfectly for the ones who have no extra time, 1.5 time, and double time." · a test stopped
    before its end goes on with a continue ticket, "But only for students that get it". The contract with the site is the site
    repo's SIT_DESIGN.md ("Tally's addresses", "The store", "Ending, grading, the record"); the pure half (codes, tids, the
@@ -7900,9 +7901,17 @@ const sitRand = k => crypto.getRandomValues(new Uint8Array(k));
 const sitBatch = () => Array.from(sitRand(6), b => b.toString(16).padStart(2, '0')).join('');
 // a fresh code, unique among every ticket Tally holds (live or not: a code is never handed out twice)
 async function sitNewCode() { const have = new Set(sitAll().map(t => t.code)); for (let i = 0; i < 200; i++) { const c = EX().sitCode(sitRand); if (!have.has(c)) return { code: c, tid: await EX().sitTid(c) }; } throw new Error('no code'); }
+/* THE HARD BLOCK (Croix, 19 Dec 2026, of the stop built the day before, which he could still pass with "Give it anyway": "Yes, hard
+   block on stop."). A retake ticket is never made for a student his retake rule does not clear (retakeStatus, students.js: nothing
+   not handed in, every IXL unit Focus grades at goal). There is no override. It is refused here, in the one function that makes a
+   ticket, so no screen, and nothing added later, can make one. Not judged: a ticket made as a Test, Quiz or Check (a make-up is not
+   a retake), and a continue ticket (a sitting that was already allowed goes on). */
+const sitRetakeBarred = q => q.kind === 'retake' && !q.cont && !!state.sections[q.who.sec] && !retakeStatus(state.sections[q.who.sec], q.who.n).ok;
 /* one ticket a request; a request with parts is one ticket a part, each after the one before. req: {who: {sec, n}, course, unit,
-   scope, scopeName, kind, parts, cut, cont, mult, override (words, when his rule did not clear it)} → the tickets made */
+   scope, scopeName, kind, parts, cut, cont, mult, override (words: a continue ticket with no extra time left), second (words: a
+   second retake of the same test)} → the tickets made (a retake the retake rule does not clear makes none) */
 async function sitMake(reqs, batch) {
+  reqs = reqs.filter(q => !sitRetakeBarred(q));
   const X = sitS(), made = [], now = sitIso(); batch = batch || sitBatch();
   // one random number a request (its parts share it), drawn for each period, those its live tickets hold now last
   const per = q => q.per != null ? q.per : state.sections[q.who.sec] ? sitPer(state.sections[q.who.sec]) : '';
@@ -8335,10 +8344,13 @@ async function sitContinue(id) {
    presses over three screens and a window, For a student never looked at the retake rule, and the two retake lists only tinted a row.
    - For a student: found by name (any class, several students in one go), Tally proposes the test (sitPropose), and one press makes
      the tickets, sends them and opens the print box. It opens from the header's Ticket, the finder, a student's page and Tests.
-   - THE STOP: a retake for a student the retake rule does not clear is not made until he says so. The card names what is owed (each
-     missing assignment, each unit's IXL and the skills nearest the goal) and the day the numbers are from; "Give it anyway" is the
-     override, written to the ticket's log as before. A second retake of a test stops the same way. From the two lists the press
-     on Make stops: who is not clear and why, then Only the N cleared, All N anyway, or Back.
+   - THE STOP: a retake for a student the retake rule does not clear is not made. The card names what is owed (each missing
+     assignment, each unit's IXL and the skills nearest the goal) and the day the numbers are from. On 18 Dec it could be passed
+     ("Give it anyway", logged as an override; the two lists stopped at Make with Only the N cleared / All N anyway). On 19 Dec
+     2026 Croix made it a hard block ("Yes, hard block on stop"): the card has no way past it, a flagged row of either list cannot
+     be ticked, and sitMake refuses the ticket whoever asks. The way on is the work itself: the stop offers Import, and the sheet
+     reads the new numbers the moment they are in (sitSheetFresh). A second retake of a test the rule does clear is still his
+     call: a tick on the card ("Give a second retake") or on the list, noted on the ticket's log.
    - A student who holds an unused ticket for the same test gets that one printed again, never a second code (New code is on its row).
    - Every way has Make and print; Make only does what Make did before. The buttons stay in view under a list that scrolls.
    - For the class takes several classes at once (a test day is every class of the course), and Retakes names its class: the sheet
@@ -8383,19 +8395,22 @@ function sitOwedHtml(sec, n, r) {
   return `<p class="skStopHead">${ico('warn')}<b>Not cleared for a retake</b><small>${esc(sitAsOf([sec], owed))}</small></p>
     <ul class="skOwed">${owed.map(o => `<li><b>${esc(o.head)}</b>${o.k === 'ixl' ? `<span>${plural(o.n, 'skill')} to go · goal ${esc(String(sec.threshold))}</span>` : ''}${o.items.length ? `<small>${o.k === 'ixl' ? o.items.slice(0, 5).map(sk).join(' · ') + (o.items.length > 5 ? ` · ${o.items.length - 5} more` : '') : o.items.slice(0, 5).map(esc).join(' · ') + (o.items.length > 5 ? ` · ${o.items.length - 5} more` : '')}</small>` : ''}</li>`).join('')}</ul>`;
 }
+// the open Make sheet's own "read the numbers again", or null: importFiles calls it when an import is done (app.js)
+let sitSheetLive = null;
+function sitSheetFresh() { if (sitSheetLive) { try { sitSheetLive(); } catch (e) { console.error('Tally: the ticket sheet could not be read again', e); } } }
 // a ticket that got a new code in the send (the site already had the old one) is void: the live one that took its place
 const sitNow = t => sitLive(t) ? t : sitAll().find(x => sitLive(x) && x.batch === t.batch && x.course === t.course && x.unit === t.unit && x.scope === t.scope && x.kind === t.kind && x.part === t.part && x.student.sec === t.student.sec && x.student.n === t.student.n) || null;
 function sitMakeSheet(s, mode, preset) {
   s = s || state.sections[state.active] || state.sections[state.order[0]]; if (!s) return;
   const m = $('#modal'); m.classList.remove('hidden'); m.classList.add('private'); const X = sitS();
-  const M = { mode: mode || 'class', course: sitCourseOf(s), unit: null, scope: '', kind: 'test', parts: 0, cut: null, off: new Set(), cls: new Set([s.key]), rs: s.key, picks: [], q: '', sel: 0, ret: new Map(), halt: null, busy: false,
+  const M = { mode: mode || 'class', course: sitCourseOf(s), unit: null, scope: '', kind: 'test', parts: 0, cut: null, off: new Set(), cls: new Set([s.key]), rs: s.key, picks: [], q: '', sel: 0, ret: new Map(), busy: false,
     sc: { course: sitCourseOf(s), unit: null, cutoff: X.cutoff || 60, tick: new Map(), done: null } };   // Retakes by score: the cutoff he last used, 60 the first time
   const firstUnit = c => { const us = sitUnits(c); const cur = (state.settings.currentUnit || {})[c === 'a7' ? 'acc' : 'on']; return (us.find(u => u.unit === cur) || us[0] || { unit: null }).unit; };
   M.unit = firstUnit(M.course);
   // Retakes by score opens on the course's unit test with the newest Focus column (A7's tests are not in unit order), else the unit worked in
   const scoreUnit = c => { let best = null, bestD = ''; state.order.map(k => state.sections[k]).filter(x => x && !x.placeholder && sitCourseOf(x) === c && x.grades).forEach(x => x.grades.assignments.forEach(a => { const u = sitUnits(c).find(v => SIT_UNITCOL(a, v.unit)); if (!u) return; const d = aDate(a, x.grades) || ''; if (best == null || d > bestD) { best = u.unit; bestD = d; } })); return best != null ? best : firstUnit(c); };
   M.sc.unit = scoreUnit(M.sc.course);
-  const scKey = r => r.sec + '\u0001' + r.n, scOn = r => !r.has && (M.sc.tick.has(scKey(r)) ? M.sc.tick.get(scKey(r)) : r.r.ok && !r.retook);
+  const scKey = r => r.sec + '\u0001' + r.n, scOn = r => !r.has && r.r.ok && (M.sc.tick.has(scKey(r)) ? M.sc.tick.get(scKey(r)) : !r.retook);   // one the rule does not clear is never ticked (19 Dec 2026)
   const clsKeys = state.order.filter(k => state.sections[k] && !state.sections[k].placeholder);
   const sorted = k => classStudents(state.sections[k]).slice().sort((a, b) => norm(a).localeCompare(norm(b)));
   // For the class: every student of the classes ticked, class by class in the rail's order; M.off holds the ones unticked
@@ -8404,7 +8419,12 @@ function sitMakeSheet(s, mode, preset) {
   let studs = [];
   const loadRet = () => { const x = state.sections[M.rs]; studs = sorted(M.rs); M.ret = new Map(); studs.forEach(n => { const r = retakeStatus(x, n); const sg = M.course === sitCourseOf(x) ? sitSuggest(x, n) : []; M.ret.set(n, { on: false, unit: sg.length ? sg[0].unit : firstUnit(M.course), r, sg }); }); };
   loadRet();
-  const close = () => { m.classList.add('hidden'); m.classList.remove('private'); m.innerHTML = ''; };
+  const close = () => { m.classList.add('hidden'); m.classList.remove('private'); m.innerHTML = ''; sitSheetLive = null; };
+  // newer numbers came in while the sheet is open (the stop's Import, or a file dropped on Tally): every card and list is judged again.
+  // A tick on the retake list stays where the rule still clears the student.
+  sitSheetLive = () => { if (m.classList.contains('hidden') || !m.querySelector('.skPanel')) { sitSheetLive = null; return; } if (M.busy) return;
+    const was = M.ret; M.picks = M.picks.filter(p => state.sections[p.sec] && classStudents(state.sections[p.sec]).includes(p.n)); M.picks.forEach(p => p.sc.clear());
+    if (!state.sections[M.rs]) { close(); return; } loadRet(); was.forEach((R, n) => { const N = M.ret.get(n); if (N) { N.on = R.on && N.r.ok; N.unit = R.unit; } }); paint(); };
   let cat = X.catalog; const H = sitMasked();
   const unitSel = (id, c, u, attrs) => { const us = sitUnits(c); return `<select ${id ? `id="${id}"` : ''} ${attrs || ''} aria-label="Unit">${us.map(x => `<option value="${x.unit}" ${x.unit === u ? 'selected' : ''}>Unit ${x.unit}${x.title ? ' · ' + esc(x.title) : ''}</option>`).join('')}</select>`; };
   const scopeSel = (id, c, u, sc, attrs) => { const x = sitUnit(c, u); return `<select ${id ? `id="${id}"` : ''} ${attrs || ''} aria-label="What"><option value="" ${!sc ? 'selected' : ''}>Unit test</option>${(x ? x.lessons : []).map(l => `<option value="${esc(l.scope)}" ${l.scope === sc ? 'selected' : ''}>${esc(EX().scopeShort(l.scope, l.name))}${l.name && l.name.includes(' · ') ? ' · ' + esc(l.name.split(' · ').slice(1).join(' · ')) : ''}</option>`).join('')}</select>`; };
@@ -8412,7 +8432,6 @@ function sitMakeSheet(s, mode, preset) {
   const timeW = (sec, n) => { if (H) return ''; const v = sitMultOf(sec, n); return v === 100 ? '' : `<small class="skTimeW">${esc(SIT_MULT[v])}</small>`; };
   const nameOf = n => esc(shown(n));
   const nameOfScope = (c, u, sc) => { const x = sitUnit(c, u); const l = x && x.lessons.find(y => y.scope === sc); return l ? l.name : ''; };
-  const overW = r => 'retake given though the retake rule did not clear it (' + (retakeWhy(r) || 'not cleared') + ')';
   const secondW = (unit, rs) => 'already retook the Unit ' + unit + ' test' + (rs ? ' (' + sitPctW(rs) + ')' : '');
 
   /* ---- For a student: found by name, the test proposed, the stop ---- */
@@ -8424,34 +8443,35 @@ function sitMakeSheet(s, mode, preset) {
       .sort((a, b) => (a.sec === s.key ? 0 : 1) - (b.sec === s.key ? 0 : 1) || norm(a.n).localeCompare(norm(b.n))).slice(0, 6); };
   const addPick = w => { if (!state.sections[w.sec] || M.picks.some(p => p.sec === w.sec && p.n === w.n)) return; M.picks.push({ sec: w.sec, n: w.n, rows: [sitPropose(state.sections[w.sec], w.n)], over: false, sc: new Map() }); };
   const scoreOf = (p, c, u) => { const k = c + '|' + u; if (!p.sc.has(k)) p.sc.set(k, sitUnitScore(state.sections[p.sec], p.n, c, u)); return p.sc.get(k); };
-  // one row of a pick: the unused ticket they already hold for it; for a retake, what the rule says and whether it would be a second one
-  const rowState = (p, r) => { const have = r.unit == null ? null : sitHave(p.sec, p.n, r); const ret = r.kind === 'retake' && !have;
-    const rule = ret ? retakeStatus(state.sections[p.sec], p.n) : null; const K = ret && !r.scope && r.unit != null ? sitRetakeOf(p.sec, p.n, r.course, r.unit) : null;
-    return { have, old: !!have && sitMayBeExpired(have), rule, stop: !!rule && !rule.ok, second: !!K && K.retook, rscore: K ? K.rscore : null }; };
-  const needsOver = p => p.rows.some(r => { const x = rowState(p, r); return x.stop || x.second; });
-  const blocked = () => M.picks.filter(p => needsOver(p) && !p.over);
+  // one row of a pick: the unused ticket they already hold for it (old: the site may no longer take its code); for a retake with no
+  // ticket that still works, what the rule says (stop: not cleared, so it is never made: an old ticket gets no new code either) and
+  // whether it would be a second one
+  const rowState = (p, r) => { const have = r.unit == null ? null : sitHave(p.sec, p.n, r); const old = !!have && sitMayBeExpired(have); const ret = r.kind === 'retake' && (!have || old);
+    const rule = ret ? retakeStatus(state.sections[p.sec], p.n) : null; const K = ret && !have && !r.scope && r.unit != null ? sitRetakeOf(p.sec, p.n, r.course, r.unit) : null;
+    return { have, old, rule, stop: !!rule && !rule.ok, second: !!K && K.retook, rscore: K ? K.rscore : null }; };
+  const barredPick = p => p.rows.some(r => rowState(p, r).stop);   // holds a retake the rule does not clear: that ticket is not made (19 Dec 2026, the hard block)
+  const needsOver = p => !barredPick(p) && p.rows.some(r => rowState(p, r).second);   // cleared, and a second retake of the same test: it waits for his tick
+  const blocked = () => M.picks.filter(p => needsOver(p) && !p.over), barred = () => M.picks.filter(barredPick);
+  const namesOf = ps => ps.map(p => full(state.sections[p.sec], p.n)).join(', ');
   const nextRow = p => { const sec = state.sections[p.sec], c = sitCourseOf(sec); const used = new Set(p.rows.filter(r => r.kind === 'retake' && r.course === c && !r.scope).map(r => r.unit));
     const sg = sitSuggest(sec, p.n).find(g => !used.has(g.unit)); return { course: c, unit: sg ? sg.unit : firstUnit(c), scope: '', kind: 'retake' }; };
   const unitSel2 = (p, r, key) => { const own = sitCourseOf(state.sections[p.sec]); const cs = [own, ...Object.keys(EX().COURSES).filter(c => c !== own)].filter(c => sitUnits(c).length);
     const opt = (c, x) => { const sc = c === own ? scoreOf(p, c, x.unit) : null; return `<option value="${c}|${x.unit}" ${r.course === c && r.unit === x.unit ? 'selected' : ''}>Unit ${x.unit}${x.title ? ' · ' + esc(x.title) : ''}${sc ? ' · ' + Math.round(sc.pct) + '%' : ''}</option>`; };
     return `<select data-skru="${key}" aria-label="Unit">${cs.length > 1 ? cs.map(c => `<optgroup label="${c.toUpperCase()}">${sitUnits(c).map(x => opt(c, x)).join('')}</optgroup>`).join('') : cs.length ? sitUnits(cs[0]).map(x => opt(cs[0], x)).join('') : ''}</select>`; };
   const pickHtml = (p, i) => { const sec = state.sections[p.sec]; const st = p.rows.map(r => rowState(p, r)); const rule = st.find(x => x.stop), sec2 = p.rows.map((r, j) => [r, st[j]]).filter(x => x[1].second);
-    const stop = !!rule || sec2.length > 0;
-    return `<section class="skPick ${stop && !p.over ? 'stop' : ''}" data-skpi="${i}"><div class="skPickHead"><b>${esc(full(sec, p.n))}</b><small>${esc(labShort(sec.label))}</small>${timeW(p.sec, p.n)}<button type="button" class="linkbtn" data-skpx="${i}">Remove</button></div>
+    const hard = !!rule, asks = !hard && sec2.length > 0, stop = hard || (asks && !p.over);   // hard: no way past it on the card; asks: a second retake, his tick
+    return `<section class="skPick ${stop ? 'stop' : ''}" data-skpi="${i}"><div class="skPickHead"><b>${esc(full(sec, p.n))}</b><small>${esc(labShort(sec.label))}</small>${timeW(p.sec, p.n)}<button type="button" class="linkbtn" data-skpx="${i}">Remove</button></div>
       ${p.rows.map((r, j) => { const k = i + '.' + j, x = st[j];
         return `<div class="skRow"><select data-skrk="${k}" aria-label="Kind">${[['retake', 'Retake'], ['test', 'Test'], ['quiz', 'Quiz'], ['check', 'Check']].map(([v, w]) => `<option value="${v}" ${r.kind === v ? 'selected' : ''}>${w}</option>`).join('')}</select>${unitSel2(p, r, k)}${scopeSel('', r.course, r.unit, r.scope, `data-skrs="${k}"`)}${p.rows.length > 1 ? `<button type="button" class="linkbtn" data-skrx="${k}">Remove</button>` : '<span></span>'}</div>
-          ${x.have ? `<p class="skNote skHave">Has this ticket · made ${esc(fmtDate(localDay(x.have.made)))} · ${x.old ? 'it may have expired on the site: it gets a new code' : `<span class="skCode">${esc(sitCodeShown(x.have))}</span> · it prints again`}</p>` : ''}`; }).join('')}
+          ${x.have ? `<p class="skNote skHave">Has this ticket · made ${esc(fmtDate(localDay(x.have.made)))} · ${x.old ? `it may have expired on the site${x.stop ? '' : ': it gets a new code'}` : `<span class="skCode">${esc(sitCodeShown(x.have))}</span> · it prints again`}</p>` : ''}`; }).join('')}
       <button type="button" class="linkbtn skMore" data-skpadd="${i}">Another test</button>
-      ${stop ? `<div class="skStop ${p.over ? 'over' : ''}" ${p.over ? '' : 'role="alert"'}>${rule ? sitOwedHtml(sec, p.n, rule.rule) : ''}${sec2.map(([r, x]) => `<p class="skStopHead">${ico('warn')}<b>Already retook the Unit ${r.unit} test</b>${x.rscore ? `<small>${esc(sitPctW(x.rscore))}</small>` : ''}</p>`).join('')}
-        <label class="skOver"><input type="checkbox" data-skov="${i}" ${p.over ? 'checked' : ''}> <span>Give it anyway</span></label></div>` : p.rows.some((r, j) => r.kind === 'retake' && !st[j].have) ? `<p class="skNote skClear"><span class="rtag ok">${ico('check', 'cleared')} cleared</span></p>` : ''}</section>`; };
+      ${hard || asks ? `<div class="skStop ${hard ? 'hard' : p.over ? 'over' : ''}" ${stop ? 'role="alert"' : ''}>${hard ? sitOwedHtml(sec, p.n, rule.rule) : ''}${sec2.map(([r, x]) => `<p class="skStopHead">${ico('warn')}<b>Already retook the Unit ${r.unit} test</b>${x.rscore ? `<small>${esc(sitPctW(x.rscore))}</small>` : ''}</p>`).join('')}
+        ${hard ? `<p class="skWay"><button type="button" class="linkbtn" data-skimp>Import a newer export</button></p>` : `<label class="skOver"><input type="checkbox" data-skov="${i}" ${p.over ? 'checked' : ''}> <span>Give a second retake</span></label>`}</div>` : p.rows.some((r, j) => r.kind === 'retake' && !st[j].have) ? `<p class="skNote skClear"><span class="rtag ok">${ico('check', 'cleared')} cleared</span></p>` : ''}</section>`; };
   const foundHtml = () => { const F = found(M.q); M.found = F; if (!M.q.trim()) return ''; if (!F.length) return `<div class="skNone">Nobody by that name.</div>`; if (M.sel >= F.length) M.sel = 0;
     return F.map((w, i) => { const sec = state.sections[w.sec]; return `<button type="button" role="option" data-skf="${i}" aria-selected="${i === M.sel}"><b>${esc(full(sec, w.n))}</b><small>${esc(labShort(sec.label))}</small></button>`; }).join(''); };
 
   function body() {
     if (!cat) return `<p>Tally needs the site's list of tests once. Connect to the site (Tests › Connection), then make tickets.</p>`;
-    if (M.halt) { const Hh = M.halt; const one = Hh.flag.length === 1;
-      return `<div class="skHalt" role="alert"><h3>${ico('warn')}${Hh.flag.length} of ${Hh.n} ${one ? 'is' : 'are'} not clear to retake</h3>
-        <table class="checkTable skHaltList"><tbody>${Hh.flag.map(f => `<tr><td class="stu">${nameOf(f.n)}</td><td>${esc(f.why)}</td></tr>`).join('')}</tbody></table><p class="skAsOf">${esc(sitAsOf(Hh.secs))}</p></div>`; }
     if (M.mode === 'class') {
       const u = sitUnit(M.course, M.unit); const can = u && !M.scope && u.sections.length >= 2; if (!can) M.parts = 0;
       if (M.parts && (!M.cut || M.cut.length !== M.parts - 1)) M.cut = EX().proposeCut(u.sections, M.parts);
@@ -8475,49 +8495,54 @@ function sitMakeSheet(s, mode, preset) {
       const rows = sitUnder(S.course, S.unit, S.cutoff); M.scRows = rows;
       const any = rows.length || sitUnder(S.course, S.unit, 101).length; const by = new Map(); rows.forEach((r, i) => { if (!by.has(r.sec)) by.set(r.sec, []); by.get(r.sec).push([r, i]); });
       const why = r => r.has ? `<span class="rtag">has a retake ticket · made ${esc(fmtDate(localDay(r.live.made)))}</span>` : `${r.retook ? `<span class="rtag skRetook">retook${r.rscore ? ' · ' + esc(sitPctW(r.rscore)) : ''}</span> ` : ''}${r.r.ok ? (r.retook ? '' : `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>`) : `<span class="rtag">${esc(retakeWhy(r.r) || 'not cleared')}</span>`}`;
-      const row = ([r, i]) => { const on = scOn(r); return `<tr class="${r.has ? 'skHas' : r.r.ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skst="${i}" ${on ? 'checked' : ''} ${r.has ? 'disabled' : ''} aria-label="A retake ticket for ${esc(shown(r.n))}"></td><td class="stu">${nameOf(r.n)}${timeW(r.sec, r.n)}</td><td class="num skSc">${esc(sitPctW(r.score))}<small>${esc(String(+r.score.points.toFixed(2)))} / ${esc(String(r.score.of))}${r.score.from === 'site' ? ' · from the site' : ''}</small></td>
-        <td>${why(r)}${on && r.retook ? ' <span class="xtChip warn">Second retake</span>' : ''}${on && !r.r.ok ? ' <span class="xtChip warn">Override</span>' : ''}</td></tr>`; };
-      // Tick all means "everyone who flunked and hasn't retaken" (the coordinator, 12 Dec): every student listed with no live ticket who has not
-      // retaken it. Those who retook stay as they are (a second retake is ticked by hand: Focus may still hold the old score of one who
-      // retook at 72%). It reads Untick all once all of those are ticked, and that unticks everyone.
-      const group = rows.filter(r => !r.has && !r.retook), allOn = group.every(scOn), showAll = group.length > 0 || rows.some(scOn);
+      const row = ([r, i]) => { const on = scOn(r); return `<tr class="${r.has ? 'skHas' : r.r.ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skst="${i}" ${on ? 'checked' : ''} ${r.has || !r.r.ok ? 'disabled' : ''} aria-label="A retake ticket for ${esc(shown(r.n))}"></td><td class="stu">${nameOf(r.n)}${timeW(r.sec, r.n)}</td><td class="num skSc">${esc(sitPctW(r.score))}<small>${esc(String(+r.score.points.toFixed(2)))} / ${esc(String(r.score.of))}${r.score.from === 'site' ? ' · from the site' : ''}</small></td>
+        <td>${why(r)}${on && r.retook ? ' <span class="xtChip warn">Second retake</span>' : ''}</td></tr>`; };
+      // Tick all means "everyone who flunked and hasn't retaken" (the coordinator, 12 Dec) whom the retake rule clears (the hard block, 19
+      // Dec: a flagged row cannot be ticked at all): every such student listed with no live ticket. Those who retook stay as they are (a
+      // second retake is ticked by hand: Focus may still hold the old score of one who retook at 72%). It reads Untick all once all of
+      // those are ticked, and that unticks everyone.
+      const group = rows.filter(r => !r.has && !r.retook && r.r.ok), allOn = group.every(scOn), showAll = group.length > 0 || rows.some(scOn);
+      const flagSecs = [...new Set(rows.filter(r => !r.has && !r.r.ok).map(r => r.sec))].map(k => state.sections[k]).filter(Boolean);
       return `<div class="row2"><div class="field"><label>Course</label>${courseSeg(S.course, 'data-sksc')}</div><div class="field"><label for="skSU">Unit test</label><select id="skSU">${us.map(x => `<option value="${x.unit}" ${x.unit === S.unit ? 'selected' : ''}>Unit ${x.unit}${x.title ? ' · ' + esc(x.title) : ''}</option>`).join('')}</select></div></div>
         <div class="field"><label for="skCut">Scored under</label><div class="skCutRow"><input type="number" id="skCut" min="1" max="100" step="1" value="${S.cutoff}"><span>%</span><div class="seg small">${[60, 70].map(v => `<button type="button" data-skcv="${v}" class="${S.cutoff === v ? 'on' : ''}" aria-pressed="${S.cutoff === v}">${v}%</button>`).join('')}</div></div></div>
-        ${rows.length ? `<div class="skListHead"><p class="ghint">Ticked: cleared by your retake rule. Ticking a flagged one is an override; ticking one who retook, a second retake. Both are noted on the ticket.</p>${showAll ? `<button type="button" class="linkbtn" id="skTickAll" title="${allOn ? 'Untick everyone' : 'Everyone listed who has no retake ticket and has not retaken it'}">${allOn ? 'Untick all' : 'Tick all'}</button>` : ''}</div><table class="checkTable skRet skScore"><tbody>${[...by.entries()].map(([sec, rs]) => `<tr class="skCls"><th colspan="4">${esc(labShort(state.sections[sec].label))} <small>${plural(rs.length, 'student')}</small></th></tr>${rs.map(row).join('')}`).join('')}</tbody></table>`
+        ${rows.length ? `<div class="skListHead"><p class="ghint">Ticked: cleared by your retake rule. Flagged: not cleared. Ticking one who retook is a second retake, noted on the ticket.</p>${showAll ? `<button type="button" class="linkbtn" id="skTickAll" title="${allOn ? 'Untick everyone' : 'Everyone listed who has no retake ticket and has not retaken it'}">${allOn ? 'Untick all' : 'Tick all'}</button>` : ''}</div><table class="checkTable skRet skScore"><tbody>${[...by.entries()].map(([sec, rs]) => `<tr class="skCls"><th colspan="4">${esc(labShort(state.sections[sec].label))} <small>${plural(rs.length, 'student')}</small></th></tr>${rs.map(row).join('')}`).join('')}</tbody></table>${flagSecs.length ? asOfLine(flagSecs) : ''}`
           : `<p class="ghint">${any ? `Nobody in ${esc(S.course.toUpperCase())} scored under ${S.cutoff}% on Unit ${S.unit}.` : `No scores for the Unit ${S.unit} test in ${esc(S.course.toUpperCase())}'s classes yet.`}</p>`}`;
     }
     const us = sitUnits(M.course);
-    return `${clsKeys.length > 1 ? `<div class="field"><label for="skRetCls">Class</label><select id="skRetCls">${clsKeys.map(k => `<option value="${esc(k)}" ${k === M.rs ? 'selected' : ''}>${esc(labShort(state.sections[k].label))}</option>`).join('')}</select></div>` : ''}<p class="ghint">Flagged: not cleared by your retake rule. Ticking one is an override, noted on the ticket.</p>
-      <table class="checkTable skRet"><tbody>${studs.map((n, i) => { const R = M.ret.get(n); const ok = R.r.ok; const K = retOf(n); if (K.live) R.on = false;
-        return `<tr class="${K.live ? 'skHas' : ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skrt="${i}" ${R.on ? 'checked' : ''} ${K.live ? 'disabled' : ''} aria-label="A retake ticket for ${esc(shown(n))}"></td><td class="stu">${nameOf(n)}${timeW(M.rs, n)}</td><td>${K.live ? `<span class="rtag">has a retake ticket · made ${esc(fmtDate(localDay(K.live.made)))}</span>` : `${K.retook ? `<span class="rtag skRetook">retook${K.rscore ? ' · ' + esc(sitPctW(K.rscore)) : ''}</span> ` : ''}${ok ? (K.retook ? '' : `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>`) : `<span class="rtag">${esc(retakeWhy(R.r) || 'not cleared')}</span>`}`}${R.on && K.retook ? ' <span class="xtChip warn">Second retake</span>' : ''}${R.on && !ok ? ' <span class="xtChip warn">Override</span>' : ''}</td>
-        <td><select data-skrtu="${i}" aria-label="Unit">${us.map(x => `<option value="${x.unit}" ${x.unit === R.unit ? 'selected' : ''}>Unit ${x.unit}${R.sg.some(g => g.unit === x.unit) ? ' · ' + R.sg.find(g => g.unit === x.unit).pct + '%' : ''}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table>`;
+    return `${clsKeys.length > 1 ? `<div class="field"><label for="skRetCls">Class</label><select id="skRetCls">${clsKeys.map(k => `<option value="${esc(k)}" ${k === M.rs ? 'selected' : ''}>${esc(labShort(state.sections[k].label))}</option>`).join('')}</select></div>` : ''}<p class="ghint">Flagged: not cleared by your retake rule.</p>
+      <table class="checkTable skRet"><tbody>${studs.map((n, i) => { const R = M.ret.get(n); const ok = R.r.ok; const K = retOf(n); if (K.live || !ok) R.on = false;
+        return `<tr class="${K.live ? 'skHas' : ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skrt="${i}" ${R.on ? 'checked' : ''} ${K.live || !ok ? 'disabled' : ''} aria-label="A retake ticket for ${esc(shown(n))}"></td><td class="stu">${nameOf(n)}${timeW(M.rs, n)}</td><td>${K.live ? `<span class="rtag">has a retake ticket · made ${esc(fmtDate(localDay(K.live.made)))}</span>` : `${K.retook ? `<span class="rtag skRetook">retook${K.rscore ? ' · ' + esc(sitPctW(K.rscore)) : ''}</span> ` : ''}${ok ? (K.retook ? '' : `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>`) : `<span class="rtag">${esc(retakeWhy(R.r) || 'not cleared')}</span>`}`}${R.on && K.retook ? ' <span class="xtChip warn">Second retake</span>' : ''}</td>
+        <td><select data-skrtu="${i}" aria-label="Unit">${us.map(x => `<option value="${x.unit}" ${x.unit === R.unit ? 'selected' : ''}>Unit ${x.unit}${R.sg.some(g => g.unit === x.unit) ? ' · ' + R.sg.find(g => g.unit === x.unit).pct + '%' : ''}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table>${studs.some(n => !M.ret.get(n).r.ok && !retOf(n).live) ? asOfLine([state.sections[M.rs]]) : ''}`;
   }
   // the retake list: the student's retakes of the unit chosen on their row (an unused retake ticket can't be doubled; one who retook is a second retake)
   const retOf = n => { const R = M.ret.get(n); return R.unit == null ? { live: null, retook: false, rscore: null } : sitRetakeOf(M.rs, n, M.course, R.unit); };
-  // what one press would make: [{req, n, sec, why (the stop's words, or '')}] and the unused tickets that print again
+  // the day the flags' numbers are from, with the way to newer ones
+  const asOfLine = secs => `<p class="skAsOf">${esc(sitAsOf(secs))} <button type="button" class="linkbtn" data-skimp>Import a newer export</button></p>`;
+  // what one press would make: [{req, n, sec}], the unused tickets that print again (reuse) and the old ones that get a new code (renew).
+  // A retake the retake rule does not clear is on none of them (the hard block, 19 Dec 2026).
   function plan() {
     const cand = [], reuse = [], renew = [];
     if (!cat) return { cand, reuse, renew };
-    if (M.mode === 'class') { if (M.unit != null) flat().filter(w => !M.off.has(offKey(w))).forEach(w => cand.push({ n: w.n, sec: w.sec, why: '', req: { who: { sec: w.sec, n: w.n }, course: M.course, unit: M.unit, scope: M.scope, scopeName: nameOfScope(M.course, M.unit, M.scope), kind: M.kind, parts: M.parts, cut: M.cut || [] } })); }
-    else if (M.mode === 'student') M.picks.forEach(p => p.rows.filter(r => r.unit != null).forEach(r => { const x = rowState(p, r); if (x.have) { const L = x.old ? renew : reuse; if (!L.includes(x.have)) L.push(x.have); return; }
-      cand.push({ n: p.n, sec: p.sec, why: '', req: { who: { sec: p.sec, n: p.n }, course: r.course, unit: r.unit, scope: r.scope, scopeName: nameOfScope(r.course, r.unit, r.scope), kind: r.kind, parts: 0, cut: [], override: x.stop ? overW(x.rule) : null, second: x.second ? secondW(r.unit, x.rscore) : null } }); }));
-    else if (M.mode === 'score') { const S = M.sc; if (!S.done) sitUnder(S.course, S.unit, S.cutoff).filter(scOn).forEach(r => cand.push({ n: r.n, sec: r.sec, why: [r.r.ok ? '' : retakeWhy(r.r) || 'not cleared', r.retook ? 'retook' + (r.rscore ? ' · ' + sitPctW(r.rscore) : '') : ''].filter(Boolean).join(' · '),
-      req: { who: { sec: r.sec, n: r.n }, course: S.course, unit: S.unit, scope: '', kind: 'retake', parts: 0, cut: [], override: r.r.ok ? null : overW(r.r), second: r.retook ? secondW(S.unit, r.rscore) : null } })); }
-    else M.ret.forEach((R, n) => { if (!R.on || R.unit == null) return; const K = retOf(n); if (K.live) return;
-      cand.push({ n, sec: M.rs, why: [R.r.ok ? '' : retakeWhy(R.r) || 'not cleared', K.retook ? 'retook' + (K.rscore ? ' · ' + sitPctW(K.rscore) : '') : ''].filter(Boolean).join(' · '),
-        req: { who: { sec: M.rs, n }, course: M.course, unit: R.unit, scope: '', kind: 'retake', parts: 0, cut: [], override: R.r.ok ? null : overW(R.r), second: K.retook ? secondW(R.unit, K.rscore) : null } }); });
+    if (M.mode === 'class') { if (M.unit != null) flat().filter(w => !M.off.has(offKey(w))).forEach(w => cand.push({ n: w.n, sec: w.sec, req: { who: { sec: w.sec, n: w.n }, course: M.course, unit: M.unit, scope: M.scope, scopeName: nameOfScope(M.course, M.unit, M.scope), kind: M.kind, parts: M.parts, cut: M.cut || [] } })); }
+    else if (M.mode === 'student') M.picks.forEach(p => p.rows.filter(r => r.unit != null).forEach(r => { const x = rowState(p, r); if (x.have && !x.old) { if (!reuse.includes(x.have)) reuse.push(x.have); return; }
+      if (x.stop) return; if (x.have) { if (!renew.includes(x.have)) renew.push(x.have); return; }
+      cand.push({ n: p.n, sec: p.sec, req: { who: { sec: p.sec, n: p.n }, course: r.course, unit: r.unit, scope: r.scope, scopeName: nameOfScope(r.course, r.unit, r.scope), kind: r.kind, parts: 0, cut: [], second: x.second ? secondW(r.unit, x.rscore) : null } }); }));
+    else if (M.mode === 'score') { const S = M.sc; if (!S.done) sitUnder(S.course, S.unit, S.cutoff).filter(scOn).forEach(r => cand.push({ n: r.n, sec: r.sec,
+      req: { who: { sec: r.sec, n: r.n }, course: S.course, unit: S.unit, scope: '', kind: 'retake', parts: 0, cut: [], second: r.retook ? secondW(S.unit, r.rscore) : null } })); }
+    else M.ret.forEach((R, n) => { if (!R.on || !R.r.ok || R.unit == null) return; const K = retOf(n); if (K.live) return;
+      cand.push({ n, sec: M.rs, req: { who: { sec: M.rs, n }, course: M.course, unit: R.unit, scope: '', kind: 'retake', parts: 0, cut: [], second: K.retook ? secondW(R.unit, K.rscore) : null } }); });
+    cand.splice(0, cand.length, ...cand.filter(c => !sitRetakeBarred(c.req)));   // and nothing sitMake would refuse is counted on a button (a list read before newer numbers came in)
     return { cand, reuse, renew };
   }
   function foot() {
-    if (M.halt) { const Hh = M.halt, ok = Hh.n - Hh.flag.length; return `${ok ? `<button class="pill" id="skHaltOk">Only the ${ok} cleared</button>` : ''}<button class="pill ${ok ? 'pale' : ''}" id="skHaltAll">${Hh.n === 1 ? 'Give it anyway' : `All ${Hh.n} anyway`}</button><button class="pill pale" id="skHaltBack">Back</button>`; }
     if (M.mode === 'score' && M.sc.done) return '<button class="pill" id="skPT">Print tickets</button><button class="pill" id="skPR">Print report</button><button class="pill pale" id="mCancel">Done</button>';
-    const P = plan(), n = P.cand.reduce((a, c) => a + (c.req.parts || 1), 0) + P.renew.length, re = P.reuse.length, bl = M.mode === 'student' ? blocked() : [];
+    const P = plan(), n = P.cand.reduce((a, c) => a + (c.req.parts || 1), 0) + P.renew.length, re = P.reuse.length, bl = M.mode === 'student' ? blocked() : [], br = M.mode === 'student' ? barred() : [];
     const w = M.mode === 'score' ? 'retake ticket' : 'ticket';
-    return `<button class="pill" id="skGoP" ${(n || re) && !bl.length ? '' : 'disabled'}>${n ? `Make and print ${plural(n + re, w)}` : re ? `Print ${plural(re, 'ticket')}` : `Make and print`}</button><button class="pill pale" id="skGo" ${n && !bl.length ? '' : 'disabled'}>Make ${plural(n, w)}</button>${M.mode === 'score' && cat && M.sc.unit != null ? '<button class="pill toggle" id="skPR" title="Everyone under the cutoff, as things stand: no codes, no time settings">Print report</button>' : ''}<button class="pill pale" id="mCancel">Cancel</button>${bl.length ? `<span class="skBlocked" role="status">${esc(bl.map(p => full(state.sections[p.sec], p.n)).join(', '))} not cleared</span>` : ''}`;
+    return `<button class="pill" id="skGoP" ${(n || re) && !bl.length ? '' : 'disabled'}>${n ? `Make and print ${plural(n + re, w)}` : re ? `Print ${plural(re, 'ticket')}` : `Make and print`}</button><button class="pill pale" id="skGo" ${n && !bl.length ? '' : 'disabled'}>Make ${plural(n, w)}</button>${M.mode === 'score' && cat && M.sc.unit != null ? '<button class="pill toggle" id="skPR" title="Everyone under the cutoff, as things stand: no codes, no time settings">Print report</button>' : ''}<button class="pill pale" id="mCancel">Cancel</button>${br.length || bl.length ? `<span class="skBlocked" role="status">${esc([br.length ? namesOf(br) + ' not cleared: no retake ticket' : '', bl.length ? namesOf(bl) + ' already retook' : ''].filter(Boolean).join(' · '))}</span>` : ''}`;
   }
   function paint(focus) {
     m.innerHTML = `<div class="panel skPanel"><header><h2>Make tickets</h2><button id="mClose" aria-label="Close">×</button></header><div class="body one skBody">
-      ${M.halt ? '' : `<div class="seg skModes" role="tablist">${[['class', 'For the class'], ['student', 'For a student'], ['retake', 'Retakes'], ['score', 'Retakes by score']].map(([k, w]) => `<button type="button" data-skm="${k}" role="tab" aria-selected="${M.mode === k}" class="${M.mode === k ? 'on' : ''}">${w}</button>`).join('')}</div>`}
+      <div class="seg skModes" role="tablist">${[['class', 'For the class'], ['student', 'For a student'], ['retake', 'Retakes'], ['score', 'Retakes by score']].map(([k, w]) => `<button type="button" data-skm="${k}" role="tab" aria-selected="${M.mode === k}" class="${M.mode === k ? 'on' : ''}">${w}</button>`).join('')}</div>
       ${cat && !sitConnected() ? `<p class="ghint">Not connected: the site's list of tests of ${esc(fmtDate(localDay(cat.at)))}.</p>` : ''}
       ${body()}</div><div class="skFoot">${foot()}</div></div>`;
     wire(); if (focus) { const f = m.querySelector(focus); if (f) { try { f.focus({ preventScroll: true }); } catch (e) {} } }
@@ -8525,15 +8550,15 @@ function sitMakeSheet(s, mode, preset) {
   // the search list alone (the box keeps the cursor and what was typed)
   function paintFound() { const el = $('#skFound'); if (!el) return; el.innerHTML = foundHtml(); el.querySelectorAll('[data-skf]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => take(+b.dataset.skf); }); }
   function take(i) { const w = (M.found || [])[i]; if (!w) return; addPick(w); M.q = ''; M.sel = 0; paint(coarse() ? null : '#skFind'); }
-  /* One press: the tickets made, sent, and (Make and print) at the printer. pass: 'ok' only the cleared, 'all' every one ticked (the stop's two ways on).
-     Nothing is printed for a ticket the site does not hold yet: its code would not work. With no connection at all the strips print and the tickets
-     wait for a tickets file, as before. */
-  async function go(print, pass) {
-    if (M.busy) return; let { cand, reuse, renew } = plan();
+  /* One press: the tickets made, sent, and (Make and print) at the printer. Nothing is printed for a ticket the site does not hold yet: its
+     code would not work. With no connection at all the strips print and the tickets wait for a tickets file, as before. A student on the
+     sheet whom the retake rule does not clear gets no retake ticket (plan() leaves it out, sitMake would refuse it): the others' are
+     made, and the message after names who got none. */
+  async function go(print) {
+    if (M.busy) return; const { cand, reuse, renew } = plan();
     if (M.mode === 'student' && blocked().length) return;
-    if ((M.mode === 'retake' || M.mode === 'score') && !pass) { const flag = cand.filter(c => c.why); if (flag.length) { M.halt = { print, n: cand.length, flag, secs: [...new Set(flag.map(f => f.sec))].map(k => state.sections[k]).filter(Boolean) }; paint('#skHaltBack'); return; } }
-    if (pass === 'ok') cand = cand.filter(c => !c.why);
-    M.halt = null; if (!cand.length && !reuse.length && !renew.length) { paint(); return; }
+    if (!cand.length && !reuse.length && !renew.length) { paint(); return; }
+    const out = M.mode === 'student' ? barred() : [], outW = out.length ? ` ${esc(namesOf(out))}: not cleared, no retake ticket.` : '';
     M.busy = true; m.querySelectorAll('.skFoot button').forEach(b => { b.disabled = true; });
     let w0 = print ? sitPrintWindow() : null;   // at the press, before any wait on the site
     try {
@@ -8546,8 +8571,8 @@ function sitMakeSheet(s, mode, preset) {
       if (M.mode === 'score') { S.done = { course: S.course, unit: S.unit, made: made.length, had, waiting: waiting.length, who: cand.map(c => c.sec + '\u0001' + c.n) }; render(); paint(); }
       const held = sitConnected() && waiting.length > 0;   // the site was asked and does not hold them all
       if (print && !held && live.length) { sitPrint(live, M.mode === 'class' && M.cls.size === 1 ? state.sections[[...M.cls][0]].label : 'tickets', w0); w0 = null; }
-      if (print && held) toast(`${sent && sent.said ? sent.said + ' ' : ''}<b>Nothing was printed</b>: a code works once the site has it.`, true, 12000);
-      else if (!(sent && sent.left)) { const nm = made.length + renewed.length; toast(nm ? `${plural(nm, M.mode === 'score' ? 'retake ticket' : 'ticket')} made${sitConnected() ? '' : ': they wait here until they are sent or saved as a file'}.${print || M.mode === 'score' ? '' : ` Print ${nm === 1 ? 'it' : 'them'} from Tickets.`}` : `Printing ${plural(reuse.length, 'ticket')} again.`, false, print ? 4000 : 6000); }
+      if (print && held) toast(`${sent && sent.said ? sent.said + ' ' : ''}<b>Nothing was printed</b>: a code works once the site has it.${outW}`, true, 12000);
+      else if (!(sent && sent.left)) { const nm = made.length + renewed.length; toast((nm ? `${plural(nm, M.mode === 'score' ? 'retake ticket' : 'ticket')} made${sitConnected() ? '' : ': they wait here until they are sent or saved as a file'}.${print || M.mode === 'score' ? '' : ` Print ${nm === 1 ? 'it' : 'them'} from Tickets.`}` : `Printing ${plural(reuse.length, 'ticket')} again.`) + outW, false, out.length ? 9000 : print ? 4000 : 6000); }
     } catch (e) { console.error('Tally: could not make the tickets', e); toast('The tickets could not be made. Nothing was printed; try again.', true, 8000); M.busy = false; if (!m.classList.contains('hidden') && m.querySelector('.skPanel')) paint(); }
     finally { M.busy = false; sitPrintShut(w0); }
   }
@@ -8555,8 +8580,8 @@ function sitMakeSheet(s, mode, preset) {
     m._cancel = close; $('#mClose').onclick = close; const mc = $('#mCancel'); if (mc) mc.onclick = () => { const was = M.mode === 'score' && M.sc.done; close(); if (was && view.mode === 'tests') { view.xv = 'tickets'; render(); } }; m.onclick = e => { if (e.target === m) close(); };
     const on = (sel, ev, fn) => m.querySelectorAll(sel).forEach(b => b[ev] = e => fn(b, e));
     on('[data-skm]', 'onclick', b => { M.mode = b.dataset.skm; M.sc.done = null; paint(M.mode === 'student' && !coarse() ? '#skFind' : null); });
-    // the stop of the two lists
-    on('#skHaltOk', 'onclick', () => go(M.halt.print, 'ok')); on('#skHaltAll', 'onclick', () => go(M.halt.print, 'all')); on('#skHaltBack', 'onclick', () => { M.halt = null; paint(); });
+    // the stop's way on: newer numbers. The sheet stays as it is and reads them the moment they are in (sitSheetFresh, from importFiles)
+    on('[data-skimp]', 'onclick', () => $('#file').click());
     // For a student
     on('#skFind', 'oninput', b => { M.q = b.value; M.sel = 0; paintFound(); });
     on('#skFind', 'onkeydown', (b, e) => { const F = M.found || [];
@@ -8566,7 +8591,7 @@ function sitMakeSheet(s, mode, preset) {
     m.querySelectorAll('#skFound [data-skf]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => take(+b.dataset.skf); });
     const at = b => (b.dataset.skrk || b.dataset.skru || b.dataset.skrs || b.dataset.skrx).split('.').map(Number);
     on('[data-skpx]', 'onclick', b => { M.picks.splice(+b.dataset.skpx, 1); paint(coarse() ? null : '#skFind'); });
-    on('[data-skpadd]', 'onclick', b => { const p = M.picks[+b.dataset.skpadd]; p.rows.push(nextRow(p)); p.over = false; paint(); });   // a yes was for the tests then on the card
+    on('[data-skpadd]', 'onclick', b => { const p = M.picks[+b.dataset.skpadd]; p.rows.push(nextRow(p)); p.over = false; paint(); });   // a tick was for the tests then on the card
     on('[data-skov]', 'onchange', b => { M.picks[+b.dataset.skov].over = b.checked; paint(b.checked ? '#skGoP' : `[data-skov="${b.dataset.skov}"]`); });
     on('[data-skrk]', 'onchange', b => { const [i, j] = at(b); M.picks[i].rows[j].kind = b.value; M.picks[i].over = false; paint(`[data-skrk="${b.dataset.skrk}"]`); });
     on('[data-skru]', 'onchange', b => { const [i, j] = at(b), r = M.picks[i].rows[j], [c, u] = b.value.split('|'); r.course = c; r.unit = +u; r.scope = ''; M.picks[i].over = false; paint(`[data-skru="${b.dataset.skru}"]`); });
@@ -8578,10 +8603,10 @@ function sitMakeSheet(s, mode, preset) {
     on('#skCut', 'onchange', b => { const v = Math.round(+b.value); if (v === M.sc.cutoff) return; if (!(v >= 1 && v <= 100)) { toast('A percent from 1 to 100.', true); setTimeout(paint, 0); return; } M.sc.cutoff = v; setTimeout(paint, 0); });   // later: a change fired by the blur of a field being replaced must not repaint inside that repaint
     on('#skCut', 'onkeydown', (b, e) => { if (e.key === 'Enter') { e.preventDefault(); b.blur(); } });
     on('[data-skcv]', 'onclick', b => { M.sc.cutoff = +b.dataset.skcv; paint(); });
-    on('[data-skst]', 'onchange', b => { const r = M.scRows[+b.dataset.skst]; if (r) M.sc.tick.set(scKey(r), b.checked); paint(); });
+    on('[data-skst]', 'onchange', b => { const r = M.scRows[+b.dataset.skst]; if (r) M.sc.tick.set(scKey(r), b.checked && r.r.ok); paint(); });
     on('#skPT', 'onclick', () => { const D = M.sc.done; const who = new Set(D.who); sitPrint(sitAll().filter(t => sitLive(t) && t.kind === 'retake' && t.course === D.course && t.unit === D.unit && !t.scope && who.has((w => w.sec + '\u0001' + w.n)(sitStudent(t) || t.student))), 'retakes'); });
     on('#skPR', 'onclick', () => { const D = M.sc.done; sitPrintReport(sitReportData(D ? D.course : M.sc.course, D ? D.unit : M.sc.unit, M.sc.cutoff)); });   // as things stand: before Make or after
-    on('#skTickAll', 'onclick', () => { const rows = sitUnder(M.sc.course, M.sc.unit, M.sc.cutoff).filter(r => !r.has), group = rows.filter(r => !r.retook);
+    on('#skTickAll', 'onclick', () => { const rows = sitUnder(M.sc.course, M.sc.unit, M.sc.cutoff).filter(r => !r.has && r.r.ok), group = rows.filter(r => !r.retook);
       if (group.every(scOn)) rows.forEach(r => M.sc.tick.set(scKey(r), false)); else group.forEach(r => M.sc.tick.set(scKey(r), true)); paint(); });
     // For the class, and the retake list
     on('[data-skc]', 'onclick', b => { M.course = b.dataset.skc; M.unit = firstUnit(M.course); M.scope = ''; M.parts = 0; M.cut = null; loadRet(); paint(); });
@@ -8593,7 +8618,7 @@ function sitMakeSheet(s, mode, preset) {
     on('[data-skp]', 'onclick', b => { M.parts = +b.dataset.skp; M.cut = null; paint(); });
     on('[data-skcut]', 'onchange', b => { const k = +b.dataset.skcut, v = +b.value, c = M.cut.slice(); c[k] = v; if (EX().cutOk(c, M.parts, sitUnit(M.course, M.unit).sections.length)) M.cut = c; else toast('Each part needs at least one section.', true); paint(); });
     on('[data-skon]', 'onchange', b => { const w = flat()[+b.dataset.skon]; if (!w) return; if (b.checked) M.off.delete(offKey(w)); else M.off.add(offKey(w)); paint(`[data-skon="${b.dataset.skon}"]`); });
-    on('[data-skrt]', 'onchange', b => { M.ret.get(studs[+b.dataset.skrt]).on = b.checked; paint(); });
+    on('[data-skrt]', 'onchange', b => { const R = M.ret.get(studs[+b.dataset.skrt]); R.on = b.checked && R.r.ok; paint(); });
     on('[data-skrtu]', 'onchange', b => { M.ret.get(studs[+b.dataset.skrtu]).unit = +b.value; paint(`[data-skrtu="${b.dataset.skrtu}"]`); });
     on('#skGo', 'onclick', () => go(false)); on('#skGoP', 'onclick', () => go(true));
   }
@@ -9255,7 +9280,7 @@ function points(sec, unit, si) {
 
 /* ---------- import ---------- */
 /* 10 Dec 2026: a drop that leaves FAST rows matched to nobody opens "FAST results without a student" once, after every file and its own dialogs (conference.js) */
-async function importFiles(files) { fastImporting++; try { return await importFilesNow(files); } finally { fastImporting--; fastAfterImport(); } }
+async function importFiles(files) { fastImporting++; try { return await importFilesNow(files); } finally { fastImporting--; fastAfterImport(); sitSheetFresh(); } }   // an open ticket sheet judges its students again by the new numbers (tickets.js, 19 Dec 2026)
 async function importFilesNow(files) {
   let ok = [], fails = [], skipped = 0, gbImported = [], deferred = [], poolImported = [], sameData = [], courseFixed = []; const pdfOut = { lines: [], fails };   // a PDF's result joins the Overview's import lines
   for (const f of files) {
@@ -11444,7 +11469,7 @@ li{margin:3px 0}
 <p><b>Quarters</b>: when a quarter ends (2026–27: Oct 9, Dec 18, Mar 4, May 28) close it from the Overview. An assignment belongs to the quarter its Focus due date falls in. Tally keeps that quarter's gradebook and stops raising its missing work and Focus checks; open it under Grades → Q1. If the next quarter's export arrives first, the old quarter is kept automatically.</p>
 <p><b>Seating</b>: draw the room once, then generate a chart for a class from flags, keep-apart links and standing. Tap a student to see why they're there, lock them, or swap. Prints a teacher and a student copy.</p>
 <p><b>Reports</b> (a class's tab, and All classes'): weekly reports, FAST reports and the IXL still owed, for one class or all, with whose signed report is back beside them. Two-sided printing starts every student on a new sheet. The weekly report names the next test (Settings → Course).</p>
-<p><b>Retake</b>: a student may retake an assessment when nothing is missing and every IXL skill in the unit the course is working in is at goal. The Students list, the student's page and Show student say "eligible" or what stands in the way.</p>
+<p><b>Retake</b>: a student may retake an assessment when nothing is missing and every IXL skill in the unit the course is working in is at goal. The Students list, the student's page and Show student say "eligible" or what stands in the way. A retake ticket is made only for an eligible student: there is no override, and a newer IXL or Focus export is the way on.</p>
 <p><b>Conference form</b>: on a student's page. Tally fills in the school's parent conference form (grades, FAST, missing work, assessments under 70%, retakes) and drafts Strengths and Concerns. Edit anything, then Print; edits are kept.</p>
 <p><b>Notes and Family</b>: on a student's page: dated notes, parent contacts, a contact log, a box per weekly report to tick when it comes back signed (the Reports tab lists who is still out). Hidden when names are hidden, never on the Board.</p>
 <p><b>FAST and PDFs</b>: import the Focus FAST report like any file; scores show on the student's page and the conference form. The state's score report PDF adds percentiles and categories; IXL's Students Quickview PDF adds questions, time and last practice by skill.</p>
