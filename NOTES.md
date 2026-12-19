@@ -3193,8 +3193,9 @@ the coordinator runs it. Run here, on the code as it is on the branch:
   run here.
 
 ### Checked again, apart from the build (19 Dec 2026, afternoon)
-The build above was done by a worker given the brief; the session that ordered it then read the diff and tried to break it, so
-that the two do not vouch for each other. What that added:
+The build above was done by a worker given the brief; the session that ordered it then read `vault.js` whole and the locking
+code in `app.js` (the boot, the write, the tabs, the files, the card; not every line of Settings and the styles) and tried to
+break it, so that the two do not vouch for each other. What that added:
 - **The review's findings, all closed above**: F1 (an open tab could be made to write plain text by removing the locked copy and
   planting a state), F2 (what was found unlocked was merged in), then G1–G3 (a covered tab could still go plain; a say-note that
   outlived a change that did not happen; a note under a key that comes back with a Full save). The first build passed every one
