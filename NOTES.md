@@ -2852,13 +2852,24 @@ still shown and flagged; the override is gone.
 - **Published**: `stop-hard` fast-forwarded into `main` and pushed, 19 Dec 2026, on his word of that morning ("Yes, hard block on
   stop"). The Tally link on mrshaffer.org hands out this build.
 
+### Added after the publish (branch `watch-answers`): a way on where Tally cannot see the IXL
+With the override gone, "IXL not linked" was a wall for two kinds of student, found once the block was live:
+- **Not matched to an IXL account** (the grid's flag): still no retake ticket (Tally cannot tell whether the IXL is done), and the
+  stop now offers **Match to an IXL account**, which opens the match fixer on that student (`[data-skfix]`; the sheet closes, the
+  fixer is a sheet of its own). Matched, they are judged by their IXL like anyone.
+- **Marked *No IXL account*** (the fixer's answer: "Tally stops flagging them and copies a blank row"): they owe no IXL, so for
+  a ticket they are judged **on missing work alone**. Their card and their row say "cleared · no IXL account"; with an assignment
+  not handed in they are stopped like anyone, and what is owed names the work and no IXL.
+- This is the tickets' own reading (`sitRule`, tickets.js, used by `sitRetakeBarred`, the card, both lists and the by-score
+  report); **`retakeStatus` is unchanged**, so the Students list, a student's page, the what-ifs, the conference form and the
+  reports still say "IXL not linked" for both, as the 15 Nov audit left them. Decided without asking and told to him: if he would
+  rather a student with no IXL account never retakes, it is one line in `sitRule`.
+- sit-flow section 11b walks it: a student unmatched (barred, the fixer offered), answered "No IXL account" in the fixer (the
+  rule's words unchanged, not barred, the card "cleared · no IXL account"), then with an assignment missing (barred, "1 missing").
+
 ### Not done / unsure
-- **A student whose IXL Tally cannot see is stopped too**: "IXL not linked" (not matched to an IXL account, or marked *No IXL
-  account*) is "not cleared" in the retake rule, so with no override there is no retake ticket for them. Found after this was
-  built; the next section's branch gives the stop a way on for both (match them from the stop; *No IXL account* is judged on
-  missing work alone). Until that is published, the way through for such a student is to match them (the grid's flag), or a
-  ticket made as a Test.
-- The stop does not say how to link a student whose IXL is "not linked" (it names it; the fix is on the student's page as before).
+- Until the branch above is published, a student whose IXL is "not linked" has no retake ticket and no way on from the stop
+  (match them from the grid's flag, or make the ticket as a Test).
 - Nothing tells him afterwards that a student was stopped (no list of the day's refusals). The by-score report has "Not cleared:
   why" for everyone under the cutoff, which is the nearest thing.
 

@@ -325,6 +325,28 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
   check(/^C\. H\./.test(flat(await T.text('#skFound'))) && !/Hughes/i.test(await T.text('#skFound')), 'the Ticket sheet finds by the name typed and shows initials'); await shut();
   await A(() => { window.__tally.state.settings.hideNames = false; window.__tally.save(); window.__tally.render(); }); await T.idle(300);
 
+  /* ---- 11b. a student whose IXL Tally cannot see (19 Dec 2026): with no override the stop needs a way on for them ---- */
+  { const lone = rule[S4].find(x => x.ok && ![alex, kofi, caleb, rohan, free].includes(x.n)).n;
+    const see = () => A(([k, n]) => { const A = window.__all, s = window.__tally.state.sections[k], r = A.retakeStatus(s, n), t = A.sitRule(s, n); return { ok: r.ok, noIxl: r.noIxl, why: A.retakeWhy(r), tok: t.ok, twhy: A.retakeWhy(t), unlinked: !!t.unlinked, noAccount: !!t.noAccount, barred: A.sitRetakeBarred({ who: { sec: k, n }, kind: 'retake' }), status: (A.findStudent(s, n).row || {}).status }; }, [S4, lone]);
+    await A(([k, n]) => { const s = window.__tally.state.sections[k]; s.aliases = s.aliases || {}; s.aliases[n] = 'Nobody Of That Name'; s._keys = null; window.__tally.save(); window.__tally.render(); }, [S4, lone]); await T.idle(300);
+    let v = await see();
+    check(!v.ok && v.noIxl && v.why === 'IXL not linked' && !v.tok && v.unlinked && !v.noAccount && v.barred, 'a student not matched to an IXL account: "IXL not linked" in the retake rule, so no retake ticket (' + v.status + ')');
+    await open(); await T.pick(S4, lone); await p.selectOption('[data-skrk="0.0"]', 'retake'); await T.idle(150); await p.selectOption('[data-skru="0.0"]', 'm7|9'); await T.idle(250);
+    check(/IXL not linked/.test(await T.text('.skStop.hard')) && /Match to an IXL account/.test(await T.text('.skStop.hard [data-skfix]')) && await p.locator('.skStop.hard [data-skimp]').count() === 1 && await p.isDisabled('#skGoP'), 'the stop names it and offers the way on: Match to an IXL account (and Import)');
+    await p.click('.skStop.hard [data-skfix]'); await T.idle(500);
+    check(await p.locator('.skPanel').count() === 0 && new RegExp('^Match ' + (await A(n => window.__all.shown(n), lone)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(flat(await T.text('#modal h2'))) && await p.locator('#modal #unmatch').count() === 1, 'it opens the match fixer on that student');
+    await p.click('#modal #unmatch'); await T.idle(600); v = await see();
+    check(v.status === 'noAccount' && !v.ok && v.why === 'IXL not linked' && v.tok && v.noAccount && !v.barred, 'answered "No IXL account": the rule\'s own words stay "IXL not linked" on the screens that inform, and for a ticket the student is judged on missing work alone: nothing missing, so not barred');
+    await open(); await T.pick(S4, lone); await p.selectOption('[data-skrk="0.0"]', 'retake'); await T.idle(150); await p.selectOption('[data-skru="0.0"]', 'm7|9'); await T.idle(250);
+    check(await p.locator('.skStop').count() === 0 && /cleared/.test(await T.text('.skClear')) && /no IXL account/.test(await T.text('.skClear .skNoAcct')) && !(await p.isDisabled('#skGoP')), 'their card: cleared, and says why the IXL is not asked of them ("no IXL account")');
+    await shut();
+    // with work missing they are stopped like anyone, and what is owed names the work, not the IXL
+    await A(([k, n]) => { const s = window.__tally.state.sections[k], a = s.grades.assignments.find(x => !/ixl/i.test(x.name) && x.max > 0 && !/Unit \d+ (Assessment|Test)/i.test(x.name)), i = s.grades.students.indexOf(n); if (!a.status) a.status = a.values.map(x => x == null ? 'blank' : 'score'); a.values[i] = 0; a.status[i] = 'missing'; window.__tally.save(); window.__tally.render(); }, [S4, lone]); await T.idle(300); v = await see();
+    check(!v.tok && v.noAccount && v.barred && /^1 missing$/.test(v.twhy), 'the same student with an assignment not handed in: barred, for the missing work alone ("' + v.twhy + '")');
+    await open(); await T.pick(S4, lone); await p.selectOption('[data-skrk="0.0"]', 'retake'); await T.idle(150); await p.selectOption('[data-skru="0.0"]', 'm7|9'); await T.idle(250);
+    { const st = flat(await T.text('.skStop.hard')); check(/1 missing assignment/.test(st) && !/IXL not linked/.test(st) && await p.locator('.skStop.hard [data-skfix]').count() === 0 && await p.isDisabled('#skGoP'), 'the stop: the missing assignment by name, no word of IXL, no fixer: ' + st.slice(0, 90)); }
+    await shut(); }
+
   /* ---- 12. a short window: the buttons stay in view ---- */
   await p.setViewportSize({ width: 1366, height: 620 }); await p.click('#rail .rc:has-text("4th")'); await T.idle(250); await p.click('#openTests'); await T.idle(300); await T.view('tickets'); await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(500);
   { const b = await p.locator('#skGoP').boundingBox(), l = await p.locator('.skStuds').boundingBox(); check(b && b.y + b.height <= 620 && b.y > 0 && l && l.height > 0, `in a window 620 px high the sheet's buttons are in view (their foot at ${Math.round(b.y + b.height)} px) and the list scrolls under them`); }

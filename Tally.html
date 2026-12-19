@@ -36,7 +36,7 @@
 #modal .body.one p.skStopHead{margin:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;color:var(--bad);font-size:var(--t-m)}.skStop.over p.skStopHead{color:var(--navy)}.skStopHead .ico{align-self:center}.skStopHead b{font-weight:var(--w-heavy)}.skStopHead small{color:var(--navy);font-size:var(--t-xs);font-weight:var(--w-med);margin-left:auto}
 .skOwed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.skOwed li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:var(--t-m)}.skOwed b{font-weight:var(--w-bold)}.skOwed span{font-size:var(--t-s)}.skOwed small{flex-basis:100%;font-size:var(--t-s);color:var(--navy);line-height:1.45}.skOwed small i{font-style:normal;font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
 .skOver{display:flex;align-items:center;gap:8px;font-weight:var(--w-bold);font-size:var(--t-m);cursor:pointer;align-self:flex-start;padding-top:2px}.skOver input{width:18px;height:18px;accent-color:var(--bad)}
-#modal .body.one p.skWay{margin:0;font-size:var(--t-s)}.skWay .linkbtn,.skAsOf .linkbtn{font-size:inherit}#modal .body.one p.skAsOf{margin:8px 0 0;font-size:var(--t-s);color:var(--ink-soft);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+#modal .body.one p.skWay{margin:0;font-size:var(--t-s);display:flex;flex-wrap:wrap;gap:4px 16px}.skNoAcct{margin-left:8px;color:var(--ink-soft);font-size:var(--t-s)}.skWay .linkbtn,.skAsOf .linkbtn{font-size:inherit}#modal .body.one p.skAsOf{margin:8px 0 0;font-size:var(--t-s);color:var(--ink-soft);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
 .skRet tr.skHas td{color:var(--ink-soft)}
 div.skCls{display:flex;flex-wrap:wrap;gap:6px}div.skCls .pill.toggle[aria-pressed="true"],div.skCls .pill.toggle[aria-pressed="true"]:hover{background:var(--navy);color:var(--white);border-color:var(--navy)}.skStuds .skStuCls{grid-column:1/-1;font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--teal);font-weight:var(--w-heavy);padding:8px 0 2px;border-bottom:1px solid var(--grid);margin-bottom:2px}.skStuds .skStuCls:first-child{padding-top:0}
 /* the rail's Tests; Live's list with one student pulled up to watch; a student's page while they are at a test */
@@ -7947,7 +7947,18 @@ async function sitNewCode() { const have = new Set(sitAll().map(t => t.code)); f
    not handed in, every IXL unit Focus grades at goal). There is no override. It is refused here, in the one function that makes a
    ticket, so no screen, and nothing added later, can make one. Not judged: a ticket made as a Test, Quiz or Check (a make-up is not
    a retake), and a continue ticket (a sitting that was already allowed goes on). */
-const sitRetakeBarred = q => q.kind === 'retake' && !q.cont && !!state.sections[q.who.sec] && !retakeStatus(state.sections[q.who.sec], q.who.n).ok;
+const sitRetakeBarred = q => q.kind === 'retake' && !q.cont && !!state.sections[q.who.sec] && !sitRule(state.sections[q.who.sec], q.who.n).ok;
+/* The retake rule as the tickets read it: retakeStatus, and one reading of their own. With no override, "IXL not linked" would be
+   a wall for two kinds of student whose IXL Tally cannot see, so each has a way on (19 Dec 2026):
+   - marked "No IXL account" (the match fixer's answer; Tally stops flagging them and copies a blank row): they owe no IXL, so only
+     missing work can stand in their way. → {…the rule's answer, ok: nothing missing, noAccount: true}
+   - not matched to an IXL account: still not cleared (Tally cannot tell), and the stop offers the fixer (unlinked: true).
+   The screens that only inform (Students, a student's page, the reports) keep the rule's own words for both. */
+function sitRule(sec, n) {
+  const r = retakeStatus(sec, n); if (!r.noIxl) return r;
+  const f = findStudent(sec, n);
+  return f.noAccount ? { ...r, ok: !r.missing.length, noIxl: false, noAccount: true } : { ...r, unlinked: true };   // noIxl off: what is owed, and the words for it, name no IXL
+}
 /* one ticket a request; a request with parts is one ticket a part, each after the one before. req: {who: {sec, n}, course, unit,
    scope, scopeName, kind, parts, cut, cont, mult, override (words: a continue ticket with no extra time left), second (words: a
    second retake of the same test)} → the tickets made (a retake the retake rule does not clear makes none) */
@@ -8275,7 +8286,7 @@ const sitLogHas = (t, k) => !!t && t.log.some(e => e[2] === k);
 function sitUnder(course, unit, cutoff) {
   const out = []; state.order.map(k => state.sections[k]).filter(x => x && !x.placeholder && sitCourseOf(x) === course).forEach(x => {
     classStudents(x).slice().sort((a, b) => norm(a).localeCompare(norm(b)) || a.localeCompare(b)).forEach(n => { const sc = sitUnitScore(x, n, course, unit); if (!sc || !(sc.pct < cutoff)) return;
-      const R = sitRetakeOf(x.key, n, course, unit); out.push({ sec: x.key, n, score: sc, r: retakeStatus(x, n), has: !!R.live, live: R.live, retook: R.retook, rscore: R.rscore }); }); });
+      const R = sitRetakeOf(x.key, n, course, unit); out.push({ sec: x.key, n, score: sc, r: sitRule(x, n), has: !!R.live, live: R.live, retook: R.retook, rscore: R.rscore }); }); });
   return out;
 }
 /* The report: everyone under the cutoff (Croix asked for a report of "everyone who flunked"), whatever was done about them, as things
@@ -8419,7 +8430,7 @@ function sitHave(secKey, n, r) {
 /* What the retake rule still wants of a student, for the stop: [{k: 'missing', head, items: [name]} · {k: 'noixl', head} ·
    {k: 'ixl', head, n (skills to go), items: [{name, v}] (the skills nearest the goal, as many as are needed)}] */
 function sitOwed(sec, n, r) {
-  r = r || retakeStatus(sec, n); const out = [];
+  r = r || sitRule(sec, n); const out = [];
   if (r.missing.length) out.push({ k: 'missing', head: plural(r.missing.length, 'missing assignment'), items: r.missing.slice() });
   if (r.noIxl) out.push({ k: 'noixl', head: 'IXL not linked', items: [] });
   else [...(r.short.length ? [{ unit: r.unit, short: r.short, need: r.need }] : []), ...(r.behind || [])].forEach(x => { const need = x.need || x.short.length;
@@ -8460,7 +8471,7 @@ function sitMakeSheet(s, mode, preset) {
   const flat = () => clsKeys.filter(k => M.cls.has(k)).flatMap(k => sorted(k).map(n => ({ sec: k, n }))), offKey = w => w.sec + '\u0001' + w.n;
   // Retakes: one class's list (M.rs), each student with what the retake rule says and the unit Tally suggests
   let studs = [];
-  const loadRet = () => { const x = state.sections[M.rs]; studs = sorted(M.rs); M.ret = new Map(); studs.forEach(n => { const r = retakeStatus(x, n); const sg = M.course === sitCourseOf(x) ? sitSuggest(x, n) : []; M.ret.set(n, { on: false, unit: sg.length ? sg[0].unit : firstUnit(M.course), r, sg }); }); };
+  const loadRet = () => { const x = state.sections[M.rs]; studs = sorted(M.rs); M.ret = new Map(); studs.forEach(n => { const r = sitRule(x, n); const sg = M.course === sitCourseOf(x) ? sitSuggest(x, n) : []; M.ret.set(n, { on: false, unit: sg.length ? sg[0].unit : firstUnit(M.course), r, sg }); }); };
   loadRet();
   const close = () => { m.classList.add('hidden'); m.classList.remove('private'); m.innerHTML = ''; sitSheetLive = null; };
   // newer numbers came in while the sheet is open (the stop's Import, or a file dropped on Tally): every card and list is judged again.
@@ -8490,7 +8501,7 @@ function sitMakeSheet(s, mode, preset) {
   // ticket that still works, what the rule says (stop: not cleared, so it is never made: an old ticket gets no new code either) and
   // whether it would be a second one
   const rowState = (p, r) => { const have = r.unit == null ? null : sitHave(p.sec, p.n, r); const old = !!have && sitMayBeExpired(have); const ret = r.kind === 'retake' && (!have || old);
-    const rule = ret ? retakeStatus(state.sections[p.sec], p.n) : null; const K = ret && !have && !r.scope && r.unit != null ? sitRetakeOf(p.sec, p.n, r.course, r.unit) : null;
+    const rule = ret ? sitRule(state.sections[p.sec], p.n) : null; const K = ret && !have && !r.scope && r.unit != null ? sitRetakeOf(p.sec, p.n, r.course, r.unit) : null;
     return { have, old, rule, stop: !!rule && !rule.ok, second: !!K && K.retook, rscore: K ? K.rscore : null }; };
   const barredPick = p => p.rows.some(r => rowState(p, r).stop);   // holds a retake the rule does not clear: that ticket is not made (19 Dec 2026, the hard block)
   const needsOver = p => !barredPick(p) && p.rows.some(r => rowState(p, r).second);   // cleared, and a second retake of the same test: it waits for his tick
@@ -8509,7 +8520,7 @@ function sitMakeSheet(s, mode, preset) {
           ${x.have ? `<p class="skNote skHave">Has this ticket · made ${esc(fmtDate(localDay(x.have.made)))} · ${x.old ? `it may have expired on the site${x.stop ? '' : ': it gets a new code'}` : `<span class="skCode">${esc(sitCodeShown(x.have))}</span> · it prints again`}</p>` : ''}`; }).join('')}
       <button type="button" class="linkbtn skMore" data-skpadd="${i}">Another test</button>
       ${hard || asks ? `<div class="skStop ${hard ? 'hard' : p.over ? 'over' : ''}" ${stop ? 'role="alert"' : ''}>${hard ? sitOwedHtml(sec, p.n, rule.rule) : ''}${sec2.map(([r, x]) => `<p class="skStopHead">${ico('warn')}<b>Already retook the Unit ${r.unit} test</b>${x.rscore ? `<small>${esc(sitPctW(x.rscore))}</small>` : ''}</p>`).join('')}
-        ${hard ? `<p class="skWay"><button type="button" class="linkbtn" data-skimp>Import a newer export</button></p>` : `<label class="skOver"><input type="checkbox" data-skov="${i}" ${p.over ? 'checked' : ''}> <span>Give a second retake</span></label>`}</div>` : p.rows.some((r, j) => r.kind === 'retake' && !st[j].have) ? `<p class="skNote skClear"><span class="rtag ok">${ico('check', 'cleared')} cleared</span></p>` : ''}</section>`; };
+        ${hard ? `<p class="skWay">${rule.rule.unlinked ? `<button type="button" class="linkbtn" data-skfix="${i}">Match to an IXL account</button>` : ''}<button type="button" class="linkbtn" data-skimp>Import a newer export</button></p>` : `<label class="skOver"><input type="checkbox" data-skov="${i}" ${p.over ? 'checked' : ''}> <span>Give a second retake</span></label>`}</div>` : p.rows.some((r, j) => r.kind === 'retake' && !st[j].have) ? `<p class="skNote skClear"><span class="rtag ok">${ico('check', 'cleared')} cleared</span>${st.some(x => x.rule && x.rule.noAccount) ? '<small class="skNoAcct">no IXL account</small>' : ''}</p>` : ''}</section>`; };
   const foundHtml = () => { const F = found(M.q); M.found = F; if (!M.q.trim()) return ''; if (!F.length) return `<div class="skNone">Nobody by that name.</div>`; if (M.sel >= F.length) M.sel = 0;
     return F.map((w, i) => { const sec = state.sections[w.sec]; return `<button type="button" role="option" data-skf="${i}" aria-selected="${i === M.sel}"><b>${esc(full(sec, w.n))}</b><small>${esc(labShort(sec.label))}</small></button>`; }).join(''); };
 
@@ -8537,7 +8548,7 @@ function sitMakeSheet(s, mode, preset) {
       if (S.done) { const D = S.done; return `<div class="skDone" role="status"><p><b>${plural(D.made, 'retake ticket')} made</b> for ${esc(S.course.toUpperCase())} Unit ${S.unit} (scored under ${S.cutoff}%)${D.had ? `; ${D.had} already had one` : ''}.${D.waiting ? ' They wait here until they are sent or saved as a file (Tests › Tickets).' : ''}</p><p class="ghint">The report lists everyone under ${S.cutoff}%, with scores and what was done: no codes and no time settings.</p></div>`; }
       const rows = sitUnder(S.course, S.unit, S.cutoff); M.scRows = rows;
       const any = rows.length || sitUnder(S.course, S.unit, 101).length; const by = new Map(); rows.forEach((r, i) => { if (!by.has(r.sec)) by.set(r.sec, []); by.get(r.sec).push([r, i]); });
-      const why = r => r.has ? `<span class="rtag">has a retake ticket · made ${esc(fmtDate(localDay(r.live.made)))}</span>` : `${r.retook ? `<span class="rtag skRetook">retook${r.rscore ? ' · ' + esc(sitPctW(r.rscore)) : ''}</span> ` : ''}${r.r.ok ? (r.retook ? '' : `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>`) : `<span class="rtag">${esc(retakeWhy(r.r) || 'not cleared')}</span>`}`;
+      const why = r => r.has ? `<span class="rtag">has a retake ticket · made ${esc(fmtDate(localDay(r.live.made)))}</span>` : `${r.retook ? `<span class="rtag skRetook">retook${r.rscore ? ' · ' + esc(sitPctW(r.rscore)) : ''}</span> ` : ''}${r.r.ok ? (r.retook ? '' : `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>${r.r.noAccount ? '<small class="skNoAcct">no IXL account</small>' : ''}`) : `<span class="rtag">${esc(retakeWhy(r.r) || 'not cleared')}</span>`}`;
       const row = ([r, i]) => { const on = scOn(r); return `<tr class="${r.has ? 'skHas' : r.r.ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skst="${i}" ${on ? 'checked' : ''} ${r.has || !r.r.ok ? 'disabled' : ''} aria-label="A retake ticket for ${esc(shown(r.n))}"></td><td class="stu">${nameOf(r.n)}${timeW(r.sec, r.n)}</td><td class="num skSc">${esc(sitPctW(r.score))}<small>${esc(String(+r.score.points.toFixed(2)))} / ${esc(String(r.score.of))}${r.score.from === 'site' ? ' · from the site' : ''}</small></td>
         <td>${why(r)}${on && r.retook ? ' <span class="xtChip warn">Second retake</span>' : ''}</td></tr>`; };
       // Tick all means "everyone who flunked and hasn't retaken" (the coordinator, 12 Dec) whom the retake rule clears (the hard block, 19
@@ -8554,7 +8565,7 @@ function sitMakeSheet(s, mode, preset) {
     const us = sitUnits(M.course);
     return `${clsKeys.length > 1 ? `<div class="field"><label for="skRetCls">Class</label><select id="skRetCls">${clsKeys.map(k => `<option value="${esc(k)}" ${k === M.rs ? 'selected' : ''}>${esc(labShort(state.sections[k].label))}</option>`).join('')}</select></div>` : ''}<p class="ghint">Flagged: not cleared by your retake rule.</p>
       <table class="checkTable skRet"><tbody>${studs.map((n, i) => { const R = M.ret.get(n); const ok = R.r.ok; const K = retOf(n); if (K.live || !ok) R.on = false;
-        return `<tr class="${K.live ? 'skHas' : ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skrt="${i}" ${R.on ? 'checked' : ''} ${K.live || !ok ? 'disabled' : ''} aria-label="A retake ticket for ${esc(shown(n))}"></td><td class="stu">${nameOf(n)}${timeW(M.rs, n)}</td><td>${K.live ? `<span class="rtag">has a retake ticket · made ${esc(fmtDate(localDay(K.live.made)))}</span>` : `${K.retook ? `<span class="rtag skRetook">retook${K.rscore ? ' · ' + esc(sitPctW(K.rscore)) : ''}</span> ` : ''}${ok ? (K.retook ? '' : `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>`) : `<span class="rtag">${esc(retakeWhy(R.r) || 'not cleared')}</span>`}`}${R.on && K.retook ? ' <span class="xtChip warn">Second retake</span>' : ''}</td>
+        return `<tr class="${K.live ? 'skHas' : ok ? '' : 'skFlag'}"><td><input type="checkbox" data-skrt="${i}" ${R.on ? 'checked' : ''} ${K.live || !ok ? 'disabled' : ''} aria-label="A retake ticket for ${esc(shown(n))}"></td><td class="stu">${nameOf(n)}${timeW(M.rs, n)}</td><td>${K.live ? `<span class="rtag">has a retake ticket · made ${esc(fmtDate(localDay(K.live.made)))}</span>` : `${K.retook ? `<span class="rtag skRetook">retook${K.rscore ? ' · ' + esc(sitPctW(K.rscore)) : ''}</span> ` : ''}${ok ? (K.retook ? '' : `<span class="rtag ok">${ico('check', 'cleared')} cleared</span>${R.r.noAccount ? '<small class="skNoAcct">no IXL account</small>' : ''}`) : `<span class="rtag">${esc(retakeWhy(R.r) || 'not cleared')}</span>`}`}${R.on && K.retook ? ' <span class="xtChip warn">Second retake</span>' : ''}</td>
         <td><select data-skrtu="${i}" aria-label="Unit">${us.map(x => `<option value="${x.unit}" ${x.unit === R.unit ? 'selected' : ''}>Unit ${x.unit}${R.sg.some(g => g.unit === x.unit) ? ' · ' + R.sg.find(g => g.unit === x.unit).pct + '%' : ''}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table>${studs.some(n => !M.ret.get(n).r.ok && !retOf(n).live) ? asOfLine([state.sections[M.rs]]) : ''}`;
   }
   // the retake list: the student's retakes of the unit chosen on their row (an unused retake ticket can't be doubled; one who retook is a second retake)
@@ -8625,6 +8636,7 @@ function sitMakeSheet(s, mode, preset) {
     on('[data-skm]', 'onclick', b => { M.mode = b.dataset.skm; M.sc.done = null; paint(M.mode === 'student' && !coarse() ? '#skFind' : null); });
     // the stop's way on: newer numbers. The sheet stays as it is and reads them the moment they are in (sitSheetFresh, from importFiles)
     on('[data-skimp]', 'onclick', () => $('#file').click());
+    on('[data-skfix]', 'onclick', b => { const p = M.picks[+b.dataset.skfix]; if (!p) return; const sec = state.sections[p.sec], f = findStudent(sec, p.n); close(); openFixer(sec, f.row ? f.row.display : p.n); });   // matched there, the next Ticket for them is judged by their IXL
     // For a student
     on('#skFind', 'oninput', b => { M.q = b.value; M.sel = 0; paintFound(); });
     on('#skFind', 'onkeydown', (b, e) => { const F = M.found || [];
@@ -8813,7 +8825,7 @@ function sitWatchHtml(r) {
     const V = QA.get(n), vc = V && V.v && V.v !== 'blank' ? ' v-' + V.v : '';
     return `<i class="${n === q && going ? 'cur' : n <= (r.front || 0) ? 'seen' : ''}${vc}"><b>${n}</b>${e ? `<span ${run ? `data-skrun="${e.on - e.ms}"` : ''}>${esc(EX().clock(Math.round((e.ms + (run ? Date.now() - e.on : 0)) / 1000)))}</span>` : ''}</i>`; }).join('')}</div>${TR.since ? `<p class="ghint skWSince">Timed since ${esc(EX().hm(TR.since))}</p>` : ''}` : '';
   // each reached question with what it holds and the judge's word on it; a question still being answered says nothing of its blanks
-  const ans = AN && AN.questions.length ? `<ol class="skWAns" aria-label="Answers">${AN.questions.map(Q => Q.parts.map((p, i) => `<li class="${Q.q === q && going ? 'cur' : ''}"${Q.locked ? ' data-lk="1"' : ''}${p.changes > 1 ? ` title="Saved ${p.changes} times with another value"` : ''}><b>${Q.q}${esc(p.label)}</b>${p.blank ? '<span class="skWTyped none">nothing yet</span>' : `<span class="xtTyped skWTyped" title="${esc(p.text)}">${esc(p.text)}</span>`}${p.v == null || (p.blank && Q.q >= (r.front || 0)) ? '' : xtVerdict(p.v, p.almost)}${i === 0 && Q.flag ? '<span class="xtChip info">Flagged</span>' : ''}</li>`).join('')).join('')}</ol>${Date.now() - sitAns.at > 20000 ? `<p class="ghint skWSince">Answers from ${esc(EX().hm(sitAns.at))}</p>` : ''}` : '';
+  const ans = AN && AN.questions.length ? `<ol class="skWAns" aria-label="Answers">${AN.questions.map(Q => Q.parts.map((p, i) => `<li class="${Q.q === q && going ? 'cur' : ''}"${p.changes > 1 ? ` title="Saved ${p.changes} times with another value"` : ''}><b>${Q.q}${esc(p.label)}</b>${p.blank ? '<span class="skWTyped none">nothing yet</span>' : `<span class="xtTyped skWTyped" title="${esc(p.text)}">${esc(p.text)}</span>`}${p.v == null || (p.blank && Q.q >= (r.front || 0)) ? '' : xtVerdict(p.v, p.almost)}${i === 0 && Q.flag ? '<span class="xtChip info">Flagged</span>' : ''}</li>`).join('')).join('')}</ol>${Date.now() - sitAns.at > 20000 ? `<p class="ghint skWSince">Answers from ${esc(EX().hm(sitAns.at))}</p>` : ''}` : '';
   const main = !r.id ? '' : r.status === 'open' ? `<button class="pill small" data-skwa="hold">Hold</button><button class="pill small pale" data-skwa="time5">5 more minutes</button>` : r.status === 'held' ? `<button class="pill small" data-skwa="resume">Resume</button><button class="pill small pale" data-skwa="time5">5 more minutes</button>` : r.status === 'kept' ? `<button class="pill small pale" data-skwa="final">Make final</button>` : '';
   return `<section class="gsec skWatch ${r.look.length ? 'look' : ''}" id="skWatch"><div class="skWHead"><div class="skWWho">${w && !H ? `<button class="skWName" id="skWProf" title="Open their page">${esc(name)}</button>` : `<b class="skWName">${esc(name)}</b>`}<small>${esc([w ? r.tag || (t && t.tag) || '' : '', sec ? labShort(sec.label) : ''].filter(Boolean).join(' · '))}</small><span class="skState st-${r.status}">${esc(SIT_STW[r.status])}</span>${r.keep ? '<small class="xtHow">keep</small>' : ''}${r.look.length ? `<span class="skLook">${esc(r.look.map(x => SIT_LOOKW[x]).join(', '))}</span>` : ''}</div>
       <div class="skWBtns">${main}${r.id && ['open', 'held', 'kept'].includes(r.status) ? '<button class="linkbtn" data-skwa="more">More</button>' : ''}${rec ? `<button class="pill small pale" data-skwa="rec">See the test</button>` : ''}<button class="skWX" id="skWX" aria-label="Stop watching">${ico('x')}</button></div></div>
