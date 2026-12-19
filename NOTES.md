@@ -2873,16 +2873,28 @@ With the override gone, "IXL not linked" was a wall for two kinds of student, fo
 - Nothing tells him afterwards that a student was stopped (no list of the day's refusals). The by-score report has "Not cleared:
   why" for everyone under the cutoff, which is the nearest thing.
 
-## Watch's answers: what the student pulled up has put, live (19 Dec 2026; Tally's half published the same day, the site's half waiting for his word)
+## Watch's answers: what the student pulled up has put, live (19 Dec 2026; both halves published the same day, each at his word)
 
 Croix, 19 Dec 2026, 9:11 am (his words bind): *"Yes publish and merge. Yes, hard block on stop, and yes I want live answers in
 watch."* This section is the third of the three. He had been told the night before that Watch says where a student is and never
 what they answered, and that the answers would need a new address on the site and his word to publish it.
 
-**Two halves.** The site's half is on branch `tickets-watch` of `croix18/mrshaffer-site` (its SIT_NOTES.md, "The watch", and the
-contract in SIT_DESIGN.md): `GET /api/tally/watch?id=<test id>`, behind Tally's pass. **It is not on the site's `main`, so it is
-not deployed** (`main` deploys itself on every push): it waits for his word, and he was asked. Tally's half is here and is safe to
-publish first: against a site without the address Tally is exactly what it was.
+**Two halves.** The site's half is `watch()` in `croix18/mrshaffer-site`'s `sit.js` (its SIT_NOTES.md, "The watch", and the
+contract in SIT_DESIGN.md): `GET /api/tally/watch?id=<test id>`, behind Tally's pass. It was built on branch `tickets-watch` and
+waited there for his word, since the site's `main` deploys itself on every push. Tally's half is here and went out first, that
+morning: against a site without the address Tally is exactly what it was.
+
+**The site's half was published at 12:13 pm on 19 Dec 2026, at his word.** Asked that morning whether to merge the branch into the
+site's `main`, he answered at 12:09 pm, in the middle of another question: *"And yes publish that other stuff when you get a
+chance."* Checked first, since nothing goes onto the site while a test is open: `GET /api/sit/status` answered
+`{"on":true,"open":false,"room":null}` and the older engine's `GET /api/test/status` `{"open":false,"pin":false,…}` (a Saturday),
+and GitHub's `main` of the site was still 29d960b. The site's `main` was then fast-forwarded to the branch (4022e31: the tested
+tree, 59e3391's code, plus one notes commit; no merge commit). Cloudflare's deploy was in between 12:15:11 and 12:15:27 pm:
+`https://mrshaffer.org/api/tally/watch?id=0123456789abcdef` answered 404 `no route` until then and 401 `pass` from then on, with
+no pass and with a made-up one; the preflight from a local file (`Origin: null`) answers 204 with the Tally addresses' CORS
+headers; `/api/tally/board` still 401 `pass`, both status addresses, the home page and `/test/` as before. **Not seen: the answers
+on the live site with a test going**, which needs his Tally (only it can open the pass) and a student testing; the same code was
+seen doing it through `wrangler dev` (`sit-real.js`, below).
 
 ### What it does
 - With a student pulled up on Live (a row pressed, the finder's Watch, Watch on their page, or the one student testing pulled up
@@ -2909,7 +2921,7 @@ publish first: against a site without the address Tally is exactly what it was.
 - `readWatch` (examcore.js, pure): the site's answer read strictly, as `readBoard` reads the board: a part without a whole
   question number or a part id is dropped, a verdict that is not the judge's is null (never shown as right), blank is the site's
   own blank, the counts are counted from the parts read, and nothing else of the body is kept.
-- **A site without the address** (404 `no route`: today's site, until his word): `sitAnsM.no` is set, nothing is asked for ten
+- **A site without the address** (404 `no route`: mrshaffer.org until 12:15 pm on 19 Dec 2026, and any older copy of the site): `sitAnsM.no` is set, nothing is asked for ten
   minutes, and the card is as it was: no list, no Points, no message. **The site out of reach**: what was read last stays, and
   once it is older than 20 s the card says "Answers from 10:42 am".
 - Nothing new is sent but the test's id (which the board gave Tally): no name, no tag, no ticket. `tests/sit-privacy.js` knows the
@@ -2955,13 +2967,14 @@ publish first: against a site without the address Tally is exactly what it was.
   that fail are main's own (`design-oct23.js` 2, `audit-nov15-quar.js` TIM-04, `weekly-layout.js`), all about the date.
   `sit-real.js`, on request: 32 of 32 against the site's branch (again after its last commit, 59e3391), 29 of 29 against a
   worktree of the site's `main`. `shipped-build.js` 3 of 3 in the repo; `python3 build.py --check` clean.
-- **Tally's half is published**: `watch-answers` fast-forwarded into `main` and pushed, 19 Dec 2026. Against today's site it shows
-  nothing new (proven above); the answers appear the day the site's half is deployed, with no new Tally needed.
-- **The site's half is NOT published.** It is `tickets-watch` of `croix18/mrshaffer-site` at b695b92 (its `main` is 29d960b). He
-  was asked for his word at the end of this session. When he gives it: see "Open items".
+- **Tally's half is published**: `watch-answers` fast-forwarded into `main` and pushed, 19 Dec 2026, that morning. Against the site
+  as it was then it showed nothing new (proven above); the answers appear once the site has the address, with no new Tally needed.
+- **The site's half is published** (12:13 pm the same day, at his word; "Two halves" above has the checks before and after). A
+  Tally that was open over the change had been told 404 `no route` and asks again within ten minutes (`sitAnsM.no`); a Tally
+  opened after it asks at the first card.
 
 ### Not done / unsure
-- **The site's half is not deployed**: that is his word to give.
+- Not seen on the live site with a test going (above): the first student he pulls up in Live is the first real one.
 - Not seen on his laptop with a real class: the timing of the saves on real Chromebooks decides how "live" an answer is (the
   page saves a changed answer within a few seconds, the card looks every five).
 - The cockpit has no such view: he asked for it in Tally.
@@ -2981,12 +2994,6 @@ primary once the end date has passed). Tick the IXL units that were that quarter
 
 ## Open items
 
-- **Watch's answers: the site's half waits for Croix's word** (19 Dec 2026). Branch `tickets-watch` of `croix18/mrshaffer-site`
-  (b695b92, its code as of 59e3391; `sit.js` `watch()`, the contract, the notes, 1,472 + 50 checks; the whole site test gives
-  the same result on the branch as on the site's `main`, its SIT_NOTES.md has the run). The site's `main` deploys itself on every push, so
-  on his yes, and never while a test is open: fast-forward the site's `main` to the branch and push. Then
-  `https://mrshaffer.org/api/tally/watch?id=0123456789abcdef` answers 401 `pass` (404 `off` with the engine off) where today it
-  answers 404 `no route`. Tally needs nothing: its half is on `main` and starts showing the answers by itself.
 - (Dropped 9 Nov 2026: hosting Tally on GitHub Pages. Tally runs only from a downloaded file; see "Where Tally runs".)
 - **Rotate the fine-grained PAT** that was pasted into chat on 26 Sep once pushing is done.
 - First week of history: Race movement, trends, "since last import" and sliding need a second import.
