@@ -419,14 +419,16 @@ function vaultFound(text, live) {
   if (!vaultOn || !vaultK || !vaultReady || vaultFollowing) return;
   let theirs = null; try { theirs = JSON.parse(text); } catch (e) {}
   if (!theirs || typeof theirs !== 'object' || !theirs.sections || typeof theirs.sections !== 'object') return;   // not a Tally state: left as it is
+  if (!Object.keys(safeObj(theirs.sections)).length && !(theirs.exam && Array.isArray(theirs.exam.pairs) && theirs.exam.pairs.length)) { try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {} return; }   // an empty Tally's save (no class, no key): nothing to take in
   const mine = JSON.parse(JSON.stringify(stateForSave())); const lab = (st, k) => (st.sections[k] && typeof st.sections[k].label === 'string' && st.sections[k].label) || k;
   const tsec = safeObj(theirs.sections), added = [], differ = [];
+  const sig = x => JSON.stringify([x.students, x.scores, x.date, x.grades && x.grades.importedAt, x.grades && Array.isArray(x.grades.assignments) ? x.grades.assignments.length : 0, x.roster || '', x.stuNotes || {}]);   // what makes two copies of a class different work (a save by another build adds or drops fields of its own)
   const merged = { ...safeObj(theirs), ...mine, sections: { ...mine.sections }, order: (mine.order || []).slice(), pools: { ...safeObj(theirs.pools), ...(mine.pools || {}) } };
   for (const k of Object.keys(tsec)) { const x = tsec[k]; if (!x || typeof x !== 'object') continue;
     if (!mine.sections[k]) { const y = { ...x }; const tp = theirs.pools && theirs.pools[y.prep];   // a class carved from the other copy's course export keeps that export's skills
       if (y.poolSkills && tp && Array.isArray(tp.skills) && JSON.stringify(tp) !== JSON.stringify((mine.pools || {})[y.prep])) { y.skills = tp.skills; delete y.poolSkills; }
       merged.sections[k] = y; added.push(lab(theirs, k)); }
-    else if (JSON.stringify(mine.sections[k]) !== JSON.stringify(x)) differ.push(lab(mine, k)); }
+    else if (sig(mine.sections[k]) !== sig(x)) differ.push(lab(mine, k)); }
   for (const k of [...(Array.isArray(theirs.order) ? theirs.order : []), ...Object.keys(tsec)]) if (typeof k === 'string' && merged.sections[k] && !merged.order.includes(k)) merged.order.push(k);
   const me = mine.exam || {}, te = theirs.exam && typeof theirs.exam === 'object' ? theirs.exam : {}; const ex = merged.exam = { ...me };
   ex.pairs = [...new Set([...(me.pairs || []), ...(Array.isArray(te.pairs) ? te.pairs : [])])]; const sk = new Set((me.sites || []).map(x => x.key));
@@ -573,7 +575,7 @@ function ownSave(cfg) {
 }
 let lastUse = Date.now(), lastStamp = 0, veilPrev = null, veilTries = 0, veilLockUntil = 0, veilTimer = null;
 const veiled = () => document.body.classList.contains('veiled');
-const veilAllowed = () => state.order.length > 0 && !state.board && !document.body.classList.contains('lbMode') && !document.body.classList.contains('showMode');
+const veilAllowed = () => !!state && !document.body.classList.contains('vaulted') && state.order.length > 0 && !state.board && !document.body.classList.contains('lbMode') && !document.body.classList.contains('showMode');
 function veil(why) {
   const v = $('#veil'); if (!v || veiled()) return; veilPrev = document.activeElement; const n = state.settings.privacy; const pin = pinOn();
   const said = why === 'now' ? 'You hid the screen.' : why === 'boot' ? 'Hidden since you were last here.' : `Nothing touched for ${plural(n, 'minute')}.`;
@@ -639,7 +641,7 @@ let bootError = null; var bootRaw = '', bootLost = [];   // what could not be re
    until it opens. With no passphrase this is skipped and the boot runs straight on, as it always has. */
 let vaultBootText = null; try { vaultBootText = localStorage.getItem(VAULT_KEY); } catch (e) {}
 if (vaultBootText != null) { const r = await vaultCard('boot', vaultText); vaultK = r.k; vaultOn = true; bootRaw = r.text; vaultBootText = vaultText(); try { localStorage.removeItem(VEIL_KEY); } catch (e) {} }   // the passphrase was typed: the PIN's screen doesn't ask again on top of it
-try { if (!vaultOn) { try { bootRaw = localStorage.getItem(LS_KEY) || ''; } catch (x) {} } state = (vaultOn ? load(bootRaw) : load()) || { settings: {}, sections: {}, order: [], active: null, pendingCfg: {}, pools: {} }; const pre = state.savedPrint ? workPrint() : null; migrate(); bootLost = loadLost.slice(); if (bootLost.length) { try { if (vaultOn) localStorage.setItem(VAULT_KEY + '.broken', vaultBootText); else localStorage.setItem(LS_KEY + '.broken', bootRaw); } catch (x) {} } if (pre && pre === state.savedPrint) { printCache = { n: -1, v: '' }; state.savedPrint = workPrint(); } }
+try { if (!vaultOn) { try { bootRaw = localStorage.getItem(LS_KEY) || ''; } catch (x) {} } state = (vaultOn ? load(bootRaw) || (() => { throw new Error('the locked state could not be read'); })() : load()) || { settings: {}, sections: {}, order: [], active: null, pendingCfg: {}, pools: {} }; const pre = state.savedPrint ? workPrint() : null; migrate(); bootLost = loadLost.slice(); if (bootLost.length) { try { if (vaultOn) localStorage.setItem(VAULT_KEY + '.broken', vaultBootText); else localStorage.setItem(LS_KEY + '.broken', bootRaw); } catch (x) {} } if (pre && pre === state.savedPrint) { printCache = { n: -1, v: '' }; state.savedPrint = workPrint(); } }
 catch (e) { console.error('Tally: could not load saved data', e); bootError = e; if (vaultOn) { try { localStorage.setItem(VAULT_KEY + '.broken', vaultBootText); } catch (x) {} } else { try { bootRaw = localStorage.getItem(LS_KEY) || ''; } catch (x) {} try { localStorage.setItem(LS_KEY + '.broken', bootRaw); } catch (x) {} } state = { settings: {}, sections: {}, order: [], active: null, pendingCfg: {}, pools: {} }; migrate(); }
 if (vaultOn) { vaultReady = !bootError; vaultBase = JSON.stringify(stateForSave()); }   // a locked copy that couldn't be read is never written over: it waits for a Full save to be opened (and is kept aside under tally.v1.vault.broken)
 
@@ -2889,7 +2891,7 @@ li{margin:3px 0}
 <li>Look at <b>Needs attention</b> on the Overview (<b>All classes</b> on the rail) and the "N to fix" count beside each class (inside a class, the count on the Grid tab opens the list): roster mismatches, "Focus doesn't match Tally", old exports (reminder: ${remind ? 'after ' + remind + ' days' : 'off'}).</li>
 <li>Tap <b>Copy</b> on a unit → paste into that unit's Focus column (rows are already in Focus order). The unit header then shows <i>copied ‹date›</i>.</li>
 <li>After the next Focus export each unit's <b>Focus badge</b> says ${ico('check', 'a check')}, "N up since copy" or "N off". Tap it to see who, and <b>Copy corrections</b>.</li>
-<li><b>Full save</b> to your school Drive (the foot of the rail; it says how long ago the last one was). It is everything, so another computer opens it and becomes this one. A <b>Board save</b> carries only the Race and the Data Lab, with no names, for the classroom panel. Either opens through Import.</li>
+<li><b>Full save</b> to your school Drive (the foot of the rail; it says how long ago the last one was). It is everything, so another computer opens it and becomes this one. A <b>Board save</b> carries only the Race and the Data Lab, with no names, for the classroom panel. Either opens through Import. A <b>passphrase</b> (Settings › Files) locks Tally's data in this browser and every Full save: it is asked each time Tally opens, and it cannot be recovered, so write it down.</li>
 </ol>
 <div class="two">
 <div>
@@ -2919,7 +2921,6 @@ li{margin:3px 0}
 <p><b>Working in</b>: the unit each course is on (class bar). Until you pick one yourself it follows Focus's latest IXL column; your own pick is never changed. Units up to it are the grid's columns and count toward the Race and the Focus check.</p>
 <p><b>Ahead</b>: the grid's last column: skills at goal past the current unit, for students who have some. Tap it to open a later unit; <b>Not assigned → Assigned</b> there counts it early.</p>
 <p><b>Assigned</b>: a unit's button (open the unit). It overrides the rule for that unit, either way, for the whole course. A unit you unassign leaves the grid; the "N unassigned unit" button on the class bar brings it back. On-level's first unit is review and never counts (Settings → Course).</p>
-<p><b>Passphrase</b> (Settings › Files): locks what Tally keeps in this browser (names, grades, notes, time settings, Tests' key) and every Full save. It is asked each time Tally opens. It cannot be recovered by anyone: forgotten, what it locks stays locked, so write it down.</p>
 <p><b>Best</b>: a score from an earlier export that was higher than today's. A point once earned is kept.</p>
 <p><b>Copied</b>: a receipt of what went to Focus, and when. Tap it to see who has moved since.</p>
 <p><b>Focus ${ico('check', 'check')} / off</b>: whether the Focus column matches what Tally counts today.</p>

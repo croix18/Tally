@@ -7,7 +7,7 @@
 // record); a plain Tally that opens a locked save is locked with it; Remove; Erase (Settings and the lock card); the Guide.
 // Made-up data: the scrubbed fixture class, a time setting, a key pair and a sealed record of a made-up student.
 const { chromium, fs, path, exe, check, done, tmp, APP, pick, more } = require('./lib');
-const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember finch delta';
+const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember finch delta'; let downloadsSeen = 0;
 (async () => {
   const b = await chromium.launch({ executablePath: exe });
   const errs = [];
@@ -165,10 +165,19 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   await p.click('#vaultEraseNo'); await p.waitForTimeout(100); check(await p.isHidden('#vaultEraseAsk') && !!(await p.evaluate(() => localStorage.getItem('tally.v1.vault'))), 'Keep it: nothing erased');
   await p.click('#vaultErase'); await p.click('#vaultEraseYes'); await p.waitForTimeout(1500);
   check(await p.isHidden('#vaultLock') && !(await p.evaluate(() => Object.keys(localStorage).some(k => /^tally\.v1/.test(k)) && localStorage.getItem('tally.v1') !== null)), 'Erase everything: the locked copy is gone and Tally starts empty, unlocked');
+  // a locked copy that opens but can't be read: nothing is written over it until a Full save is opened
+  await p.evaluate(() => window.__tally.vault.set('heron maple tundra puffin cobalt')); await p.evaluate(() => window.__tally.vault.flush());
+  const junk = await p.evaluate(async pass => { const e = JSON.parse(localStorage.getItem('tally.v1.vault')); const k = await window.TallyVault.makeKey(pass, e.kdf.salt, e.kdf.iter); const t = JSON.stringify(await window.TallyVault.lock(k, 'store', 'null')); localStorage.setItem('tally.v1.vault', t); return t; }, PASS);
+  downloadsSeen = 0; p.on('download', () => downloadsSeen++); await p.reload(); await p.waitForTimeout(400); await unlock(p, PASS); await p.waitForTimeout(500);
+  const br = await p.evaluate(async () => { const T = window.__tally; T.state.settings.teacherName = 'Should not be written'; const r = T.save(); await T.vault.flush(); return { r, ready: T.vault.ready, toast: document.querySelector('#toast').textContent, kept: localStorage.getItem('tally.v1.vault.broken') }; });
+  check(br.r === false && !br.ready && (await p.evaluate(() => localStorage.getItem('tally.v1.vault'))) === junk && br.kept === junk && /couldn't read/.test(br.toast), 'a locked copy that opens but can\'t be read: said, kept aside, and nothing is written over it (' + br.toast.slice(0, 60) + ')');
+  await p.setInputFiles('#file', [fsave]); await p.waitForTimeout(500); if (!(await p.isHidden('#vaultLock'))) await unlock(p, PASS); await p.waitForTimeout(800); await p.evaluate(() => window.__tally.vault.flush());
+  check((await p.evaluate(() => window.__tally.vault.ready)) && (await p.evaluate(() => localStorage.getItem('tally.v1.vault'))) !== junk && (await p.evaluate(() => window.__tally.state.order.length)) === made.classes, '…until a Full save is opened: then it is written, locked, again');
+  await settings(p); await p.click('#wipe'); await p.waitForTimeout(2000);
   // ---- R10, R11, R12
   check(await p.evaluate(() => typeof window.__tally.pinOn === 'function'), 'the PIN and the privacy screen are still there, beside it (tests/privacy-screen.js covers them)');
   const g = fs.readFileSync('app.js', 'utf8'); const guide = g.slice(g.indexOf('function openGuide'), g.indexOf('/* ---------- Receipt'));
-  check(/<b>Passphrase<\/b>/.test(guide) && /asked each time Tally opens/.test(guide) && /cannot be recovered/.test(guide), 'the Guide has the paragraph: what it locks, asked each time, cannot be recovered');
+  check(/<b>passphrase<\/b>/i.test(guide) && /asked each time Tally opens/.test(guide) && /cannot be recovered/.test(guide), 'the Guide has the paragraph: what it locks, asked each time, cannot be recovered');
   const csp = h => (/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(h) || [])[1];
   check(csp(fs.readFileSync('app.html', 'utf8')) === "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src https://mrshaffer.org; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'", 'the content security policy is unchanged (connect-src https://mrshaffer.org only)');
   check(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(fs.readFileSync('vault.js', 'utf8')), 'vault.js makes no request');
