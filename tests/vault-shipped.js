@@ -155,6 +155,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const opens = async (f, pass) => V.openWith(pass, JSON.stringify(JSON.parse(fs.readFileSync(f, 'utf8')).locked), 'full').then(r => JSON.parse(r.text), e => ({ err: e.why || String(e) }));
     let p = await openS(); await toBox(p); await p.click('#vaultNew'); await p.waitForTimeout(200);
     check(await p.evaluate(() => document.querySelector('#vpMode [data-mode="saves"]').classList.contains('on')), 'Set a passphrase offers the two, and "Full saves only" is the one chosen');
+    await p.click('#vpSuggest'); await p.waitForTimeout(200); const sug = await p.evaluate(() => ({ v: document.querySelector('#vp1').value, m: document.querySelector('#vpMsg').textContent }));
+    check(sug.v.split(' ').length === 6 && sug.m.includes(sug.v), 'Suggest draws six words and shows all six under the fields, where a field alone would hide the last: "' + sug.m.slice(0, 60) + '…"');
     await p.fill('#vp1', PASS); await p.fill('#vp2', PASS); await p.click('#vpSave'); await p.waitForSelector('#vpSheet', { timeout: 30000 }); await p.waitForTimeout(300);
     // the sheet
     await p.click('#vpSheet'); await p.waitForSelector('#passSheet', { state: 'attached', timeout: 5000 }); await p.waitForTimeout(400);
