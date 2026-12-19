@@ -2650,7 +2650,12 @@ the stop can still be overridden and that Watch shows only what the site's board
   Retake card of a student's page, and Make tickets › For a student.
 - **A ticket already held prints again** (`sitHave`): an unused ticket for the same course, unit, scope and kind (whole, not a
   continue ticket) is the one printed, with "Has this ticket · made Dec 14 · maple-otter-42 · it prints again"; no second code is
-  made (New code on its row is the way to one). A ticket that waits unsent goes out with the press.
+  made (New code on its row is the way to one). A ticket that waits unsent goes out with the press. **But not an old one**
+  (`sitMayBeExpired`): an unused ticket is good on the site for 10 school days after the site got it, and Tally is not told when
+  one expires. Ten school days are never over within 14 days, so a ticket the site has held longer than that is not offered as
+  "prints again": the card says "it may have expired on the site: it gets a new code", and the press does what New code does (the
+  old code void here and on the site, the same test and tag with a new code, sent and printed). The two lists still only say "has
+  a retake ticket · made …" for such a student: New code on its row, or the Ticket sheet, is the way.
 - **THE STOP.** His earlier call stands (11 Dec, on the retake list: *"Show everyone and flag. But let me manually override as
   needed."*), so the stop can be passed, but not by accident:
   - *For a student*: a retake the retake rule does not clear turns the card coral and both Make buttons off; the foot names who. The

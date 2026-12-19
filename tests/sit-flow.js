@@ -111,6 +111,13 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
   await open(); await p.fill('#skFind', 'patel'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(300);
   check(/Has this ticket/.test(await T.text('.skHave')), 'asked again, the waiting ticket is the one they have');
   { const pp = await popup(() => p.click('#skGoP')); await pp.close(); await T.idle(400); X = await T.sit(); check(by(rohan).length === 1 && by(rohan)[0].state === 'sent' && !!by(rohan)[0].printed, 'this time it reaches the site and prints: still one ticket'); }
+  // an unused ticket the site has held more than 14 days may have expired there (10 school days; Tally is not told): a new code, not a second print
+  { const old = by(rohan)[0]; await A(tid => { window.__all.sitS().tickets[tid].made = new Date(Date.now() - 20 * 864e5).toISOString(); window.__tally.save(); }, old.tid);
+    await open(); await p.fill('#skFind', 'patel'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(300);
+    check(/Has this ticket · made .* · it may have expired on the site: it gets a new code/.test(flat(await T.text('.skHave'))) && !(await T.text('.skHave')).includes(old.code) && /^Make and print 1 ticket/.test(await foot()), 'a ticket held for 20 days: "it may have expired on the site: it gets a new code"; the press makes one');
+    const pp = await popup(() => p.click('#skGoP')); const N = await pp.evaluate(SHEET_MEASURE); await pp.close(); await T.idle(500); X = await T.sit(); const st = await T.state(); const now = by(rohan).find(t => t.state === 'sent');
+    check(by(rohan).length === 2 && X.tickets[old.tid].state === 'void' && !!now && now.code !== old.code && now.tag === old.tag && now.unit === old.unit && now.kind === old.kind && N.length === 1 && N[0].cd.trim() === now.code, 'the old code is void and the same test has a new one, with the same tag; the new code is the one printed');
+    check(st.tickets.find(t => t.tid === old.tid).state === 'void' && st.tickets.some(t => t.tid === now.tid && t.state === 'new'), 'and the site agrees: the old ticket stopped, the new one waiting'); }
   // Enter in the empty name box is the press. The site is slow here (1.2 s an answer): the sheet's window must open at the press, not after
   // the wait (a browser blocks a window opened long after a press as a pop-up), say what it waits for, and then become the sheet.
   const free = rule[S4].find(x => x.ok && ![alex, kofi, caleb, rohan].includes(x.n)).n;

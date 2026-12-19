@@ -541,6 +541,10 @@ function sitPropose(sec, n) {
   const cur = (state.settings.currentUnit || {})[c === 'a7' ? 'acc' : 'on']; const u = (us.find(x => x.unit === cur) || us[0]).unit;
   return { course: c, unit: u, scope: '', kind: sitUnitScore(sec, n, c, u) ? 'retake' : 'test' };
 }
+/* An unused ticket is good on the site for 10 school days after the site got it (the site's rule 1), and Tally is not told when one
+   expires. Ten school days are never over within 14 days, so a ticket the site has held longer than that may no longer work: it is
+   never offered as "prints again"; it gets a new code instead (the old one void, as New code on its row does). */
+const sitMayBeExpired = t => (t.state === 'sent' || !!t.out) && Date.now() - Date.parse(t.made) > 14 * 864e5;
 // the unused ticket a student already holds for this very test (whole, not a continue ticket), or null
 function sitHave(secKey, n, r) {
   return sitAll().find(t => sitLive(t) && t.kind === r.kind && t.course === r.course && t.unit === r.unit && (t.scope || '') === (r.scope || '') && !t.parts && !t.cont && (w => !!w && w.sec === secKey && w.n === n)(sitStudent(t))) || null;
@@ -611,7 +615,7 @@ function sitMakeSheet(s, mode, preset) {
   // one row of a pick: the unused ticket they already hold for it; for a retake, what the rule says and whether it would be a second one
   const rowState = (p, r) => { const have = r.unit == null ? null : sitHave(p.sec, p.n, r); const ret = r.kind === 'retake' && !have;
     const rule = ret ? retakeStatus(state.sections[p.sec], p.n) : null; const K = ret && !r.scope && r.unit != null ? sitRetakeOf(p.sec, p.n, r.course, r.unit) : null;
-    return { have, rule, stop: !!rule && !rule.ok, second: !!K && K.retook, rscore: K ? K.rscore : null }; };
+    return { have, old: !!have && sitMayBeExpired(have), rule, stop: !!rule && !rule.ok, second: !!K && K.retook, rscore: K ? K.rscore : null }; };
   const needsOver = p => p.rows.some(r => { const x = rowState(p, r); return x.stop || x.second; });
   const blocked = () => M.picks.filter(p => needsOver(p) && !p.over);
   const nextRow = p => { const sec = state.sections[p.sec], c = sitCourseOf(sec); const used = new Set(p.rows.filter(r => r.kind === 'retake' && r.course === c && !r.scope).map(r => r.unit));
@@ -624,7 +628,7 @@ function sitMakeSheet(s, mode, preset) {
     return `<section class="skPick ${stop && !p.over ? 'stop' : ''}" data-skpi="${i}"><div class="skPickHead"><b>${esc(full(sec, p.n))}</b><small>${esc(labShort(sec.label))}</small>${timeW(p.sec, p.n)}<button type="button" class="linkbtn" data-skpx="${i}">Remove</button></div>
       ${p.rows.map((r, j) => { const k = i + '.' + j, x = st[j];
         return `<div class="skRow"><select data-skrk="${k}" aria-label="Kind">${[['retake', 'Retake'], ['test', 'Test'], ['quiz', 'Quiz'], ['check', 'Check']].map(([v, w]) => `<option value="${v}" ${r.kind === v ? 'selected' : ''}>${w}</option>`).join('')}</select>${unitSel2(p, r, k)}${scopeSel('', r.course, r.unit, r.scope, `data-skrs="${k}"`)}${p.rows.length > 1 ? `<button type="button" class="linkbtn" data-skrx="${k}">Remove</button>` : '<span></span>'}</div>
-          ${x.have ? `<p class="skNote skHave">Has this ticket · made ${esc(fmtDate(localDay(x.have.made)))} · <span class="skCode">${esc(sitCodeShown(x.have))}</span> · it prints again</p>` : ''}`; }).join('')}
+          ${x.have ? `<p class="skNote skHave">Has this ticket · made ${esc(fmtDate(localDay(x.have.made)))} · ${x.old ? 'it may have expired on the site: it gets a new code' : `<span class="skCode">${esc(sitCodeShown(x.have))}</span> · it prints again`}</p>` : ''}`; }).join('')}
       <button type="button" class="linkbtn skMore" data-skpadd="${i}">Another test</button>
       ${stop ? `<div class="skStop ${p.over ? 'over' : ''}" ${p.over ? '' : 'role="alert"'}>${rule ? sitOwedHtml(sec, p.n, rule.rule) : ''}${sec2.map(([r, x]) => `<p class="skStopHead">${ico('warn')}<b>Already retook the Unit ${r.unit} test</b>${x.rscore ? `<small>${esc(sitPctW(x.rscore))}</small>` : ''}</p>`).join('')}
         <label class="skOver"><input type="checkbox" data-skov="${i}" ${p.over ? 'checked' : ''}> <span>Give it anyway</span></label></div>` : p.rows.some((r, j) => r.kind === 'retake' && !st[j].have) ? `<p class="skNote skClear"><span class="rtag ok">${ico('check', 'cleared')} cleared</span></p>` : ''}</section>`; };
@@ -680,22 +684,22 @@ function sitMakeSheet(s, mode, preset) {
   const retOf = n => { const R = M.ret.get(n); return R.unit == null ? { live: null, retook: false, rscore: null } : sitRetakeOf(M.rs, n, M.course, R.unit); };
   // what one press would make: [{req, n, sec, why (the stop's words, or '')}] and the unused tickets that print again
   function plan() {
-    const cand = [], reuse = [];
-    if (!cat) return { cand, reuse };
+    const cand = [], reuse = [], renew = [];
+    if (!cat) return { cand, reuse, renew };
     if (M.mode === 'class') { if (M.unit != null) flat().filter(w => !M.off.has(offKey(w))).forEach(w => cand.push({ n: w.n, sec: w.sec, why: '', req: { who: { sec: w.sec, n: w.n }, course: M.course, unit: M.unit, scope: M.scope, scopeName: nameOfScope(M.course, M.unit, M.scope), kind: M.kind, parts: M.parts, cut: M.cut || [] } })); }
-    else if (M.mode === 'student') M.picks.forEach(p => p.rows.filter(r => r.unit != null).forEach(r => { const x = rowState(p, r); if (x.have) { if (!reuse.includes(x.have)) reuse.push(x.have); return; }
+    else if (M.mode === 'student') M.picks.forEach(p => p.rows.filter(r => r.unit != null).forEach(r => { const x = rowState(p, r); if (x.have) { const L = x.old ? renew : reuse; if (!L.includes(x.have)) L.push(x.have); return; }
       cand.push({ n: p.n, sec: p.sec, why: '', req: { who: { sec: p.sec, n: p.n }, course: r.course, unit: r.unit, scope: r.scope, scopeName: nameOfScope(r.course, r.unit, r.scope), kind: r.kind, parts: 0, cut: [], override: x.stop ? overW(x.rule) : null, second: x.second ? secondW(r.unit, x.rscore) : null } }); }));
     else if (M.mode === 'score') { const S = M.sc; if (!S.done) sitUnder(S.course, S.unit, S.cutoff).filter(scOn).forEach(r => cand.push({ n: r.n, sec: r.sec, why: [r.r.ok ? '' : retakeWhy(r.r) || 'not cleared', r.retook ? 'retook' + (r.rscore ? ' · ' + sitPctW(r.rscore) : '') : ''].filter(Boolean).join(' · '),
       req: { who: { sec: r.sec, n: r.n }, course: S.course, unit: S.unit, scope: '', kind: 'retake', parts: 0, cut: [], override: r.r.ok ? null : overW(r.r), second: r.retook ? secondW(S.unit, r.rscore) : null } })); }
     else M.ret.forEach((R, n) => { if (!R.on || R.unit == null) return; const K = retOf(n); if (K.live) return;
       cand.push({ n, sec: M.rs, why: [R.r.ok ? '' : retakeWhy(R.r) || 'not cleared', K.retook ? 'retook' + (K.rscore ? ' · ' + sitPctW(K.rscore) : '') : ''].filter(Boolean).join(' · '),
         req: { who: { sec: M.rs, n }, course: M.course, unit: R.unit, scope: '', kind: 'retake', parts: 0, cut: [], override: R.r.ok ? null : overW(R.r), second: K.retook ? secondW(R.unit, K.rscore) : null } }); });
-    return { cand, reuse };
+    return { cand, reuse, renew };
   }
   function foot() {
     if (M.halt) { const Hh = M.halt, ok = Hh.n - Hh.flag.length; return `${ok ? `<button class="pill" id="skHaltOk">Only the ${ok} cleared</button>` : ''}<button class="pill ${ok ? 'pale' : ''}" id="skHaltAll">${Hh.n === 1 ? 'Give it anyway' : `All ${Hh.n} anyway`}</button><button class="pill pale" id="skHaltBack">Back</button>`; }
     if (M.mode === 'score' && M.sc.done) return '<button class="pill" id="skPT">Print tickets</button><button class="pill" id="skPR">Print report</button><button class="pill pale" id="mCancel">Done</button>';
-    const P = plan(), n = P.cand.reduce((a, c) => a + (c.req.parts || 1), 0), re = P.reuse.length, bl = M.mode === 'student' ? blocked() : [];
+    const P = plan(), n = P.cand.reduce((a, c) => a + (c.req.parts || 1), 0) + P.renew.length, re = P.reuse.length, bl = M.mode === 'student' ? blocked() : [];
     const w = M.mode === 'score' ? 'retake ticket' : 'ticket';
     return `<button class="pill" id="skGoP" ${(n || re) && !bl.length ? '' : 'disabled'}>${n ? `Make and print ${plural(n + re, w)}` : re ? `Print ${plural(re, 'ticket')}` : `Make and print`}</button><button class="pill pale" id="skGo" ${n && !bl.length ? '' : 'disabled'}>Make ${plural(n, w)}</button>${M.mode === 'score' && cat && M.sc.unit != null ? '<button class="pill toggle" id="skPR" title="Everyone under the cutoff, as things stand: no codes, no time settings">Print report</button>' : ''}<button class="pill pale" id="mCancel">Cancel</button>${bl.length ? `<span class="skBlocked" role="status">${esc(bl.map(p => full(state.sections[p.sec], p.n)).join(', '))} not cleared</span>` : ''}`;
   }
@@ -713,11 +717,11 @@ function sitMakeSheet(s, mode, preset) {
      Nothing is printed for a ticket the site does not hold yet: its code would not work. With no connection at all the strips print and the tickets
      wait for a tickets file, as before. */
   async function go(print, pass) {
-    if (M.busy) return; let { cand, reuse } = plan();
+    if (M.busy) return; let { cand, reuse, renew } = plan();
     if (M.mode === 'student' && blocked().length) return;
     if ((M.mode === 'retake' || M.mode === 'score') && !pass) { const flag = cand.filter(c => c.why); if (flag.length) { M.halt = { print, n: cand.length, flag, secs: [...new Set(flag.map(f => f.sec))].map(k => state.sections[k]).filter(Boolean) }; paint('#skHaltBack'); return; } }
     if (pass === 'ok') cand = cand.filter(c => !c.why);
-    M.halt = null; if (!cand.length && !reuse.length) { paint(); return; }
+    M.halt = null; if (!cand.length && !reuse.length && !renew.length) { paint(); return; }
     M.busy = true; m.querySelectorAll('.skFoot button').forEach(b => { b.disabled = true; });
     let w0 = print ? sitPrintWindow() : null;   // at the press, before any wait on the site
     try {
@@ -725,12 +729,13 @@ function sitMakeSheet(s, mode, preset) {
       const made = cand.length ? await sitMake(cand.map(c => c.req)) : []; if (M.mode === 'score') { X.cutoff = S.cutoff; save(); }
       if (M.mode !== 'score') { close(); if (M.mode !== 'student' && view.mode === 'tests') view.xv = 'tickets'; render(); }
       const toSend = made.concat(reuse.filter(t => t.state === 'made')); const sent = sitConnected() && toSend.length ? await sitSend(toSend) : null;
-      const live = made.map(sitNow).filter(Boolean).concat(reuse.filter(sitLive)); const waiting = live.filter(t => t.state === 'made');
+      const renewed = []; for (const t of renew) { const ch = await sitReprint(t); if (ch) renewed.push(...ch.map(c => c.to)); }   // an old ticket: a new code, the old one void (here and on the site)
+      const live = made.concat(renewed).map(sitNow).filter(Boolean).concat(reuse.filter(sitLive)); const waiting = live.filter(t => t.state === 'made');
       if (M.mode === 'score') { S.done = { course: S.course, unit: S.unit, made: made.length, had, waiting: waiting.length, who: cand.map(c => c.sec + '\u0001' + c.n) }; render(); paint(); }
       const held = sitConnected() && waiting.length > 0;   // the site was asked and does not hold them all
       if (print && !held && live.length) { sitPrint(live, M.mode === 'class' && M.cls.size === 1 ? state.sections[[...M.cls][0]].label : 'tickets', w0); w0 = null; }
       if (print && held) toast(`${sent && sent.said ? sent.said + ' ' : ''}<b>Nothing was printed</b>: a code works once the site has it.`, true, 12000);
-      else if (!(sent && sent.left)) toast(made.length ? `${plural(made.length, M.mode === 'score' ? 'retake ticket' : 'ticket')} made${sitConnected() ? '' : ': they wait here until they are sent or saved as a file'}.${print || M.mode === 'score' ? '' : ` Print ${made.length === 1 ? 'it' : 'them'} from Tickets.`}` : `Printing ${plural(reuse.length, 'ticket')} again.`, false, print ? 4000 : 6000);
+      else if (!(sent && sent.left)) { const nm = made.length + renewed.length; toast(nm ? `${plural(nm, M.mode === 'score' ? 'retake ticket' : 'ticket')} made${sitConnected() ? '' : ': they wait here until they are sent or saved as a file'}.${print || M.mode === 'score' ? '' : ` Print ${nm === 1 ? 'it' : 'them'} from Tickets.`}` : `Printing ${plural(reuse.length, 'ticket')} again.`, false, print ? 4000 : 6000); }
     } catch (e) { console.error('Tally: could not make the tickets', e); toast('The tickets could not be made. Nothing was printed; try again.', true, 8000); M.busy = false; if (!m.classList.contains('hidden') && m.querySelector('.skPanel')) paint(); }
     finally { M.busy = false; sitPrintShut(w0); }
   }
