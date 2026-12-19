@@ -385,7 +385,7 @@ function vaultArrive() {
   if (vaultFollowing) return;   // the card is up: it reads the newest copy when the passphrase is typed
   if (!vaultK || !VX().fits(vaultK, t)) { vaultFollow('changed'); return; }
   const seq = ++vaultSeq, base = vaultBase != null ? vaultBase : JSON.stringify(stateForSave());
-  VX().unlock(vaultK, t, 'store').then(theirs => { if (seq !== vaultSeq || !vaultOn || vaultFollowing) return; vaultTakeIn(base, theirs, 'Updated with the changes made in another Tally tab.'); }, () => vaultFollow('changed'));
+  VX().unlock(vaultK, t, 'store').then(theirs => { if (seq !== vaultSeq || !vaultOn || vaultFollowing) return; vaultReady = true; /* another tab's good copy mends a boot that couldn't read the old one */ vaultTakeIn(base, theirs, 'Updated with the changes made in another Tally tab.'); }, () => vaultFollow('changed'));
 }
 // the locked copy is gone: erased in another tab (start over), or the passphrase was removed there (this tab follows, unlocked)
 function vaultSync() {
@@ -407,7 +407,7 @@ function vaultFollow(why) {
   if (veiled()) unveil();
   vaultCard(why === 'set' ? 'follow-set' : 'follow-changed', vaultText).then(r => {
     if (!r) return; vaultFollowing = false; vaultK = r.k; vaultReady = true;
-    vaultTakeIn(base, r.text, 'Unlocked. This tab has the other tab\'s changes.');
+    vaultTakeIn(base, r.text, 'Unlocked. This tab has the other tab\'s changes.'); vaultFoundSoon();   // an older Tally.html may have saved meanwhile
   });
 }
 // What an older Tally.html (one that knows nothing of the passphrase) saved in tally.v1 while Tally was locked: every class it

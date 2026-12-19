@@ -2980,6 +2980,157 @@ seen doing it through `wrangler dev` (`sit-real.js`, below).
 - The cockpit has no such view: he asked for it in Tally.
 - A graph answer (`cgraph`) prints as its names and degrees, as in the record view; it was not in any test here.
 
+## The passphrase: Tally's storage and Full saves locked (19 Dec 2026; branch `vault`, NOT on main)
+
+Croix, 19 Dec 2026: *"How secure is the whole setup? And what would need to be done to fortify it?"* The review that answered it
+(kept out of this public repository; see Open items) found that Tally keeps everything unencrypted: in Chrome and Edge every
+HTML file opened from the disk shares one localStorage, so any local page he opens can read `tally.v1` (every name, grade, time
+setting and the private key Tests opens records with); every Full save carries the same in plain JSON; the PIN is a screen cover,
+not encryption. He was offered *"A passphrase that truly encrypts Tally's storage and Full saves. You'd type it each time, and a
+forgotten one can't be recovered"*, and asked *"Want me to start building the Tally passphrase and the site changes, each on a
+branch for you to approve before anything is published?"* He answered: *"Yes"*. **This is that branch. Nothing is published:
+`main` (what mrshaffer.org hands him) is untouched until he approves it.**
+
+### What it does
+- **Off unless he sets it** (Settings › Files, under the PIN). With no passphrase nothing changes: `tally.v1` is the plain state,
+  every save is written at once, the boot runs straight through, every screen is as before.
+- **Set**: typed twice, 12 characters or more; **Suggest** fills both with five words drawn with `crypto.getRandomValues` from the
+  256 ticket words (`examcore.js` `WORDS1` + `WORDS2`, drawn by its `evenly`: 8 bits a word, about 40 bits) and shows them so they
+  can be written down. The form itself says, in red, beside the button: *"Nobody can recover a forgotten passphrase: not you, not
+  Tally, not anyone."* **Change** and **Remove** ask for the current one.
+- **At rest nothing readable.** With a passphrase the state is only in `tally.v1.vault`, locked; `tally.v1` holds a note in words
+  (`VAULT_NOTE`) for an older Tally.html. The lock is `vault.js` (its own script, `window.TallyVault`, functions only): Web Crypto
+  only, PBKDF2-HMAC-SHA-256, 600,000 rounds, a 16-byte random salt → an AES-256-GCM key that is not extractable; deflate-raw
+  (`CompressionStream`, as `seal.js` does) before the lock, so the stored text is a fraction of the plain one; a fresh 12-byte IV
+  for every write; a versioned envelope `{vault: 1, ctx, kdf: {alg, iter, salt}, enc: {alg, iv}, zip, ct}` whose every parameter
+  and its use (`store`, `full`, `found`, `broken`) is bound in as additional data, so a changed count, salt, IV or a stored copy
+  passed off as a file does not open. A count outside 100,000–5,000,000 is not taken from a file.
+- **The key is in the tab's memory only** (`vaultK`), never stored; a reload asks again.
+- **The lock card** (`vaultCard`, `#vaultLock`): a locked Tally opens on it before anything is read. The app's closure is now an
+  `async function`, and the boot `await`s the card only when `tally.v1.vault` exists; an async function runs straight through
+  until its first `await`, so a Tally with no passphrase boots exactly as before, synchronously. Until the card opens there is no
+  state, nothing rendered, no `window.__tally`; everything else is inert and hidden under an opaque cover. A wrong passphrase:
+  *"That is not the passphrase."*, nothing else (no count, no wait, nothing written; each try costs the time PBKDF2 takes). The
+  card can also **Erase Tally in this browser**, asked once in plain words (`vaultEraseAll`: every Tally key, the locked copy, the
+  Tests database, the PIN).
+- **Saving** (`save()` → `storeState()` → `vaultWrite()` → `vaultPump()`): the snapshot is taken at the call; locking and the
+  write follow at once, one at a time, the newest snapshot last. A refused write (full, blocked) says what a plain one says
+  (`saveFailed`, the old message). Leaving the page while a write is on its way asks first (`beforeunload`). `vaultFlush()` waits
+  for every write.
+- **Full saves** (manual and automatic) are locked with the same key (same salt, so one made this session opens here with no
+  question; the file carries its salt and count, so it opens anywhere with the passphrase): `{tally: 4, full: {saved, classes,
+  how, locked: true}, locked: <envelope>}`, no `state`. Opening one (`loadTallyFile` → `vaultOpenFile`): the session key if it
+  fits, else the card asks ("tally-full-….json is locked", Open the save / Cancel); then it opens as any Full save. A plain Full
+  save opens as before, and in a locked Tally what it brings is stored locked. **A Tally with no passphrase that opens a locked
+  save is locked with that passphrase** (`vaultAdoptKey`) and says so in one line ("It was locked, so Tally in this browser is now
+  locked with the same passphrase."). A locked save opened in a Tally with another passphrase loads, and is stored under that
+  Tally's own passphrase. The PIN's "Forgot the PIN?" takes a locked Full save made with the passphrase in use.
+- **Other tabs**: a tab without the key never writes. Every plain write first looks for a locked copy (`storeState`): one there,
+  it writes nothing and covers itself. A tab that sees the passphrase set or changed elsewhere covers itself and asks for it
+  (`vaultFollow`: "The passphrase was set / changed in another Tally tab."); what is being typed under the card stays; once it
+  is typed, the other tab's state comes in by the 14 Nov merge (`vaultTakeIn` → `settleExt`/`merge3`, base = the state this tab
+  last wrote or took in). Removed elsewhere: the tab drops to plain and says so (`vaultSync`). Two tabs that hold the key merge
+  as plain tabs do (`vaultArrive`), and a tab with no change of its own takes the other's save without writing it back (no echo).
+- **Older copies of Tally** (`Tally (3).html`): the build before this (444fbdf) reads `tally.v1`, which is now the note: it can't
+  parse it, so it does what it does with any unreadable data: keeps it as `tally.v1.broken`, downloads it as
+  `tally-unreadable-….json` (the note: "Tally is locked with a passphrase in this browser. This Tally.html is older than the lock
+  and cannot open it; nothing was lost. Download the newest Tally (mrshaffer.org, Teacher, Tally), open it and type your
+  passphrase."), says *"Tally couldn't read what this browser had saved, so it started empty."* and starts empty. It never touches
+  `tally.v1.vault`, a key it has never heard of. If it is used, it saves in `tally.v1` in plain text; the new build takes that in at
+  the next unlock, or within seconds when it is open in another tab (`vaultFound`): each class it has that the locked copy doesn't
+  is added; a class both have keeps the locked copy (compared by its students, scores, dates, gradebook, roster and notes); every
+  Tests key and record it has joins; everything it saved is downloaded, locked, as `tally-found-….json` (a Full save: opening it
+  gives back the old build's Tally as it was); then `tally.v1` is the note again; one message says what was found ("1st Period ·
+  Accelerated was not here and is added." / "…: the copy kept here stays; import its exports again if that Tally had newer
+  ones." / "1 Tests key added." / "Close that tab."). The old build opening a locked Full save asks "Open the Full save…?" (only
+  when it holds classes) and then refuses it, "not a Tally file", with its data left alone: the file has `full` but no `state`.
+- **Erase** (Settings' Clear all Tally data, and the card's Erase) removes the locked copy too. **The PIN and the privacy screen**
+  are unchanged beside it. **The Guide** has one line (in the Full save step: two printed pages is a test). **The content security
+  policy and the request audits are unchanged**; `vault.js` makes no request.
+
+### Every place Tally writes in the browser, and what was decided (R3)
+| where | holds | decided |
+| --- | --- | --- |
+| localStorage `tally.v1` | the whole state: names, grades, notes, time settings, Tests' key pairs | plain as before with no passphrase; with one, only `VAULT_NOTE` (words, no data) |
+| localStorage `tally.v1.vault` (new) | the state, locked | written only by a tab holding the key; removed by Remove and Erase |
+| localStorage `tally.v1.broken` | the saved text a boot couldn't fully read: can hold everything | plain mode as before; with a passphrase never written plain (the copy goes to `tally.v1.vault.broken`); one left from before is locked into `tally.v1.vault.broken` when the passphrase is set or adopted and removed; Remove puts it back plain. An old build writes the note there (harmless) |
+| localStorage `tally.v1.vault.broken` (new) | a locked copy kept aside (the locked text as it was at a boot that couldn't read all of it, or the old `.broken` locked) | Change re-locks it; Remove unlocks it back to `tally.v1.broken`; Erase removes it |
+| localStorage `tally.v1.probe` | `'1'`, written and removed at once (can storage be used) | no data: left |
+| localStorage `tally.exam.local` | the public keys this browser made, the site keys a trial proved here | public keys only, no student data, no private key: left plain |
+| localStorage `tally.pin`, `tally.veil`, `tally.use` | the PIN's salt and hash, "hidden", the last-use time | no student data: left (the PIN is unchanged, R10) |
+| sessionStorage `tally.v1.gradebooks` | gradebooks of one old build | only read once and removed, never written: left |
+| IndexedDB `tally-tests` / `locked` | test code → the site's sealed text | sealed by `seal.js` to Tally's public key (ECDH P-256 → AES-256-GCM); opening needs the private key, which is now only in the locked state. The codes are random record names. Left; break-in 1 reads it and finds no name |
+| Windmill room, Deckhand hand-off | — | no browser storage in Tally's sources (the room's part is in the state; Class lists for Deckhand is a download). Nothing to cover |
+| downloads | Full save, autosave, `tally-found-`, and with a passphrase `tally-before-repair-` / `tally-unreadable-` | locked with the passphrase. **Not locked:** the Board save (no names, for the panel, unchanged), the Race / Data Lab pages (no names), printed pages, and **Class lists** (names, a download for Deckhand he asked for: an export, not a save) |
+
+### Decided here, without asking (to be told to him with the summary)
+- **Where the locked copy lives**: its own key, `tally.v1.vault`, with `tally.v1` holding a note of plain words. A note that is not
+  JSON is what makes an older build *say* it could not read the data (and download the note, which tells him what to do) instead
+  of opening an empty Tally without a word; removing `tally.v1` would have given the silent empty Tally. The key starts with
+  `tally.v1` so Settings' storage line counts it as Tally's.
+- **How the boot waits**: the `async` closure, awaiting only when locked (the safest of the two ways offered: nothing of the app
+  runs until the state exists, so nothing can write an empty state over the locked one; the other way would have run every boot
+  step on an empty state with saving blocked). Timers that run before the state exists were checked: one (`sitQuiet`, tickets.js)
+  read `state.board` and now waits for a state.
+- **The passphrase as typed**: Unicode normalized (NFC), the ends trimmed and runs of spaces made one; upper and lower case differ.
+  So "maple otter" and " maple  otter " are one passphrase; "Maple otter" is another.
+- **Strength**: 12 characters or more, nothing else enforced. Five suggested words are about 40 bits; with 600,000 PBKDF2 rounds
+  that is out of reach of anyone guessing at the lock card (each try takes a fraction of a second to a second) and expensive for
+  someone who has copied the locked text, but not out of reach of a determined attacker with many GPUs. Six words would be 48 bits.
+  Five was what the brief named; he can type a longer one.
+- **A wrong passphrase costs only time**: no counter, no wait, no erase after N tries (it could not stop anyone who has copied the
+  locked text anyway, and a lockout could only hurt him).
+- **The PIN with a passphrase**: typing the passphrase at the card clears the PIN's "stay hidden through a reload" mark, and the
+  "opened after the time has passed starts hidden" check does not run on a locked boot: he has just proved more than the PIN. The
+  PIN works as before for the rest of the session. The privacy screen never comes up over the lock card.
+- **A boot that can't read part of the locked state** keeps the locked text aside (`tally.v1.vault.broken`) and downloads the data
+  as it was as a locked Full save; if it can't read it at all, the tab writes nothing at all until a Full save is opened (no empty
+  state over the locked copy). With part of it read, the rest is used and saved, as plain Tally does.
+- **What an older build saved, merged**: classes added, a class both have keeps the locked copy, keys and records joined, the rest of
+  the state (settings, tickets) kept from the locked copy; the found copy downloaded locked whatever was found (an empty save by an
+  older build, no class and no key, is dropped without a word). Comparing "the same class" by students, scores, dates, gradebook,
+  roster and notes, so fields an older build writes differently don't raise "differs".
+- **An older build's "Clear all Tally data"** (asked, "0 classes") would empty `tally.exam.local` and the Tests database (the
+  sealed texts; every Full save carries them) but not the locked copy. Not prevented: it is a deliberate, confirmed act in a file
+  this build cannot change.
+- **The locked Full save keeps `full`** (with `locked: true`, the date, the class count and how it was made): the old build then
+  refuses it as "not a Tally file" without loading anything, and the new build ends an import batch at it as at any Full save.
+- **A locked save opened in a Tally with another passphrase** is stored under that Tally's passphrase (not adopted); a locked
+  save adopts its passphrase only in a Tally that has none.
+- **Remove** leaves every locked Full save locked (said in the message); **Change** leaves older Full saves on the old passphrase
+  (said too). After setting it the message says Full saves made before are not locked and asks for a new one.
+- **Inputs**: `type=password`, `autocomplete=off`; whether a password manager keeps it is left to the browser and to him.
+- **Leaving with a write in flight** asks first. The honest limit: if he leaves anyway at that prompt, or the browser is closed or
+  crashes in the few tens of milliseconds a write takes, that last change is lost (a plain save has no such gap). Chrome shows the
+  prompt only to a page he has clicked or typed in, which is any page where he just changed something.
+
+### Files
+`vault.js` (new; built into Tally.html as its own script, `build.py`), `app.js` (the block "The passphrase" above the privacy
+screen; `save`/`saveFailed`/`storeState`; the boot; `saveFull`, `loadTallyFile`, the wipe, the PIN's Forgot, Settings › Files,
+`veilAllowed`, the Guide, `window.__tally.vault` in the test build), `app.html` (`#vaultLock`, the script slot, styles from the
+tokens), `tickets.js` (`sitQuiet` waits for a state), suites `tests/vault-core.js` (Node), `tests/vault.js`, `tests/vault-tabs.js`,
+`tests/vault-old.js` (boots the real build of 444fbdf from `git show`; skips if that commit is not in the clone).
+
+### Checked (break-in checks of the brief, by number)
+1. After setting it, a page from another folder dumps every localStorage key and every IndexedDB database it can open: no name,
+   grade, time setting or `"d":` (`vault.js`). 2. A wrong passphrase: refused, the store byte for byte the same, Tally stays shut.
+3. A change by a click, then a reload at once: the change is there after the passphrase (and 25 saves in a row keep the newest).
+4. Two tabs: one sets it while the other has an unsaved edit on its Settings page: the other covers itself, writes nothing (tally.v1
+   stays the note), keeps the edit, and after the passphrase both tabs have both changes (`vault-tabs.js`). 5. The previous build
+   over a locked store, and opening a locked save (`vault-old.js`). 6. A locked Full save in a fresh browser with the passphrase:
+   every class, name, time setting and key pair back, and the restored key opens a record sealed to it. 7. Remove: plain again,
+   the locked copy gone.
+
+### Suite runs (19 Dec 2026, afternoon)
+SUITE_RUNS_HERE
+
+### Not done / unsure
+- **Full saves made before the passphrase are plain** and stay so; the copies in his Drive should be replaced by a new (locked) one
+  and the old ones deleted. Tally can't reach them.
+- Five suggested words are about 40 bits (see above). The Promethean's Chromebox may take a second or two for the 600,000 rounds.
+- The website's half (the other branch, in the site's private repository) is not in this one.
+- Not checked by hand on his Windows laptop; Chromium headless only.
+
 ## Weekly routine
 
 1. Export both IXL Score Grids (accelerated, on-level) and the five Focus gradebooks.
@@ -2999,6 +3150,8 @@ primary once the end date has passed). Tick the IXL units that were that quarter
   be done to fortify it?"*). He was answered in chat; nothing was built and he has decided nothing yet. The long form is in the
   site's repository, which is private (`SECURITY_REVIEW.md`, branch `security-review` of `croix18/mrshaffer-site`), and is kept
   out of this one on purpose: this repository is public. Read it before the next work on the tickets, on either side.
+  - Tally's half of the fortifying, the passphrase, is built on branch `vault` (19 Dec 2026, afternoon; his *"Yes"*), waiting for
+    his approval: see "The passphrase" above. Not on `main`.
 - (Dropped 9 Nov 2026: hosting Tally on GitHub Pages. Tally runs only from a downloaded file; see "Where Tally runs".)
 - **Rotate the fine-grained PAT** that was pasted into chat on 26 Sep once pushing is done.
 - First week of history: Race movement, trends, "since last import" and sliding need a second import.
