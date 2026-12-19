@@ -60,9 +60,9 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   await A.evaluate(() => { window.__tally.state.settings.teacherName = 'While C waits'; window.__tally.save(); }); await A.evaluate(() => window.__tally.vault.flush()); await C.waitForTimeout(500);
   check(await covered(C), '…and stays there while A saves');
   // A removes it: B drops to plain, C starts plain
-  await A.evaluate(p => window.__tally.vault.remove(p), PASS2); await B.waitForTimeout(1500); await C.waitForTimeout(500);
+  await A.evaluate(p => window.__tally.vault.remove(p), PASS2); await B.waitForFunction(() => !window.__tally.vault.on, null, { timeout: 10000 }).catch(() => {}); await B.waitForTimeout(300); await C.waitForTimeout(500);
   const st = await ls(A); check(!st['tally.v1.vault'] && JSON.parse(st['tally.v1']).sections, 'A removes the passphrase: plain again, no locked copy');
-  check(!(await covered(B)) && !(await B.evaluate(() => window.__tally.vault.on)) && /removed in another Tally tab/.test(await B.textContent('#toast')), 'B follows: unlocked, and says so');
+  check(!(await covered(B)) && !(await B.evaluate(() => window.__tally.vault.on)) && /removed in another Tally tab/.test(await B.textContent('#toast')), 'B follows: unlocked, and says so' + (await B.evaluate(() => ' (' + window.__tally.vault.on + ', ' + document.querySelector('#toast').textContent.slice(0, 80) + ')')));
   check(!(await covered(C)) && (await C.evaluate(() => window.__tally.state.settings.teacherName)) === 'While C waits', 'C, which was waiting at the card, starts over plain with everything');
   await B.evaluate(() => { window.__tally.state.settings.teacherName = 'Plain again'; window.__tally.save(); }); await A.waitForTimeout(500);
   check((await A.evaluate(() => window.__tally.state.settings.teacherName)) === 'Plain again' && JSON.parse((await ls(A))['tally.v1']).settings.teacherName === 'Plain again', 'plain tabs merge as before');
