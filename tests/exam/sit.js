@@ -11,11 +11,16 @@
      POST /api/tally/row             {id, act, minutes} → {ok}: hold, resume, end, final, keep, unkeep, time, move
      GET  /api/tally/records?since=  {records: [{code, finished, record}], next}: NO tid beside a record (the coordinator, 12 Dec);
                                      the record is a real v: 2 record, locked to Tally's key; pages of 3
+     GET  /api/tally/watch?id=       (19 Dec 2026) one test as it stands: {id, status, now, seen, saves, lock, front, total, cur, answered,
+                                     right, parts: [{q, id, type, typed, v, almost, flag, locked, changes}]}, the reached parts only, no key;
+                                     a locked test {id, status: 'sealed', now, points, of}; 400 body, 404 no test. This stand-in does not
+                                     judge: a suite says what each part holds and what the judge says of it (/__ctl/sit/answers)
    And for the suites (/__ctl/sit/…): finish {…, ended, unreached, foreign (the record named by a later sitting's ticket)} ·
    prove · off {off} (the engine off: 404 {error: 'off'}) · late {minutes} (the newest record's
    finish moved back, as one locked minutes after it finished) · room {per, label, base} · start {tid} · finish {tid, points, of, keep, ended} ·
    keep {tid, used} · at {tid, cur, front, answered, flagged, away, awaySec, seen, used} (a test moved along) · close (the 4:15 close: locked rows lose tag and tid) · preload {tids} (codes the site already holds) ·
-   down {routes: [...]} (those routes fail) · state (everything it holds, and every request with its body). */
+   down {routes: [...]} (those routes fail) · answers {tid, parts: [...], saves} (what a test's parts hold, for the watch) · old {watch}
+   (a site from before the watch: that address is 404 {error: 'no route'}) · state (everything it holds, and every request with its body). */
 'use strict';
 const path = require('path'), crypto = require('crypto');
 const SEAL = require(path.join(__dirname, '..', '..', 'vendor', 'seal.js'));
@@ -95,6 +100,8 @@ function mount(st) {
       if (w === 'late') { const x = S.records[S.records.length - 1]; if (x) { x.finished -= (body.minutes || 10) * 60e3; } return send(200, { ok: true }); }
       if (w === 'preload') { (body.tids || []).forEach(tid => S.tickets.set(tid, { tid, tag: body.tag || '9-99', per: body.per || '9', course: 'm7', unit: 10, scope: '', kind: 'test', part: 0, parts: 0, cut: [], mult: 100, after: null, cont: null, state: 'new', batch: 'other' })); return send(200, { ok: true }); }
       if (w === 'down') { S.down = new Set(body.routes || []); return send(200, { ok: true }); }
+      if (w === 'answers') { const x = [...S.tests.values()].find(y => y.ticket.tid === body.tid); if (!x) return send(404, { error: 'none' }); x.parts = Array.isArray(body.parts) ? body.parts : []; x.saves = body.saves != null ? body.saves : (x.saves || 0) + 1; return send(200, { ok: true }); }
+      if (w === 'old') { S.old = { watch: !!body.watch }; return send(200, { ok: true }); }
       if (w === 'state') return send(200, { tickets: [...S.tickets.values()], tests: [...S.tests.values()].map(x => ({ ...x, ticket: x.ticket.tid })), acts: S.acts, log: S.log, records: S.records.map(r => ({ code: r.code, finished: r.finished })), passes: S.passes.size, passMade: S.passMade || 0, recAsks: S.recAsks || [] });
       return send(404, { error: 'ctl' });
     }
@@ -135,6 +142,18 @@ function mount(st) {
       if (a === 'end') x.status = (x.ticket.mult > 100 && x.allow + x.added - x.used > 0) || x.keep ? 'kept' : 'finished';
       if (a === 'final') x.status = 'finished';
       S.acts.push({ at: Date.now(), id: x.id, act: a, ...(a === 'time' ? { minutes: body.minutes } : {}) }); return send(200, { ok: true });
+    }
+    if (r === 'watch') {
+      // as sit.js watch(): Tally's pass (checked above), GET only, the test's id and nothing else; the reached parts and no key
+      if (S.old && S.old.watch) return send(404, { error: 'no route' });
+      if (req.method !== 'GET') return send(404, { error: 'no route' });
+      const id = u.searchParams.get('id'); if ([...u.searchParams.keys()].join() !== 'id' || !/^[0-9a-f]{16}$/.test(id || '')) return send(400, { error: 'body' });
+      const x = S.tests.get(id); if (!x || x.status === 'continued') return send(404, { error: 'no test' });
+      if (x.status === 'sealed') return send(200, { id, status: 'sealed', now: Date.now(), points: x.points != null ? x.points : null, of: x.of != null ? x.of : null });
+      const blank = v => v == null || (typeof v === 'string' ? !v.trim() : Array.isArray(v) ? v.every(blank) : typeof v === 'object' ? !Object.keys(v).length : false);
+      const parts = (x.parts || []).filter(p => p.q <= x.front).map(p => ({ q: p.q, id: p.id, type: p.type, typed: p.typed == null ? null : p.typed, v: blank(p.typed) ? 'blank' : p.v, almost: !!p.almost, flag: !!p.flag, locked: !!p.locked, changes: p.changes || 0 }));
+      return send(200, { id, status: x.status, now: Date.now(), seen: x.seen != null ? x.seen : null, saves: x.saves || 0, lock: x.lock || 0, front: x.front, total: 18, cur: x.cur != null ? x.cur : null,
+        answered: parts.filter(p => !blank(p.typed)).length, right: parts.filter(p => !blank(p.typed) && p.v === 'right').length, parts });
     }
     if (r === 'records' && req.method === 'GET') {
       // as sit.js records(): since inclusive; a page (3 here) ends between two finish times; next is the finish time to go on from

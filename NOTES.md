@@ -2848,6 +2848,88 @@ still shown and flagged; the override is gone.
 - Nothing tells him afterwards that a student was stopped (no list of the day's refusals). The by-score report has "Not cleared:
   why" for everyone under the cutoff, which is the nearest thing.
 
+## Watch's answers: what the student pulled up has put, live (19 Dec 2026; branch `watch-answers`)
+
+Croix, 19 Dec 2026, 9:11 am (his words bind): *"Yes publish and merge. Yes, hard block on stop, and yes I want live answers in
+watch."* This section is the third of the three. He had been told the night before that Watch says where a student is and never
+what they answered, and that the answers would need a new address on the site and his word to publish it.
+
+**Two halves.** The site's half is on branch `tickets-watch` of `croix18/mrshaffer-site` (its SIT_NOTES.md, "The watch", and the
+contract in SIT_DESIGN.md): `GET /api/tally/watch?id=<test id>`, behind Tally's pass. **It is not on the site's `main`, so it is
+not deployed** (`main` deploys itself on every push): it waits for his word, and he was asked. Tally's half is here and is safe to
+publish first: against a site without the address Tally is exactly what it was.
+
+### What it does
+- With a student pulled up on Live (a row pressed, the finder's Watch, Watch on their page, or the one student testing pulled up
+  by itself), the card now also has, under the question cells: **each question they have reached with what it holds and the
+  judge's word on it**: "1 B Right", "3a -4 Not right", "3b 7 Right", "4 A, C Not right Flagged", "5 2.5 Almost". A value is
+  printed as the record view prints it (`answerText`: a choice by its letter, a number line in words). The question still being
+  answered says "nothing yet" and gets no verdict. Three columns on the laptop, one on a phone.
+- **The cells take the verdict**: right, not right, part right (some parts right, or one almost); the question they are on stays
+  dark. The colors are the record view's own (`.xtV`).
+- **Points so far**: parts answered right, of the parts answered ("Points 3 of 6 so far"). It is points, a part a point, as the
+  score will be, so it is named apart from **Answered** (questions, the board's count).
+- **The student's flags**, and on hover how many saves changed a part.
+- **No right answer.** The site does not send the key before the end and Tally would not keep one (`readWatch` builds its own
+  parts and has no place for it). The key is in the record after the hand-in, where See the test shows it.
+- A test turned in and locked shows none of this: its answers are in the record (the card has the score and See the test).
+
+### How (tickets.js, examcore.js)
+- `sitAnsAsk(now)`: asks for the one test of the card, at most once in 4 s; called at the end of every paint of Live, so a card
+  just opened asks at once and the board's own five-second tick brings the rest. The card is painted again only when what the
+  answers hold has changed (or stops being old). Another student pulled up while the site answered: theirs is asked at once,
+  and the first one's is never under their name (`sitAnsOf` matches the test id).
+- `sitAns` (`{id, at, data}`) is **in memory only**: not in `state`, not in a save, not on the Board. Dropped when the card
+  closes, when Live is left (`sitBoardStop`) and when the tab is hidden.
+- `readWatch` (examcore.js, pure): the site's answer read strictly, as `readBoard` reads the board: a part without a whole
+  question number or a part id is dropped, a verdict that is not the judge's is null (never shown as right), blank is the site's
+  own blank, the counts are counted from the parts read, and nothing else of the body is kept.
+- **A site without the address** (404 `no route`: today's site, until his word): `sitAnsM.no` is set, nothing is asked for ten
+  minutes, and the card is as it was: no list, no Points, no message. **The site out of reach**: what was read last stays, and
+  once it is older than 20 s the card says "Answers from 10:42 am".
+- Nothing new is sent but the test's id (which the board gave Tally): no name, no tag, no ticket. `tests/sit-privacy.js` knows the
+  address and refuses anything else on it (a name beside the id, a name or a ticket in its place, a body, a POST).
+
+### Decided here, without asking (told to him in the summary)
+- **Right and wrong are shown, the right answer is not.** Whether an answer is right is what makes watching worth the look; the
+  key itself stays on the site until the record, so the site's own rule (no key leaves before the end) still holds everywhere.
+- **Always on the card, no switch.** He asked for the answers in Watch. They are for his laptop: the card already carries the
+  student's name in large type. Under Hide names the name is initials; the answers still show. If Live is ever up on a screen
+  the room can see, the answers are up with it: said to him.
+- **"Changes" is only a hover.** The site counts the saves that changed a part, and a typed answer is saved while it is typed, so
+  the count is not "changed their mind three times". The record's own list of values (after the hand-in) is the true one.
+- **Every five seconds, with the board.** Each look is two requests to the site while one card is open (the browser asks leave
+  before each, from a file). Nothing is asked with no card open.
+
+### Files
+- `tickets.js`: `sitAns`, `sitAnsM`, `sitAnsOf`, `sitAnsRow`, `sitAnsAsk`; `sitWatchHtml` (Points, the cells' `v-…`, the list
+  `ol.skWAns`); `sitPaintLive` (asks at its end); `sitBoardStop` (drops them). `examcore.js`: `readWatch`, `blankVal`.
+  `app.html`: `.skWAns`, `.skWTrack i.v-right / v-wrong / v-part`. `README.md`.
+- `tests/exam/sit.js` (the stand-in): `GET /api/tally/watch`, `/__ctl/sit/answers` (what a test's parts hold; the stand-in does
+  not judge) and `/__ctl/sit/old` (a site from before the address). `tests/sit-privacy.js` (19 checks, was 14),
+  `tests/sit-core.js` (76, was 67), `tests/sit-flow.js` (132, was 114), `tests/sit-real.js` (32 with the address, 29 without; was 26).
+
+### Checked
+- **Against the real engine** (`tests/sit-real.js`, the site's branch under `wrangler dev`, Saturday morning): a student starts
+  with their printed code and answers two questions; Tally's card reads "1 A, C, E Right | 2 k >= 1 Right | 3a nothing yet | 3b
+  nothing yet" and "Points 2 of 2 so far"; the student changes question 2 and flags it, and after the next look the card reads
+  "2 k >= 19 Not right Flagged", "Points 1 of 2"; no key and nothing naming the ticket in any answer; the watch asked by GET with
+  the id alone; the privacy audit over every request. 32 of 32.
+- **Against the site as it is on `main` today** (the same suite, `SITE_REPO` a worktree of `main`): the address is 404 "no route",
+  asked once; the card is as before (the question, no answers, no Points, no message) and two more looks do not ask again. 29 of 29.
+- sit-flow against the stand-in: the asks (GET, the id, the pass, no body); the card unchanged while the site holds no answer;
+  the six lines word for word, Points, the cells, the hover, no key shown or held; a new answer after the next look with no
+  press; not in `state` nor in the browser's store; another student's card with their own; the card closed drops them; the site
+  not answering (the last read stays, then "Answers from …", gone when it is back); a site without the address (asked once, card
+  as before, not asked again; back after the ten minutes); a locked test (none, and not asked).
+
+### Not done / unsure
+- **The site's half is not deployed**: that is his word to give.
+- Not seen on his laptop with a real class: the timing of the saves on real Chromebooks decides how "live" an answer is (the
+  page saves a changed answer within a few seconds, the card looks every five).
+- The cockpit has no such view: he asked for it in Tally.
+- A graph answer (`cgraph`) prints as its names and degrees, as in the record view; it was not in any test here.
+
 ## Weekly routine
 
 1. Export both IXL Score Grids (accelerated, on-level) and the five Focus gradebooks.

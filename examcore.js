@@ -771,6 +771,46 @@ function readBoard(j) {
   });
   return o;
 }
+/* The site's watch of one test (GET /api/tally/watch?id=, 19 Dec 2026; Croix: "yes I want live answers in watch"): the reached
+   parts of its window, each with the value it holds now and the judge's verdict on it, and no key (the right answer comes only in
+   the record). Read strictly: a part without a whole question number or a part id is dropped; a verdict that is not one of the
+   judge's reads as null (shown as nothing, never as right); the counts are counted here, from the parts that were read.
+   → {id, status, now, seen, saves, lock, front, total, cur, sealed, points, of, answered, right, parts (how many), questions:
+      [{q, locked, flag, v, parts: [{id, label, type, text, blank, v, almost, flag, changes}]}]}
+   A part's v: right · wrong · blank · unread · null. A question's v: 'right' every part right · 'wrong' something answered and
+   none right · 'part' some right, or one almost · 'blank' nothing answered · null where the site judged nothing. */
+var VERDICTS = ['right', 'wrong', 'blank', 'unread'];
+// nothing typed or chosen, as the site's own blank() has it: an empty text, an empty list, a list of blanks, an empty object
+function blankVal(v) {
+  if (v === undefined || v === null) return true;
+  if (typeof v === 'string') return !v.trim();
+  if (Array.isArray(v)) return v.every(blankVal);
+  if (typeof v === 'object') return !Object.keys(v).length;
+  return false;
+}
+function readWatch(j) {
+  var o = { id: null, status: 'new', now: null, seen: null, saves: null, lock: 0, front: 0, total: 0, cur: null, sealed: false, points: null, of: null, answered: 0, right: 0, parts: 0, questions: [] };
+  if (!j || typeof j !== 'object') return o;
+  o.id = typeof j.id === 'string' && TEST_RE.test(j.id) ? j.id : null; o.status = STATUS.indexOf(j.status) >= 0 ? j.status : 'new'; o.now = num(j.now);
+  if (o.status === 'sealed') { o.sealed = true; o.points = num(j.points); o.of = num(j.of); return o; }
+  o.seen = num(j.seen); o.saves = num(j.saves); o.lock = num(j.lock) || 0; o.front = num(j.front) || 0; o.total = num(j.total) || 0; o.cur = typeof j.cur === 'number' ? j.cur : null;
+  var by = dict(), order = [];
+  arr(j.parts).slice(0, 400).forEach(function (p) {
+    if (!p || typeof p !== 'object' || typeof p.q !== 'number' || p.q < 1 || p.q > 999 || p.q !== Math.floor(p.q) || typeof p.id !== 'string' || !/^\d{1,4}[a-z]{0,2}$/.test(p.id)) return;
+    var type = typeof p.type === 'string' ? p.type.slice(0, 16) : '', blank = blankVal(p.typed), v = VERDICTS.indexOf(p.v) >= 0 ? p.v : null;
+    var part = { id: p.id, label: p.id.replace(/^\d+/, ''), type: type, text: blank ? '' : answerText(type, p.typed), blank: blank, v: blank && v !== null ? 'blank' : v, almost: p.almost === true && !blank, flag: p.flag === true, changes: num(p.changes) || 0 };
+    var k = 'q' + p.q; if (!by[k]) { by[k] = { q: p.q, locked: false, flag: false, v: null, parts: [] }; order.push(p.q); }
+    by[k].parts.push(part); if (p.locked === true) by[k].locked = true; if (part.flag) by[k].flag = true;
+    o.parts++; if (!blank) { o.answered++; if (part.v === 'right') o.right++; }
+  });
+  order.sort(function (a, b) { return a - b; });
+  o.questions = order.map(function (q) {
+    var Q = by['q' + q], ps = Q.parts, judged = ps.every(function (p) { return p.v !== null; }), right = ps.filter(function (p) { return p.v === 'right'; }).length;
+    Q.v = !judged ? null : ps.every(function (p) { return p.blank; }) ? 'blank' : right === ps.length ? 'right' : right || ps.some(function (p) { return p.almost; }) ? 'part' : 'wrong';
+    return Q;
+  });
+  return o;
+}
 // the line a ticket prints: "A7 · Unit 4 Test · Retake", "M7 · Unit 5 Test · Part 1", "M7 · Unit 10 · Lesson 10.03 · Quiz"
 function ticketLine(t, scopeName) {
   var k = t.kind === 'quiz' ? 'Quiz' : t.kind === 'check' ? 'Check' : 'Test';
@@ -779,7 +819,7 @@ function ticketLine(t, scopeName) {
 var fmtCode = function (c) { return SEAL.showCode(c); };
 function hm(ms) { if (ms == null) return '?'; var d = new Date(ms); var h = d.getHours(), m = d.getMinutes(); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); }
 
-var api = { drawTags: drawTags, DIGITS: DIGITS, sitNorm: sitNorm, sitTid: sitTid, sitCode: sitCode, sitIsCode: sitIsCode, evenly: evenly, WORDS1: WORDS1, WORDS2: WORDS2, readCatalog: readCatalog, proposeCut: proposeCut, cutOk: cutOk, partsOfCut: partsOfCut, TICKET_KEYS: TICKET_KEYS, wireTicket: wireTicket, ticketProblem: ticketProblem, readSent: readSent, badWords: badWords, readBoard: readBoard, ticketLine: ticketLine, kindGroup: kindGroup, TAG_RE: TAG_RE, PER_RE: PER_RE, TID_RE: TID_RE, KINDS: KINDS, acctAgrees: acctAgrees, nameStrength: nameStrength, addrOf: addrOf, acctRank: acctRank, acctReads: acctReads, acctFit: acctFit, acctCands: acctCands, acctLocal: acctLocal, teacherPayload: teacherPayload, teacherLink: teacherLink, b64u: b64u, NICKNAMES: NICKNAMES, osa: osa, rival: rival, COURSES: COURSES, clip: clip, placeAll: placeAll, flags: flags, hm: hm, clock: clock, dur: dur, rowsOf: rowsOf, readWhen: readWhen, readSheet: readSheet, tokens: tokens, partsOf: partsOf, edit: edit, matchName: matchName, nameKey: nameKey,
+var api = { drawTags: drawTags, DIGITS: DIGITS, sitNorm: sitNorm, sitTid: sitTid, sitCode: sitCode, sitIsCode: sitIsCode, evenly: evenly, WORDS1: WORDS1, WORDS2: WORDS2, readCatalog: readCatalog, proposeCut: proposeCut, cutOk: cutOk, partsOfCut: partsOfCut, TICKET_KEYS: TICKET_KEYS, wireTicket: wireTicket, ticketProblem: ticketProblem, readSent: readSent, badWords: badWords, readBoard: readBoard, readWatch: readWatch, blankVal: blankVal, ticketLine: ticketLine, kindGroup: kindGroup, TAG_RE: TAG_RE, PER_RE: PER_RE, TID_RE: TID_RE, KINDS: KINDS, acctAgrees: acctAgrees, nameStrength: nameStrength, addrOf: addrOf, acctRank: acctRank, acctReads: acctReads, acctFit: acctFit, acctCands: acctCands, acctLocal: acctLocal, teacherPayload: teacherPayload, teacherLink: teacherLink, b64u: b64u, NICKNAMES: NICKNAMES, osa: osa, rival: rival, COURSES: COURSES, clip: clip, placeAll: placeAll, flags: flags, hm: hm, clock: clock, dur: dur, rowsOf: rowsOf, readWhen: readWhen, readSheet: readSheet, tokens: tokens, partsOf: partsOf, edit: edit, matchName: matchName, nameKey: nameKey,
   qOf: qOf, answerText: answerText, keyText: keyText, readRecord: readRecord, courseName: courseName, testName: testName, testFull: testFull, testKey: testKey, sameTest: sameTest, scopeShort: scopeShort, minutes: minutes, outsidePeriod: outsidePeriod, distance: distance, nearCodes: nearCodes };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ExamCore = api;
 })(typeof self !== 'undefined' ? self : this);

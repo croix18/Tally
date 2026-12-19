@@ -3,6 +3,9 @@
 // (tests/exam/sit.js) and the real engine agree where Tally depends on them: the pass, the catalog's layout, the tickets body
 // (whole and in parts), the board, a row action, the record of a test a student really took (v: 2, placed by its ticket), void,
 // the engine off; and it runs the privacy audit over every request. Never deploys; its own port and store.
+// 19 Dec 2026: Watch's answers against the engine's own watch address (GET /api/tally/watch?id=), judged by the unit's real judge.
+// A site repo whose sit.js does not have the address yet (main, until Croix publishes it) is run the other way: the address is
+// 404 "no route", and Tally's card is as it was before, with nothing said.
 // It needs the site repo and wrangler, so it runs only when asked:
 //   SIT_REAL=1 SITE_REPO=/home/claude/mrshaffer-site WRANGLER=/home/claude/wr/node_modules/.bin/wrangler node tests/sit-real.js
 // run.js timeout: 600 s
@@ -11,6 +14,7 @@ const os = require('os'), { spawn } = require('child_process'); const { pathToFi
 const ROOT = process.env.SITE_REPO || '/home/claude/mrshaffer-site', WR = process.env.WRANGLER || '/home/claude/wr/node_modules/.bin/wrangler';
 if (!process.env.SIT_REAL || !fs.existsSync(path.join(ROOT, 'sit.js')) || !fs.existsSync(WR)) { console.log('SKIP the real site engine runs only with SIT_REAL=1, the site repo (SITE_REPO) and wrangler (WRANGLER)'); process.exit(0); }
 const F = require('./exam/fixtures.js'); const FX = n => path.resolve('fixtures', 'exams', n);
+const HASWATCH = /tally\\\/watch/.test(fs.readFileSync(path.join(ROOT, 'sit.js'), 'utf8'));   // whether this site's engine has the watch address
 (async () => {
   const PASS = 'dev-' + Math.random().toString(36).slice(2), PORT = 9800 + Math.floor(Math.random() * 150), BASE = 'http://127.0.0.1:' + PORT;
   const store = fs.mkdtempSync(path.join(os.tmpdir(), 'tally-sit-real-'));
@@ -25,6 +29,7 @@ const F = require('./exam/fixtures.js'); const FX = n => path.resolve('fixtures'
   const { fromSample } = await import(pathToFileURL(path.join(ROOT, 'tools', 'test_sit.mjs')).href); const { UNITS } = await import(pathToFileURL(path.join(ROOT, 'exam_units.js')).href);
 
   const browser = await chromium.launch({ executablePath: exe }); const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } }); const p = await ctx.newPage(); const errs = [], sent = [];
+  const watched = []; p.on('response', async r => { if (/\/api\/tally\/watch/.test(r.url()) && r.request().method() === 'GET') { let j = null; try { j = await r.json(); } catch (e) {} watched.push({ status: r.status(), j, text: j ? JSON.stringify(j) : '' }); } });
   p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); ctx.on('request', q => { if (!/^(file|data|blob|about):/.test(q.url())) sent.push({ url: q.url(), method: q.method(), headers: q.headers(), body: q.postData() }); });
   await p.goto('file://' + path.resolve(APP)); await p.waitForTimeout(400);
   await p.setInputFiles('#file', fs.readdirSync(FX('')).filter(f => /^IXL-Score-Grid/.test(f)).map(FX)); await p.waitForTimeout(900);
@@ -77,6 +82,29 @@ const F = require('./exam/fixtures.js'); const FX = n => path.resolve('fixtures'
     const nmA = await A(t => window.__all.sitName(window.__all.sitStudent(window.__all.sitTicket(t))), tA.tid);
     const i = await A(n => [...document.querySelectorAll('.skLive tbody tr')].findIndex(r => r.innerText.includes(n) && /Working/.test(r.innerText)), nmA);
     check(i >= 0, 'the student\'s test shows Working on their row');
+    // Watch's answers (19 Dec 2026): the student pulled up, and what the real engine says they have put so far
+    { if (!(await p.locator('#skWatch').count())) await p.click(`.skLive tbody tr:nth-child(${i + 1}) td.stu`);   // the one student testing is pulled up without a press
+      await idle(2000); check(await p.locator('#skWatch').count() === 1 && (await text('#skWatch .skWName')).length > 0, 'the student is pulled up on Live');
+      const li = () => A(() => [...document.querySelectorAll('#skWatch .skWAns li')].map(l => l.innerText.replace(/\s+/g, ' ').trim())); const card = async () => (await text('#skWatch')).replace(/\s+/g, ' ');
+      if (!HASWATCH) {
+        check(watched.length >= 1 && watched.every(x => x.status === 404 && x.j && x.j.error === 'no route'), `this site's engine has no watch address: it answers 404 "no route" (${watched.length} ask${watched.length === 1 ? '' : 's'})`);
+        const n0 = watched.length; await idle(11000);
+        check(await p.locator('#skWatch').count() === 1 && (await li()).length === 0 && !/Points/i.test(await card()) && /Question 3of/i.test(await card()) && watched.length === n0 && !(await A(() => document.querySelector('#toast').classList.contains('show'))), 'and Tally\'s card is as it was before: the question, no answers, no Points, no message; two more looks at the board do not ask again');
+      } else {
+        const last = watched[watched.length - 1], parts = last && last.j && last.j.parts || [], done = parts.filter(x => x.q < 3), cur = parts.filter(x => x.q === 3);
+        check(watched.length >= 1 && last.status === 200 && JSON.stringify(Object.keys(last.j)) === '["id","status","now","seen","saves","lock","front","total","cur","answered","right","parts"]' && last.j.id === id && last.j.front === 3 && parts.length > 0 && parts.every(x => JSON.stringify(Object.keys(x)) === '["q","id","type","typed","v","almost","flag","locked","changes"]'), 'the real engine answers Tally\'s watch in the contract\'s shape: ' + (last ? last.text.slice(0, 160) : 'no answer'));
+        check(done.length >= 2 && done.every(x => x.typed !== null && x.v === 'right') && cur.length >= 1 && cur.every(x => x.typed === null && x.v === 'blank') && !watched.some(x => /"key"|"keyText"|"priv"|"tag"|"tid"/.test(x.text)) && !watched.some(x => x.text.includes(tA.tid) || x.text.includes(tA.tag)), 'questions 1 and 2 with the answers the student gave, judged right by the unit\'s own judge; question 3 blank; no key and nothing naming the ticket in any answer');
+        const l1 = await li();
+        check(l1.length === parts.length && l1.slice(0, done.length).every(x => / Right$/.test(x)) && l1.slice(done.length).every(x => /nothing yet$/.test(x)) && new RegExp('Points ' + done.length + 'of ' + done.length + ' so far', 'i').test(await card()), 'Tally shows them: ' + l1.join(' | '));
+        // the student changes question 2 to something wrong: the next look at the board says so
+        const other = v => typeof v === 'number' ? (v + 1) % 4 : typeof v === 'string' ? v + '9' : Array.isArray(v) ? (typeof v[0] === 'number' ? [(v[0] + 1) % 4] : v.map(x => String(x) + '9')) : { c: '1', closed: false, dir: 'l' };
+        const k2 = Object.keys(answers).find(q => /^2[a-z]*$/.test(q)), wrong = { ...answers, [k2]: other(answers[k2]) };
+        const sv = await S('PUT', `/api/sit/${id}/save`, { answers: wrong, flags: { '2': true }, n: k++ }, AU); await idle(7000);
+        const l2 = await li(), i2 = done.findIndex(x => x.q === 2);
+        check(sv.status === 200 && !/ Right( Flagged)?$/.test(l2[i2]) && /(Not right|Almost|Can't read)( Flagged)?$/.test(l2[i2]) && / Flagged$/.test(l2[i2]) && new RegExp('Points ' + (done.length - 1) + 'of ' + done.length + ' so far', 'i').test(await card()), 'a changed answer and the student\'s flag are on the card after the next look, with no press: ' + l2[i2]);
+        await S('PUT', `/api/sit/${id}/save`, { answers, flags: {}, n: k++ }, AU);   // back as it was, for the rest of the sitting
+      }
+      await p.click('#skWX'); await idle(300); }
     await p.click(`.skLive tbody tr:nth-child(${i + 1}) [data-a="hold"]`); await idle(1500);
     let bd = await T('GET', '/teacher/api/sit/board'); check((bd.j.rows.find(r => r.id === id) || {}).status === 'held', 'Hold from Tally holds it on the real site');
     const i2 = await A(n => [...document.querySelectorAll('.skLive tbody tr')].findIndex(r => r.innerText.includes(n)), nmA); await p.click(`.skLive tbody tr:nth-child(${i2 + 1}) [data-a="resume"]`); await idle(1500);
@@ -116,6 +144,7 @@ const F = require('./exam/fixtures.js'); const FX = n => path.resolve('fixtures'
   await T('PUT', '/teacher/api/sit/cfg', { on: false }); 
   const offR = await A(async () => { await window.__all.sitGetPass(true); return window.__all.sitPassErr; }); check(offR === 'off', 'turned off again: Tally reads off');
   const bad = require('./sit-privacy.js').audit(sent, F.P4.concat(F.P5), await A(() => window.__all.examRoster().map(r => r.id).filter(Boolean)));
+  if (HASWATCH) check(sent.some(x => /\/api\/tally\/watch\?id=[0-9a-f]{16}$/.test(x.url)) && !sent.some(x => /\/api\/tally\/watch/.test(x.url) && x.method !== 'OPTIONS' && (x.method !== 'GET' || x.body)), 'the watch was asked by GET with the test\'s id alone');
   check(sent.filter(x => /\/api\/tally\//.test(x.url)).length > 10 && !bad.length, 'every request Tally sent the real site is free of names, IDs and keys the contract does not list' + (bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''));
   check(!errs.length, 'no page errors: ' + errs.join(' | '));
   await browser.close(); stop(); try { fs.rmSync(store, { recursive: true, force: true }); } catch (e) {} done();

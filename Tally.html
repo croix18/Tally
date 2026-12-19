@@ -50,7 +50,8 @@ div.skCls{display:flex;flex-wrap:wrap;gap:6px}div.skCls .pill.toggle[aria-presse
 .skWLine{margin:0;font-size:var(--t-m);color:var(--ink-soft);font-weight:var(--w-med)}
 .skWStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px 18px}.skWStats>div{display:flex;flex-direction:column;gap:1px;min-width:0}.skWStats small{font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--teal);font-weight:var(--w-heavy)}.skWStats b{font-size:30px;font-weight:var(--w-black);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}.skWStats b i{font-style:normal;font-size:var(--t-l);color:var(--ink-soft);font-weight:var(--w-bold);margin-left:6px}.skWStats span{font-size:var(--t-s);color:var(--ink-soft)}.skWStats b span{font-size:inherit;color:inherit}.skWStats .bad b{color:var(--bad)}
 .skWTrack{display:flex;flex-wrap:wrap;gap:4px}.skWTrack i{font-style:normal;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:42px;height:42px;padding:0 4px;border-radius:var(--r-s);border:1px solid var(--grid);background:var(--white);color:var(--ink-soft);line-height:1.15}.skWTrack i b{font-size:var(--t-m);font-weight:var(--w-heavy)}.skWTrack i span{font-size:var(--t-xs);font-variant-numeric:tabular-nums}
-.skWTrack i.seen{background:var(--paleturq);border-color:var(--paleturq);color:var(--teal)}.skWTrack i.cur{background:var(--navy);border-color:var(--navy);color:var(--white)}.skWSince{margin:0}
+.skWTrack i.seen{background:var(--paleturq);border-color:var(--paleturq);color:var(--teal)}.skWTrack i.v-right{background:var(--g-a-wash);border-color:var(--g-a-wash);color:#1E6B36}.skWTrack i.v-wrong{background:var(--g-f-wash);border-color:var(--g-f-wash);color:var(--bad)}.skWTrack i.v-part{background:var(--g-c-wash);border-color:var(--g-c-wash);color:#6B5A00}.skWTrack i.cur{background:var(--navy);border-color:var(--navy);color:var(--white)}.skWSince{margin:0}
+.skWAns{list-style:none;margin:2px 0 0;padding:0;columns:3 250px;column-gap:24px}.skWAns li{break-inside:avoid;display:flex;align-items:center;gap:8px;min-width:0;padding:5px 0;border-bottom:1px solid var(--grid);font-size:var(--t-m)}.skWAns li>b{flex:none;min-width:30px;font-weight:var(--w-heavy);color:var(--ink-soft);font-variant-numeric:tabular-nums}.skWAns li.cur>b{color:var(--navy)}.skWAns .skWTyped{flex:0 1 auto;min-width:0;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.skWAns .skWTyped.none{color:var(--ink-soft);font-size:var(--t-s)}.skWAns .xtV,.skWAns .xtChip{flex:none}
 .pLive{margin:0 0 12px}.pLive.hidden{display:none}.pLive .pill{margin-left:auto;flex:none}.pLive em{font-style:normal;color:var(--bad);font-weight:var(--w-bold)}.skDot{width:10px;height:10px;border-radius:50%;background:var(--turq);flex:none;box-shadow:0 0 0 4px rgba(45,212,191,.25)}.skDot.look{background:var(--bad);box-shadow:0 0 0 4px var(--coral)}
 .gcard .linkbtn{align-self:flex-start;font-size:var(--t-s);margin-top:2px}
 #finder .fk{white-space:nowrap}
@@ -2294,6 +2295,46 @@ function readBoard(j) {
   });
   return o;
 }
+/* The site's watch of one test (GET /api/tally/watch?id=, 19 Dec 2026; Croix: "yes I want live answers in watch"): the reached
+   parts of its window, each with the value it holds now and the judge's verdict on it, and no key (the right answer comes only in
+   the record). Read strictly: a part without a whole question number or a part id is dropped; a verdict that is not one of the
+   judge's reads as null (shown as nothing, never as right); the counts are counted here, from the parts that were read.
+   → {id, status, now, seen, saves, lock, front, total, cur, sealed, points, of, answered, right, parts (how many), questions:
+      [{q, locked, flag, v, parts: [{id, label, type, text, blank, v, almost, flag, changes}]}]}
+   A part's v: right · wrong · blank · unread · null. A question's v: 'right' every part right · 'wrong' something answered and
+   none right · 'part' some right, or one almost · 'blank' nothing answered · null where the site judged nothing. */
+var VERDICTS = ['right', 'wrong', 'blank', 'unread'];
+// nothing typed or chosen, as the site's own blank() has it: an empty text, an empty list, a list of blanks, an empty object
+function blankVal(v) {
+  if (v === undefined || v === null) return true;
+  if (typeof v === 'string') return !v.trim();
+  if (Array.isArray(v)) return v.every(blankVal);
+  if (typeof v === 'object') return !Object.keys(v).length;
+  return false;
+}
+function readWatch(j) {
+  var o = { id: null, status: 'new', now: null, seen: null, saves: null, lock: 0, front: 0, total: 0, cur: null, sealed: false, points: null, of: null, answered: 0, right: 0, parts: 0, questions: [] };
+  if (!j || typeof j !== 'object') return o;
+  o.id = typeof j.id === 'string' && TEST_RE.test(j.id) ? j.id : null; o.status = STATUS.indexOf(j.status) >= 0 ? j.status : 'new'; o.now = num(j.now);
+  if (o.status === 'sealed') { o.sealed = true; o.points = num(j.points); o.of = num(j.of); return o; }
+  o.seen = num(j.seen); o.saves = num(j.saves); o.lock = num(j.lock) || 0; o.front = num(j.front) || 0; o.total = num(j.total) || 0; o.cur = typeof j.cur === 'number' ? j.cur : null;
+  var by = dict(), order = [];
+  arr(j.parts).slice(0, 400).forEach(function (p) {
+    if (!p || typeof p !== 'object' || typeof p.q !== 'number' || p.q < 1 || p.q > 999 || p.q !== Math.floor(p.q) || typeof p.id !== 'string' || !/^\d{1,4}[a-z]{0,2}$/.test(p.id)) return;
+    var type = typeof p.type === 'string' ? p.type.slice(0, 16) : '', blank = blankVal(p.typed), v = VERDICTS.indexOf(p.v) >= 0 ? p.v : null;
+    var part = { id: p.id, label: p.id.replace(/^\d+/, ''), type: type, text: blank ? '' : answerText(type, p.typed), blank: blank, v: blank && v !== null ? 'blank' : v, almost: p.almost === true && !blank, flag: p.flag === true, changes: num(p.changes) || 0 };
+    var k = 'q' + p.q; if (!by[k]) { by[k] = { q: p.q, locked: false, flag: false, v: null, parts: [] }; order.push(p.q); }
+    by[k].parts.push(part); if (p.locked === true) by[k].locked = true; if (part.flag) by[k].flag = true;
+    o.parts++; if (!blank) { o.answered++; if (part.v === 'right') o.right++; }
+  });
+  order.sort(function (a, b) { return a - b; });
+  o.questions = order.map(function (q) {
+    var Q = by['q' + q], ps = Q.parts, judged = ps.every(function (p) { return p.v !== null; }), right = ps.filter(function (p) { return p.v === 'right'; }).length;
+    Q.v = !judged ? null : ps.every(function (p) { return p.blank; }) ? 'blank' : right === ps.length ? 'right' : right || ps.some(function (p) { return p.almost; }) ? 'part' : 'wrong';
+    return Q;
+  });
+  return o;
+}
 // the line a ticket prints: "A7 · Unit 4 Test · Retake", "M7 · Unit 5 Test · Part 1", "M7 · Unit 10 · Lesson 10.03 · Quiz"
 function ticketLine(t, scopeName) {
   var k = t.kind === 'quiz' ? 'Quiz' : t.kind === 'check' ? 'Check' : 'Test';
@@ -2302,7 +2343,7 @@ function ticketLine(t, scopeName) {
 var fmtCode = function (c) { return SEAL.showCode(c); };
 function hm(ms) { if (ms == null) return '?'; var d = new Date(ms); var h = d.getHours(), m = d.getMinutes(); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); }
 
-var api = { drawTags: drawTags, DIGITS: DIGITS, sitNorm: sitNorm, sitTid: sitTid, sitCode: sitCode, sitIsCode: sitIsCode, evenly: evenly, WORDS1: WORDS1, WORDS2: WORDS2, readCatalog: readCatalog, proposeCut: proposeCut, cutOk: cutOk, partsOfCut: partsOfCut, TICKET_KEYS: TICKET_KEYS, wireTicket: wireTicket, ticketProblem: ticketProblem, readSent: readSent, badWords: badWords, readBoard: readBoard, ticketLine: ticketLine, kindGroup: kindGroup, TAG_RE: TAG_RE, PER_RE: PER_RE, TID_RE: TID_RE, KINDS: KINDS, acctAgrees: acctAgrees, nameStrength: nameStrength, addrOf: addrOf, acctRank: acctRank, acctReads: acctReads, acctFit: acctFit, acctCands: acctCands, acctLocal: acctLocal, teacherPayload: teacherPayload, teacherLink: teacherLink, b64u: b64u, NICKNAMES: NICKNAMES, osa: osa, rival: rival, COURSES: COURSES, clip: clip, placeAll: placeAll, flags: flags, hm: hm, clock: clock, dur: dur, rowsOf: rowsOf, readWhen: readWhen, readSheet: readSheet, tokens: tokens, partsOf: partsOf, edit: edit, matchName: matchName, nameKey: nameKey,
+var api = { drawTags: drawTags, DIGITS: DIGITS, sitNorm: sitNorm, sitTid: sitTid, sitCode: sitCode, sitIsCode: sitIsCode, evenly: evenly, WORDS1: WORDS1, WORDS2: WORDS2, readCatalog: readCatalog, proposeCut: proposeCut, cutOk: cutOk, partsOfCut: partsOfCut, TICKET_KEYS: TICKET_KEYS, wireTicket: wireTicket, ticketProblem: ticketProblem, readSent: readSent, badWords: badWords, readBoard: readBoard, readWatch: readWatch, blankVal: blankVal, ticketLine: ticketLine, kindGroup: kindGroup, TAG_RE: TAG_RE, PER_RE: PER_RE, TID_RE: TID_RE, KINDS: KINDS, acctAgrees: acctAgrees, nameStrength: nameStrength, addrOf: addrOf, acctRank: acctRank, acctReads: acctReads, acctFit: acctFit, acctCands: acctCands, acctLocal: acctLocal, teacherPayload: teacherPayload, teacherLink: teacherLink, b64u: b64u, NICKNAMES: NICKNAMES, osa: osa, rival: rival, COURSES: COURSES, clip: clip, placeAll: placeAll, flags: flags, hm: hm, clock: clock, dur: dur, rowsOf: rowsOf, readWhen: readWhen, readSheet: readSheet, tokens: tokens, partsOf: partsOf, edit: edit, matchName: matchName, nameKey: nameKey,
   qOf: qOf, answerText: answerText, keyText: keyText, readRecord: readRecord, courseName: courseName, testName: testName, testFull: testFull, testKey: testKey, sameTest: sameTest, scopeShort: scopeShort, minutes: minutes, outsidePeriod: outsidePeriod, distance: distance, nearCodes: nearCodes };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ExamCore = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -8148,6 +8189,8 @@ function sitPlace() {
 
 /* ---------------------------------------------------------------- the live view: the site's board, with names */
 let sitBoardNow = null, sitBoardAt = 0, sitBoardErr = null, sitBoardTimer = null, sitBoardBusy = false;
+let sitAns = null;   // Watch's answers: {id, at, data} of the one student pulled up, in memory only (sitAnsAsk, below)
+const sitAnsM = { no: 0, busy: false, tryId: null, tryAt: 0, sig: '' };   // when the site last said it has no such address · an ask under way · the last ask · what the card was last painted from
 async function sitBoardTick() {
   if (view.mode !== 'tests' || view.xv !== 'live' || document.visibilityState !== 'visible') { sitBoardStop(); return; }
   if (sitBoardBusy) return; sitBoardBusy = true;
@@ -8158,7 +8201,7 @@ async function sitBoardTick() {
     sitRecords(false); } finally { sitBoardBusy = false; }
 }
 function sitBoardStart() { if (sitBoardTimer) return; sitBoardTick(); sitBoardTimer = setInterval(sitBoardTick, 5000); }
-function sitBoardStop() { if (sitBoardTimer) { clearInterval(sitBoardTimer); sitBoardTimer = null; } }
+function sitBoardStop() { if (sitBoardTimer) { clearInterval(sitBoardTimer); sitBoardTimer = null; } sitAns = null; sitAnsM.sig = ''; }   // away from Live (or the tab hidden): a student's answers are not kept
 try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view.mode === 'tests' && view.xv === 'live') sitBoardStart(); }); } catch (e) {}
 // what the board teaches Tally: a ticket started is used; a kept test is remembered (for its continue ticket) until it is final
 function sitBoardLearn(B) { const X = sitS(); let ch = false;
@@ -8720,6 +8763,36 @@ function renderLive(s) {
   sitPaintLive(); if (sitConnected()) sitBoardStart();
 }
 let sitLiveQ = '';   // the list's own filter: a name or a tag
+/* WATCH'S ANSWERS (19 Dec 2026). Croix, asked whether Watch should show what the student has put (the board only says where they
+   are): "yes I want live answers in watch." While a student's card is open and their test still holds its answers (going, held,
+   kept, or handed in and not locked yet), Tally asks the site for that one test (GET /api/tally/watch?id=: the pass and the
+   test's id, which the board gave it; no name, no tag, no ticket) and shows each reached question with what it holds and what
+   the judge says of it. No right answer comes with it: that is in the record, after the hand-in, as before.
+   - In memory only, for the one student pulled up, and dropped when the card closes or another student is pulled up: the lasting
+     copy is the record. Nothing of it is in a save, in the Board file or on any other screen.
+   - Asked when the card is first painted and then with the board (every 5 s while Live is open), never more than once in 4 s.
+   - A site that does not have the address yet (404 "no route": the site's side waits for Croix's word to go out) is not asked
+     again for ten minutes, and the card is exactly as it was before this.
+   - The site out of reach: what was read last stays, with its time on it once it is older than 20 s. */
+const sitAnsOf = r => sitAns && r && r.id && sitAns.id === r.id ? sitAns.data : null;
+const sitAnsRow = () => { const W = view.watch, B = sitBoardNow; return W && B && view.mode === 'tests' && view.xv === 'live' ? B.rows.find(x => sitWatched(x, W)) || null : null; };
+async function sitAnsAsk(now) {   // now: without waiting out the 4 s (a suite; the board's own tick never needs it)
+  const r = sitAnsRow();
+  if (!r || !r.id || !['open', 'held', 'kept', 'finished'].includes(r.status)) { sitAns = null; sitAnsM.sig = ''; sitAnsM.tryId = null; return; }   // no card (or a locked test): nothing is held, and the next card asks at once
+  if (sitAns && sitAns.id !== r.id) { sitAns = null; sitAnsM.sig = ''; }   // another student's is never shown under this one
+  if (sitAnsM.busy || !sitConnected() || Date.now() - sitAnsM.no < 600000 || (!now && sitAnsM.tryId === r.id && Date.now() - sitAnsM.tryAt < 4000)) return;
+  sitAnsM.busy = true; sitAnsM.tryId = r.id; sitAnsM.tryAt = Date.now(); const wasOld = !!sitAns && Date.now() - sitAns.at > 20000;   // the card says "Answers from …" just now
+  try { const a = await sitCall('GET', '/api/tally/watch?id=' + r.id);
+    if (a.ok && a.j) { const d = EX().readWatch(a.j); if (d.id === r.id) sitAns = d.sealed ? null : { id: r.id, at: Date.now(), data: d }; }
+    else if (a.status === 404 && a.j && a.j.error === 'no route') { sitAnsM.no = Date.now(); sitAns = null; }
+    else if (a.status === 404 || a.status === 400) sitAns = null;   // no such test any more
+  } finally { sitAnsM.busy = false; }
+  const still = sitAnsRow();
+  if (still && still.id && still.id !== r.id) { sitAns = null; sitAnsM.sig = ''; return sitAnsAsk(now); }   // another student was pulled up while the site answered: theirs is asked for at once
+  const sig = sitAns ? sitAns.id + '|' + JSON.stringify(sitAns.data.questions) : '';
+  const fresh = !!sitAns && Date.now() - sitAns.at <= 20000;
+  if (sig !== sitAnsM.sig || (wasOld && fresh)) { sitAnsM.sig = sig; if (still && still.id === r.id) sitPaintLive(); }   // painted again only when what it holds has changed (or is no longer old)
+}
 function sitWatchHtml(r) {
   const H = sitMasked(), { t, w } = sitRowWho(r); const sec = w && state.sections[w.sec]; const going = sitGoing(r), q = sitQ(r), tot = r.total || 0;
   const name = w ? (H ? mask(w.n) : sitFullName(sec || w.sec, w.n)) : (r.tag || 'No tag'); const TR = sitTrailOf(r.id);
@@ -8728,18 +8801,23 @@ function sitWatchHtml(r) {
   const leftNow = r.left == null ? null : r.status === 'open' ? Math.max(0, r.left - (Date.now() - sitBoardAt) / 1000) : r.left;
   const leftW = leftNow == null ? '' : leftNow < 300 ? EX().clock(leftNow) : sitMins(leftNow);
   const rec = !going && r.tid ? examAll().find(x => x.e.sum && (x.e.sum.ticket === r.tid || (x.e.sum.tids || []).includes(r.tid))) : null;
+  const AN = sitAnsOf(r), QA = new Map(AN ? AN.questions.map(Q => [Q.q, Q]) : []);   // what they have put, question by question (the site's watch), or nothing
   const stats = r.status === 'new' ? '' : `<div class="skWStats">
     ${stat(going ? 'Question' : 'Reached', `${(going ? q : r.front) ?? '?'}<i>of ${tot || '?'}</i>`)}
     ${stat('Answered', `${r.answered ?? 0}`, r.flagged ? `${r.flagged} flagged` : '')}
+    ${AN && AN.questions.some(Q => Q.v != null) ? stat('Points', `${AN.right}<i>of ${AN.answered}</i>`, 'so far') : ''}
     ${r.points != null && r.of ? stat('Score', `${Math.round(r.points / r.of * 100)}%`, `${+r.points.toFixed(2)} of ${r.of}`) : ['open', 'held', 'kept'].includes(r.status) ? stat('Time left', `<span ${r.status === 'open' && leftNow != null && leftNow < 300 ? `data-skleft="${Date.now() + leftNow * 1000}"` : ''}>${esc(leftW)}</span>`, '', r.look.includes('time') ? 'bad' : '') : ''}
     ${stat('Away', `${r.away ?? 0}`, r.awaySec ? `${esc(EX().clock(r.awaySec))} in all` : '', r.away ? 'bad' : '')}
     ${going && r.seen != null ? stat('Last heard', `<span data-skage="${r.seen - skew}">${esc(sitAgo(Date.now() - (r.seen - skew)))}</span>`, esc(r.net || ''), r.look.includes('idle') ? 'bad' : '') : ''}</div>`;
   const cells = tot && r.status !== 'new' ? `<div class="skWTrack" role="img" aria-label="Question ${q ?? '?'} of ${tot}, ${r.front ?? 0} reached">${Array.from({ length: tot }, (_, i) => { const n = i + 1, e = TR.by.get(n); const run = e && e.on != null && n === q && r.status === 'open';
-    return `<i class="${n === q && going ? 'cur' : n <= (r.front || 0) ? 'seen' : ''}"><b>${n}</b>${e ? `<span ${run ? `data-skrun="${e.on - e.ms}"` : ''}>${esc(EX().clock(Math.round((e.ms + (run ? Date.now() - e.on : 0)) / 1000)))}</span>` : ''}</i>`; }).join('')}</div>${TR.since ? `<p class="ghint skWSince">Timed since ${esc(EX().hm(TR.since))}</p>` : ''}` : '';
+    const V = QA.get(n), vc = V && V.v && V.v !== 'blank' ? ' v-' + V.v : '';
+    return `<i class="${n === q && going ? 'cur' : n <= (r.front || 0) ? 'seen' : ''}${vc}"><b>${n}</b>${e ? `<span ${run ? `data-skrun="${e.on - e.ms}"` : ''}>${esc(EX().clock(Math.round((e.ms + (run ? Date.now() - e.on : 0)) / 1000)))}</span>` : ''}</i>`; }).join('')}</div>${TR.since ? `<p class="ghint skWSince">Timed since ${esc(EX().hm(TR.since))}</p>` : ''}` : '';
+  // each reached question with what it holds and the judge's word on it; a question still being answered says nothing of its blanks
+  const ans = AN && AN.questions.length ? `<ol class="skWAns" aria-label="Answers">${AN.questions.map(Q => Q.parts.map((p, i) => `<li class="${Q.q === q && going ? 'cur' : ''}"${Q.locked ? ' data-lk="1"' : ''}${p.changes > 1 ? ` title="Saved ${p.changes} times with another value"` : ''}><b>${Q.q}${esc(p.label)}</b>${p.blank ? '<span class="skWTyped none">nothing yet</span>' : `<span class="xtTyped skWTyped" title="${esc(p.text)}">${esc(p.text)}</span>`}${p.v == null || (p.blank && Q.q >= (r.front || 0)) ? '' : xtVerdict(p.v, p.almost)}${i === 0 && Q.flag ? '<span class="xtChip info">Flagged</span>' : ''}</li>`).join('')).join('')}</ol>${Date.now() - sitAns.at > 20000 ? `<p class="ghint skWSince">Answers from ${esc(EX().hm(sitAns.at))}</p>` : ''}` : '';
   const main = !r.id ? '' : r.status === 'open' ? `<button class="pill small" data-skwa="hold">Hold</button><button class="pill small pale" data-skwa="time5">5 more minutes</button>` : r.status === 'held' ? `<button class="pill small" data-skwa="resume">Resume</button><button class="pill small pale" data-skwa="time5">5 more minutes</button>` : r.status === 'kept' ? `<button class="pill small pale" data-skwa="final">Make final</button>` : '';
   return `<section class="gsec skWatch ${r.look.length ? 'look' : ''}" id="skWatch"><div class="skWHead"><div class="skWWho">${w && !H ? `<button class="skWName" id="skWProf" title="Open their page">${esc(name)}</button>` : `<b class="skWName">${esc(name)}</b>`}<small>${esc([w ? r.tag || (t && t.tag) || '' : '', sec ? labShort(sec.label) : ''].filter(Boolean).join(' · '))}</small><span class="skState st-${r.status}">${esc(SIT_STW[r.status])}</span>${r.keep ? '<small class="xtHow">keep</small>' : ''}${r.look.length ? `<span class="skLook">${esc(r.look.map(x => SIT_LOOKW[x]).join(', '))}</span>` : ''}</div>
       <div class="skWBtns">${main}${r.id && ['open', 'held', 'kept'].includes(r.status) ? '<button class="linkbtn" data-skwa="more">More</button>' : ''}${rec ? `<button class="pill small pale" data-skwa="rec">See the test</button>` : ''}<button class="skWX" id="skWX" aria-label="Stop watching">${ico('x')}</button></div></div>
-    <p class="skWLine">${esc(sitRowLine(r, t))}</p>${stats}${cells}</section>`;
+    <p class="skWLine">${esc(sitRowLine(r, t))}</p>${stats}${cells}${ans}</section>`;
 }
 const sitAgo = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 90 ? s + ' s ago' : Math.round(s / 60) + ' min ago'; };
 function sitPaintLive() {
@@ -8781,7 +8859,7 @@ function sitPaintLive() {
       if (a === 'rec') { const x = examAll().find(x => x.e.sum && (x.e.sum.ticket === W.tid || (x.e.sum.tids || []).includes(W.tid))); if (x && x.sec && state.sections[x.sec]) { state.active = x.sec; view = { mode: 'tests', unit: null, xv: 'results', code: x.code }; render(); } return; }
       if (a === 'final' && !await final(W)) return; sitRowAct(W, a); }); }
   if (keep) { const a = document.getElementById(keep.id); if (a) { try { a.focus({ preventScroll: true }); a.setSelectionRange(keep.s, keep.e); } catch (e) {} } }
-  sitRailBadge();
+  sitRailBadge(); sitAnsAsk();   // the answers of the student pulled up (asked at most once in 4 s; a card closed drops them)
 }
 // the clocks of the watch tick between two reads of the board: the time on the question now, the time left under five minutes, last heard
 setInterval(() => { const c = document.getElementById('skWatch'); if (!c || document.visibilityState !== 'visible') return; const now = Date.now();

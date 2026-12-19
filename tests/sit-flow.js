@@ -8,7 +8,9 @@
 //   held; nothing printed for a ticket the site does not hold; For the class over several classes;
 //   Retakes with its class; the rail's Tests (every class: Live and Tickets), its count of who is testing, the quiet look at the board;
 //   Watch from the finder, the row and the student's page: the question, answered, flagged, the time left, away, last heard, the time
-//   on each question, Hold and five more minutes; the score on a finished row; Hide names; a short window; the privacy audit.
+//   on each question, Hold and five more minutes; Watch's answers (19 Dec 2026, Croix: "yes I want live answers in watch": what the
+//   student pulled up has put on each reached question and the judge's word on it, from the site's watch address; a site without
+//   the address; the site out of reach; in memory only); the score on a finished row; Hide names; a short window; the privacy audit.
 // run.js timeout: 600 s
 const { fs, path, check, done, tmp } = require('./lib');
 const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./exam/fixtures.js');
@@ -232,6 +234,54 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
     check(cells[2].t !== '' && cells[3].t !== '' && cells[4].t !== '' && cells[5].t === '' && cells[3].c === 'cur' && cells[4].c === 'seen' && /Timed since \d+:\d\d [ap]m/.test(w), 'each question Tally saw them on carries its time (3: ' + cells[2].t + ', 4: ' + cells[3].t + ', 5: ' + cells[4].t + '); a question never reached carries none; "Timed since" says when Tally began to look');
     const t4 = cells[3].t; await T.idle(2100); const t4b = await A(() => document.querySelector('#skWatch .skWTrack i.cur span').textContent);
     check(t4b !== t4, 'the time on the question they are on runs between two looks at the board (' + t4 + ' → ' + t4b + ')'); }
+  /* ---- 9b. Watch's answers (19 Dec 2026; Croix: "yes I want live answers in watch") ---- */
+  const watchAsks = async () => (await T.state()).log.filter(l => l.method === 'GET' && /^\/api\/tally\/watch/.test(l.path));
+  const ansLi = () => A(() => [...document.querySelectorAll('#skWatch .skWAns li')].map(l => l.innerText.replace(/\s+/g, ' ').trim()));
+  const idOf = async t => ((await T.state()).tests.find(x => x.ticket === t.tid) || {}).id;
+  const idK = await idOf(tK), idA = await idOf(tA);
+  { const asks = await watchAsks();
+    check(asks.length > 0 && asks.every(l => l.path === '/api/tally/watch?id=' + idK && /^Bearer [A-Za-z0-9_\-.]{16,}$/.test(l.headers.authorization || '') && l.body == null), `with a student pulled up Tally asks the site for that one test: GET /api/tally/watch?id=<its id>, the pass, no body (${asks.length} asks so far)`);
+    check(await p.locator('#skWatch .skWAns').count() === 0 && !/Points/i.test(await W()), 'while the site holds no answer for it the card is as it was: no list, no Points'); }
+  const Pt = (q, id, type, typed, v, o = {}) => ({ q, id, type, typed, v, almost: false, flag: false, locked: false, changes: 1, ...o });
+  const held = [Pt(1, '1', 'mc', 1, 'right'), Pt(2, '2', 'text', '3x + 12', 'right'), Pt(3, '3a', 'text', '-4', 'wrong', { changes: 3 }), Pt(3, '3b', 'text', '7', 'right'), Pt(4, '4', 'multi', [0, 2], 'wrong', { flag: true }), Pt(5, '5', 'text', null, 'blank', { changes: 0 }), Pt(6, '6', 'mc', 2, 'right')];
+  await T.ctl('/__ctl/sit/answers', { tid: tK.tid, parts: held }); await A(() => window.__all.sitAnsAsk(true)); await T.idle(700);
+  { const li = await ansLi(), w = await W();
+    check(JSON.stringify(li) === JSON.stringify(['1 B Right', '2 3x + 12 Right', '3a -4 Not right', '3b 7 Right', '4 A, C Not right Flagged', '5 nothing yet']), 'THE ANSWERS: each reached question with what it holds and the judge\'s word on it (a choice by its letter, both parts of a two-part question, the student\'s flag); the question still being answered says "nothing yet"; question 6, not reached, is not there: ' + li.join(' | '));
+    check(/Points 3of 5 so far/i.test(w), 'Points so far: 3 of the 5 parts answered: ' + (/Points.{0,20}/i.exec(w) || [''])[0]);
+    const cells = await A(() => [...document.querySelectorAll('#skWatch .skWTrack i')].slice(0, 6).map(i => i.className.trim()));
+    check(/v-right/.test(cells[0]) && /v-right/.test(cells[1]) && /v-part/.test(cells[2]) && /cur/.test(cells[3]) && /v-wrong/.test(cells[3]) && !/v-/.test(cells[4]) && !/v-/.test(cells[5]), 'the cells take the verdict: right, right, part right, not right; none on the question with no answer yet, none past it: ' + cells.join(' | '));
+    check(await A(() => (document.querySelector('#skWatch .skWAns li[title]') || { title: '' }).title) === 'Saved 3 times with another value' && await p.locator('#skWatch .skWAns li[title]').count() === 1, 'a part saved three times with another value says so on hover, and only that one');
+    check(!/key|answer is/i.test(await T.text('#skWatch .skWAns')) && await A(() => JSON.stringify(window.__all.sitAns.data).includes('"key"')) === false, 'no right answer is shown or held: that is in the record, after the hand-in'); }
+  // the next look at the board brings what changed, with no press
+  held[5] = Pt(5, '5', 'text', '2.5', 'wrong', { almost: true }); await T.ctl('/__ctl/sit/answers', { tid: tK.tid, parts: held });
+  await T.idle(4300); await A(() => window.__all.sitBoardTick()); await T.idle(1200);
+  { const li = await ansLi(); check(li[5] === '5 2.5 Almost' && /Points 3of 6 so far/i.test(await W()) && /v-part/.test(await A(() => document.querySelectorAll('#skWatch .skWTrack i')[4].className)), 'a new answer is there after the next look at the board, with no press: ' + li[5]); }
+  // in memory only: not in what Tally keeps
+  check(!(await A(() => JSON.stringify(window.__tally.state))).includes('3x + 12') && !(await A(() => JSON.stringify(Object.entries(localStorage)))).includes('3x + 12'), 'the answers are in no save: not in Tally\'s state, not in the browser\'s store');
+  // another student pulled up: theirs is asked for, the first one's is never under their name
+  { const i = await A(n => [...document.querySelectorAll('.skLive tbody tr')].findIndex(r => r.innerText.includes(n)), await A(n => window.__all.shown(n), alex));
+    await T.ctl('/__ctl/sit/answers', { tid: tA.tid, parts: [Pt(1, '1', 'mc', 3, 'wrong')] });
+    await p.click(`.skLive tbody tr:nth-child(${i + 1}) td.stu`); await T.idle(900);
+    const li = await ansLi(); check(/Alexander Garcia-Lopez/.test(await T.text('#skWatch .skWName')) && JSON.stringify(li) === JSON.stringify(['1 D Not right']) && (await watchAsks()).some(l => l.path === '/api/tally/watch?id=' + idA), 'another student pulled up: their own answers, asked for at once (' + li.join(' | ') + ')');
+    await p.click('#skWX'); await T.idle(400); check(await A(() => window.__all.sitAns) === null, 'the card closed: the answers are dropped'); }
+  // the site out of reach: what was last read stays, and says when it is from once it is old
+  { const i = await A(n => [...document.querySelectorAll('.skLive tbody tr')].findIndex(r => r.innerText.includes(n)), await A(n => window.__all.shown(n), kofi));
+    await p.click(`.skLive tbody tr:nth-child(${i + 1}) td.stu`); await T.idle(900); const before = await ansLi();
+    await T.ctl('/__ctl/sit/down', { routes: ['watch'] }); await A(() => window.__all.sitAnsAsk(true)); await T.idle(900);
+    check(before.length === 6 && JSON.stringify(await ansLi()) === JSON.stringify(before) && await p.locator('#skWatch .skWSince:has-text("Answers from")').count() === 0, 'the site not answering: the answers last read stay on the card');
+    await A(() => { window.__all.sitAns.at -= 25000; window.__all.sitPaintLive(); }); await T.idle(300);
+    check(/^Answers from \d+:\d\d [ap]m$/.test(flat(await p.locator('#skWatch .skWSince:has-text("Answers from")').innerText().catch(() => ''))), 'and once they are older than 20 seconds the card says when they are from');
+    await T.ctl('/__ctl/sit/down', { routes: [] }); await A(() => window.__all.sitAnsAsk(true)); await T.idle(700);
+    check(await p.locator('#skWatch .skWSince:has-text("Answers from")').count() === 0 && (await ansLi()).length === 6, 'the site back: read again, the line gone'); }
+  // a site from before the address (404 "no route": the site's side goes out at his word): the card as it was, and Tally stops asking
+  { await p.click('#skWX'); await T.idle(300); await T.ctl('/__ctl/sit/old', { watch: true }); const n0 = (await watchAsks()).length;
+    const i = await A(n => [...document.querySelectorAll('.skLive tbody tr')].findIndex(r => r.innerText.includes(n)), await A(n => window.__all.shown(n), kofi));
+    await p.click(`.skLive tbody tr:nth-child(${i + 1}) td.stu`); await T.idle(900); const n1 = (await watchAsks()).length;
+    check(n1 === n0 + 1 && await p.locator('#skWatch').count() === 1 && await p.locator('#skWatch .skWAns').count() === 0 && !/Points/i.test(await W()) && /Question 4of 18/i.test(await W()) && !(await A(() => document.querySelector('#toast').classList.contains('show'))), 'a site that does not have the address yet: asked once, and the card is as it was before (no list, no Points, no message)');
+    await A(() => window.__all.sitAnsAsk(true)); await A(() => window.__all.sitBoardTick()); await T.idle(900); await A(() => window.__all.sitAnsAsk(true)); await T.idle(400);
+    check((await watchAsks()).length === n1 && await A(() => Date.now() - window.__all.sitAnsM.no < 600000), 'and it is not asked again for ten minutes, whatever is pressed');
+    await T.ctl('/__ctl/sit/old', { watch: false }); await A(() => { window.__all.sitAnsM.no = 0; }); await A(() => window.__all.sitAnsAsk(true)); await T.idle(700);
+    check((await ansLi()).length === 6, 'the site with the address again (after the ten minutes): the answers are back'); }
   // the card's actions
   await p.click('#skWatch [data-skwa="hold"]'); await T.idle(1200);
   { const st = await T.state(); check(st.acts.some(a => a.act === 'hold') && /Held/.test(await W()) && await p.locator('#skWatch [data-skwa="resume"]').count() === 1 && (await T.sit()).acts.some(a => a.act === 'hold' && a.tid === tK.tid), 'Hold on the card: the site holds the test, the card says Held and offers Resume, and the act is in Tally\'s log'); }
@@ -262,6 +312,8 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
   await A(() => window.__all.sitRecords(true)); await T.idle(1500); await A(() => window.__all.examVerifyAll()); await T.idle(800);
   { const i = await A(n => [...document.querySelectorAll('.skLive tbody tr')].findIndex(r => r.innerText.includes(n)), await A(n => window.__all.shown(n), kofi)); await p.click(`.skLive tbody tr:nth-child(${i + 1}) td.stu`); await T.idle(400);
     check(/Score 80% 24 of 30/i.test(await W()) && await p.locator('#skWatch [data-skwa="rec"]').count() === 1, 'pulled up after it is turned in: the score, and See the test once its record is back');
+    { const n0 = (await watchAsks()).length; await A(() => window.__all.sitAnsAsk(true)); await T.idle(500);
+      check(await p.locator('#skWatch .skWAns').count() === 0 && await A(() => window.__all.sitAns) === null && (await watchAsks()).length === n0, 'a test that is turned in and locked: no answers on the card (they are in the record), none held, and the site is not asked'); }
     await p.click('#skWatch [data-skwa="rec"]'); await T.idle(900); check(await A(() => !window.__all.sitHub() && !!document.querySelector('#xtBack')) , 'See the test opens the whole test in its class\'s Tests'); }
 
   /* ---- 11. Hide names ---- */

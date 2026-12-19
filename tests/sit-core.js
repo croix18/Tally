@@ -1,6 +1,7 @@
 // Tickets, the part with no screen (examcore.js, 12 Dec 2026), under Node: the code and its tid against fixed vectors (the site
 // computes the same: SIT_DESIGN.md, "The store"), the word lists, the random draw, the catalog reader, the proposed parts, the
-// wire shape of a ticket, the site's answers read strictly, the board, a v: 2 record and a v: 1 record, and "two tests" vs parts.
+// wire shape of a ticket, the site's answers read strictly, the board, a v: 2 record and a v: 1 record, and "two tests" vs parts;
+// the site's watch of one test (19 Dec 2026): its parts read strictly, a question's verdict from its parts', no key ever kept.
 const path = require('path'); process.chdir(path.resolve(__dirname, '..'));
 const E = require('../examcore.js'); const nodeCrypto = require('crypto');
 let fails = 0, passes = 0; const check = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passes++; else fails++; };
@@ -110,5 +111,23 @@ let fails = 0, passes = 0; const check = (c, m) => { console.log((c ? 'PASS ' : 
   check(t1 && /open the test again in the cockpit/.test(t1.todo) && !ended(1, 'day', null).length, 'a test of the old engine (v: 1) still says to open it again in the cockpit, as it can be');
   const b2 = ended(2, 'bell', 3)[0]; check(b2 && b2.kind === 'bell' && /kept at the bell, then made final/.test(b2.text) && /3 questions never reached/.test(b2.todo) && !/cockpit/.test(b2.todo), 'a test kept at the bell and then made final (the site\'s ended "bell") says so, and what applies');
   check(E.readRecord({ ...v2, ended: 'bell' }).ended === 'bell' && E.readRecord({ ...v1, ended: 'bell' }).ended === null && E.readRecord({ ...v2, ended: 'student' }).ended === null, 'ended "bell" reads on a v: 2 record only; "student" (handed in) is no flag');
+  /* the watch (GET /api/tally/watch?id=): what one going test holds, read strictly */
+  { const P = (q, id, type, typed, v, o = {}) => ({ q, id, type, typed, v, almost: false, flag: false, locked: false, changes: 1, ...o });
+    const W = E.readWatch({ id: '0123456789abcdef', status: 'open', now: 50, seen: 40, saves: 7, lock: 1, front: 6, total: 18, cur: 5, answered: 99, right: 99, key: 'x', parts: [
+      P(1, '1', 'mc', 1, 'right', { locked: true }), P(2, '2a', 'text', '3/4', 'wrong', { almost: true, flag: true, changes: 4 }), P(2, '2b', 'text', '12', 'right'), P(3, '3', 'multi', [0, 2], 'wrong'),
+      P(4, '4', 'nline', { c: '-3', closed: true, dir: 'left' }, 'right', { key: 'nline:-3|closed|left' }), P(5, '5a', 'text', '  ', 'wrong'), P(5, '5b', 'text', ['', null], 'right'), P(6, '6', 'text', 'x'.repeat(400), 'unread'),
+      P(7, '7', 'mc', 2, 'correct'), P(0, '9', 'mc', 1, 'right'), P(2.5, '8', 'mc', 1, 'right'), P(8, 'x1', 'mc', 1, 'right'), P('9', '9', 'mc', 1, 'right'), null, 'text'] });
+    const Q = n => W.questions.find(x => x.q === n);
+    check(W.id === '0123456789abcdef' && W.status === 'open' && W.saves === 7 && W.lock === 1 && W.front === 6 && W.total === 18 && W.cur === 5 && !W.sealed && JSON.stringify(W.questions.map(x => x.q)) === '[1,2,3,4,5,6,7]', 'the watch: its test, where it stands, and a question for each number, in order (a part with no whole number from 1, or no part id, is dropped)');
+    check(Q(1).parts[0].text === 'B' && Q(3).parts[0].text === 'A, C' && Q(4).parts[0].text === '−3 · closed dot · arrow ←' && Q(2).parts.map(p => p.label).join() === 'a,b' && Q(1).parts[0].label === '', 'each part\'s value as the record view prints it: a choice by its letter, a number line in words; a two-part question\'s parts by their letters');
+    check(Q(1).v === 'right' && Q(1).locked && Q(2).v === 'part' && Q(2).flag && Q(2).parts[0].almost && Q(3).v === 'wrong' && Q(4).v === 'right' && Q(5).v === 'blank' && Q(6).v === 'wrong' && Q(7).v === null, 'a question\'s verdict from its parts\': right, part right (one right, one almost), wrong, blank, can\'t-read counts as not right; a verdict that is not the judge\'s reads as none');
+    check(Q(5).parts.every(p => p.blank && p.v === 'blank' && p.text === '' && !p.almost) && Q(7).parts[0].v === null && Q(6).parts[0].v === 'unread' && Q(6).parts[0].text.length < 340, 'spaces and a list of blanks are nothing typed (blank whatever the site said); an unknown verdict is never shown as right; a long answer is cut');
+    check(W.parts === 9 && W.answered === 7 && W.right === 3 && Q(2).parts[0].changes === 4, 'the counts are counted here from the parts read (9 parts, 7 holding a value, 3 right), not taken from the site\'s own');
+    check(!JSON.stringify(W).includes('nline:') && !('key' in W) && W.questions.every(x => x.parts.every(p => !('key' in p) && !('typed' in p))), 'a key the site should never send is not kept, even if it came');
+    const Z = E.readWatch({ id: '0123456789abcdef', status: 'sealed', now: 5, points: 20, of: 30, parts: [P(1, '1', 'mc', 1, 'right')] });
+    check(Z.sealed && Z.points === 20 && Z.of === 30 && Z.questions.length === 0 && Z.answered === 0, 'a locked test: sealed, its score, and no answers (they are in the record)');
+    const N = [E.readWatch(null), E.readWatch('x'), E.readWatch({ id: 'nope', status: 'zz', parts: 'x' })];
+    check(N.every(x => x.id === null && x.questions.length === 0 && x.status === 'new' && !x.sealed), 'nothing, text, or a body that is not a watch: read as nothing, never an error');
+    check(E.blankVal(null) && E.blankVal(' ') && E.blankVal([]) && E.blankVal([null, ' ']) && E.blankVal({}) && !E.blankVal(0) && !E.blankVal('0') && !E.blankVal([0]) && !E.blankVal({ c: '' }), 'blank is the site\'s own blank: nothing, spaces, an empty list or object; a 0 (choice A) is an answer'); }
   console.log(fails ? `\n${fails} FAILED (${passes} passed)` : `\nALL PASS (${passes})`); process.exitCode = fails ? 1 : 0;
 })().catch(e => { console.error(e); process.exit(1); });

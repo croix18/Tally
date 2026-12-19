@@ -336,6 +336,8 @@ function sitPlace() {
 
 /* ---------------------------------------------------------------- the live view: the site's board, with names */
 let sitBoardNow = null, sitBoardAt = 0, sitBoardErr = null, sitBoardTimer = null, sitBoardBusy = false;
+let sitAns = null;   // Watch's answers: {id, at, data} of the one student pulled up, in memory only (sitAnsAsk, below)
+const sitAnsM = { no: 0, busy: false, tryId: null, tryAt: 0, sig: '' };   // when the site last said it has no such address · an ask under way · the last ask · what the card was last painted from
 async function sitBoardTick() {
   if (view.mode !== 'tests' || view.xv !== 'live' || document.visibilityState !== 'visible') { sitBoardStop(); return; }
   if (sitBoardBusy) return; sitBoardBusy = true;
@@ -346,7 +348,7 @@ async function sitBoardTick() {
     sitRecords(false); } finally { sitBoardBusy = false; }
 }
 function sitBoardStart() { if (sitBoardTimer) return; sitBoardTick(); sitBoardTimer = setInterval(sitBoardTick, 5000); }
-function sitBoardStop() { if (sitBoardTimer) { clearInterval(sitBoardTimer); sitBoardTimer = null; } }
+function sitBoardStop() { if (sitBoardTimer) { clearInterval(sitBoardTimer); sitBoardTimer = null; } sitAns = null; sitAnsM.sig = ''; }   // away from Live (or the tab hidden): a student's answers are not kept
 try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view.mode === 'tests' && view.xv === 'live') sitBoardStart(); }); } catch (e) {}
 // what the board teaches Tally: a ticket started is used; a kept test is remembered (for its continue ticket) until it is final
 function sitBoardLearn(B) { const X = sitS(); let ch = false;
@@ -908,6 +910,36 @@ function renderLive(s) {
   sitPaintLive(); if (sitConnected()) sitBoardStart();
 }
 let sitLiveQ = '';   // the list's own filter: a name or a tag
+/* WATCH'S ANSWERS (19 Dec 2026). Croix, asked whether Watch should show what the student has put (the board only says where they
+   are): "yes I want live answers in watch." While a student's card is open and their test still holds its answers (going, held,
+   kept, or handed in and not locked yet), Tally asks the site for that one test (GET /api/tally/watch?id=: the pass and the
+   test's id, which the board gave it; no name, no tag, no ticket) and shows each reached question with what it holds and what
+   the judge says of it. No right answer comes with it: that is in the record, after the hand-in, as before.
+   - In memory only, for the one student pulled up, and dropped when the card closes or another student is pulled up: the lasting
+     copy is the record. Nothing of it is in a save, in the Board file or on any other screen.
+   - Asked when the card is first painted and then with the board (every 5 s while Live is open), never more than once in 4 s.
+   - A site that does not have the address yet (404 "no route": the site's side waits for Croix's word to go out) is not asked
+     again for ten minutes, and the card is exactly as it was before this.
+   - The site out of reach: what was read last stays, with its time on it once it is older than 20 s. */
+const sitAnsOf = r => sitAns && r && r.id && sitAns.id === r.id ? sitAns.data : null;
+const sitAnsRow = () => { const W = view.watch, B = sitBoardNow; return W && B && view.mode === 'tests' && view.xv === 'live' ? B.rows.find(x => sitWatched(x, W)) || null : null; };
+async function sitAnsAsk(now) {   // now: without waiting out the 4 s (a suite; the board's own tick never needs it)
+  const r = sitAnsRow();
+  if (!r || !r.id || !['open', 'held', 'kept', 'finished'].includes(r.status)) { sitAns = null; sitAnsM.sig = ''; sitAnsM.tryId = null; return; }   // no card (or a locked test): nothing is held, and the next card asks at once
+  if (sitAns && sitAns.id !== r.id) { sitAns = null; sitAnsM.sig = ''; }   // another student's is never shown under this one
+  if (sitAnsM.busy || !sitConnected() || Date.now() - sitAnsM.no < 600000 || (!now && sitAnsM.tryId === r.id && Date.now() - sitAnsM.tryAt < 4000)) return;
+  sitAnsM.busy = true; sitAnsM.tryId = r.id; sitAnsM.tryAt = Date.now(); const wasOld = !!sitAns && Date.now() - sitAns.at > 20000;   // the card says "Answers from …" just now
+  try { const a = await sitCall('GET', '/api/tally/watch?id=' + r.id);
+    if (a.ok && a.j) { const d = EX().readWatch(a.j); if (d.id === r.id) sitAns = d.sealed ? null : { id: r.id, at: Date.now(), data: d }; }
+    else if (a.status === 404 && a.j && a.j.error === 'no route') { sitAnsM.no = Date.now(); sitAns = null; }
+    else if (a.status === 404 || a.status === 400) sitAns = null;   // no such test any more
+  } finally { sitAnsM.busy = false; }
+  const still = sitAnsRow();
+  if (still && still.id && still.id !== r.id) { sitAns = null; sitAnsM.sig = ''; return sitAnsAsk(now); }   // another student was pulled up while the site answered: theirs is asked for at once
+  const sig = sitAns ? sitAns.id + '|' + JSON.stringify(sitAns.data.questions) : '';
+  const fresh = !!sitAns && Date.now() - sitAns.at <= 20000;
+  if (sig !== sitAnsM.sig || (wasOld && fresh)) { sitAnsM.sig = sig; if (still && still.id === r.id) sitPaintLive(); }   // painted again only when what it holds has changed (or is no longer old)
+}
 function sitWatchHtml(r) {
   const H = sitMasked(), { t, w } = sitRowWho(r); const sec = w && state.sections[w.sec]; const going = sitGoing(r), q = sitQ(r), tot = r.total || 0;
   const name = w ? (H ? mask(w.n) : sitFullName(sec || w.sec, w.n)) : (r.tag || 'No tag'); const TR = sitTrailOf(r.id);
@@ -916,18 +948,23 @@ function sitWatchHtml(r) {
   const leftNow = r.left == null ? null : r.status === 'open' ? Math.max(0, r.left - (Date.now() - sitBoardAt) / 1000) : r.left;
   const leftW = leftNow == null ? '' : leftNow < 300 ? EX().clock(leftNow) : sitMins(leftNow);
   const rec = !going && r.tid ? examAll().find(x => x.e.sum && (x.e.sum.ticket === r.tid || (x.e.sum.tids || []).includes(r.tid))) : null;
+  const AN = sitAnsOf(r), QA = new Map(AN ? AN.questions.map(Q => [Q.q, Q]) : []);   // what they have put, question by question (the site's watch), or nothing
   const stats = r.status === 'new' ? '' : `<div class="skWStats">
     ${stat(going ? 'Question' : 'Reached', `${(going ? q : r.front) ?? '?'}<i>of ${tot || '?'}</i>`)}
     ${stat('Answered', `${r.answered ?? 0}`, r.flagged ? `${r.flagged} flagged` : '')}
+    ${AN && AN.questions.some(Q => Q.v != null) ? stat('Points', `${AN.right}<i>of ${AN.answered}</i>`, 'so far') : ''}
     ${r.points != null && r.of ? stat('Score', `${Math.round(r.points / r.of * 100)}%`, `${+r.points.toFixed(2)} of ${r.of}`) : ['open', 'held', 'kept'].includes(r.status) ? stat('Time left', `<span ${r.status === 'open' && leftNow != null && leftNow < 300 ? `data-skleft="${Date.now() + leftNow * 1000}"` : ''}>${esc(leftW)}</span>`, '', r.look.includes('time') ? 'bad' : '') : ''}
     ${stat('Away', `${r.away ?? 0}`, r.awaySec ? `${esc(EX().clock(r.awaySec))} in all` : '', r.away ? 'bad' : '')}
     ${going && r.seen != null ? stat('Last heard', `<span data-skage="${r.seen - skew}">${esc(sitAgo(Date.now() - (r.seen - skew)))}</span>`, esc(r.net || ''), r.look.includes('idle') ? 'bad' : '') : ''}</div>`;
   const cells = tot && r.status !== 'new' ? `<div class="skWTrack" role="img" aria-label="Question ${q ?? '?'} of ${tot}, ${r.front ?? 0} reached">${Array.from({ length: tot }, (_, i) => { const n = i + 1, e = TR.by.get(n); const run = e && e.on != null && n === q && r.status === 'open';
-    return `<i class="${n === q && going ? 'cur' : n <= (r.front || 0) ? 'seen' : ''}"><b>${n}</b>${e ? `<span ${run ? `data-skrun="${e.on - e.ms}"` : ''}>${esc(EX().clock(Math.round((e.ms + (run ? Date.now() - e.on : 0)) / 1000)))}</span>` : ''}</i>`; }).join('')}</div>${TR.since ? `<p class="ghint skWSince">Timed since ${esc(EX().hm(TR.since))}</p>` : ''}` : '';
+    const V = QA.get(n), vc = V && V.v && V.v !== 'blank' ? ' v-' + V.v : '';
+    return `<i class="${n === q && going ? 'cur' : n <= (r.front || 0) ? 'seen' : ''}${vc}"><b>${n}</b>${e ? `<span ${run ? `data-skrun="${e.on - e.ms}"` : ''}>${esc(EX().clock(Math.round((e.ms + (run ? Date.now() - e.on : 0)) / 1000)))}</span>` : ''}</i>`; }).join('')}</div>${TR.since ? `<p class="ghint skWSince">Timed since ${esc(EX().hm(TR.since))}</p>` : ''}` : '';
+  // each reached question with what it holds and the judge's word on it; a question still being answered says nothing of its blanks
+  const ans = AN && AN.questions.length ? `<ol class="skWAns" aria-label="Answers">${AN.questions.map(Q => Q.parts.map((p, i) => `<li class="${Q.q === q && going ? 'cur' : ''}"${Q.locked ? ' data-lk="1"' : ''}${p.changes > 1 ? ` title="Saved ${p.changes} times with another value"` : ''}><b>${Q.q}${esc(p.label)}</b>${p.blank ? '<span class="skWTyped none">nothing yet</span>' : `<span class="xtTyped skWTyped" title="${esc(p.text)}">${esc(p.text)}</span>`}${p.v == null || (p.blank && Q.q >= (r.front || 0)) ? '' : xtVerdict(p.v, p.almost)}${i === 0 && Q.flag ? '<span class="xtChip info">Flagged</span>' : ''}</li>`).join('')).join('')}</ol>${Date.now() - sitAns.at > 20000 ? `<p class="ghint skWSince">Answers from ${esc(EX().hm(sitAns.at))}</p>` : ''}` : '';
   const main = !r.id ? '' : r.status === 'open' ? `<button class="pill small" data-skwa="hold">Hold</button><button class="pill small pale" data-skwa="time5">5 more minutes</button>` : r.status === 'held' ? `<button class="pill small" data-skwa="resume">Resume</button><button class="pill small pale" data-skwa="time5">5 more minutes</button>` : r.status === 'kept' ? `<button class="pill small pale" data-skwa="final">Make final</button>` : '';
   return `<section class="gsec skWatch ${r.look.length ? 'look' : ''}" id="skWatch"><div class="skWHead"><div class="skWWho">${w && !H ? `<button class="skWName" id="skWProf" title="Open their page">${esc(name)}</button>` : `<b class="skWName">${esc(name)}</b>`}<small>${esc([w ? r.tag || (t && t.tag) || '' : '', sec ? labShort(sec.label) : ''].filter(Boolean).join(' · '))}</small><span class="skState st-${r.status}">${esc(SIT_STW[r.status])}</span>${r.keep ? '<small class="xtHow">keep</small>' : ''}${r.look.length ? `<span class="skLook">${esc(r.look.map(x => SIT_LOOKW[x]).join(', '))}</span>` : ''}</div>
       <div class="skWBtns">${main}${r.id && ['open', 'held', 'kept'].includes(r.status) ? '<button class="linkbtn" data-skwa="more">More</button>' : ''}${rec ? `<button class="pill small pale" data-skwa="rec">See the test</button>` : ''}<button class="skWX" id="skWX" aria-label="Stop watching">${ico('x')}</button></div></div>
-    <p class="skWLine">${esc(sitRowLine(r, t))}</p>${stats}${cells}</section>`;
+    <p class="skWLine">${esc(sitRowLine(r, t))}</p>${stats}${cells}${ans}</section>`;
 }
 const sitAgo = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 90 ? s + ' s ago' : Math.round(s / 60) + ' min ago'; };
 function sitPaintLive() {
@@ -969,7 +1006,7 @@ function sitPaintLive() {
       if (a === 'rec') { const x = examAll().find(x => x.e.sum && (x.e.sum.ticket === W.tid || (x.e.sum.tids || []).includes(W.tid))); if (x && x.sec && state.sections[x.sec]) { state.active = x.sec; view = { mode: 'tests', unit: null, xv: 'results', code: x.code }; render(); } return; }
       if (a === 'final' && !await final(W)) return; sitRowAct(W, a); }); }
   if (keep) { const a = document.getElementById(keep.id); if (a) { try { a.focus({ preventScroll: true }); a.setSelectionRange(keep.s, keep.e); } catch (e) {} } }
-  sitRailBadge();
+  sitRailBadge(); sitAnsAsk();   // the answers of the student pulled up (asked at most once in 4 s; a card closed drops them)
 }
 // the clocks of the watch tick between two reads of the board: the time on the question now, the time left under five minutes, last heard
 setInterval(() => { const c = document.getElementById('skWatch'); if (!c || document.visibilityState !== 'visible') return; const now = Date.now();

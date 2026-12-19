@@ -4,7 +4,8 @@
 // (SIT_DESIGN.md, "Tally's addresses") does not list for that address, an address the contract does not name, a header Tally
 // should not send, or a cookie or referrer. tests/sit-e2e.js runs it over every request of every ticket flow it drives; run
 // alone, this file proves the audit itself catches each kind of leak (a planted name, a nickname-length part, an ID, an extra key,
-// an unknown address, a query that isn't ?since=) and passes the shapes the contract allows.
+// an unknown address, a query that isn't ?since=) and passes the shapes the contract allows. 19 Dec 2026: the watch
+// (GET /api/tally/watch?id=<the test's id>, which Watch asks for a student's answers) is one of them: a test id and nothing else.
 const KEYS = require('./exam/sit.js').KEYS;
 const HDR = new Set(['accept', 'accept-language', 'accept-encoding', 'content-type', 'authorization', 'origin', 'user-agent', 'access-control-request-method', 'access-control-request-headers', 'connection', 'host', 'content-length', 'cache-control', 'pragma']);
 const same = (o, keys) => o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every(k => keys.includes(k));
@@ -25,9 +26,10 @@ function audit(reqs, names, ids) {
     let u; try { u = new URL(r.url); } catch (e) { bad.push('not an address: ' + r.url); continue; }
     if (/^(file|data|blob|about):/.test(u.protocol)) continue;
     const pth = u.pathname, q = u.search;
-    const known = /^\/api\/tally\/(pass|catalog|tickets|void|board|row|records)$/.test(pth) || pth === '/api/test/key' || /^\/api\/test\/result\/[0-9A-Z]{12}$/.test(pth);
+    const known = /^\/api\/tally\/(pass|catalog|tickets|void|board|row|records|watch)$/.test(pth) || pth === '/api/test/key' || /^\/api\/test\/result\/[0-9A-Z]{12}$/.test(pth);
     if (!known) { bad.push('an address the contract does not name: ' + r.method + ' ' + pth); continue; }
-    if (q && !(pth === '/api/tally/records' && /^\?since=\d+$/.test(q))) bad.push('a query: ' + pth + q);
+    if (q && !(pth === '/api/tally/records' && /^\?since=\d+$/.test(q)) && !(pth === '/api/tally/watch' && /^\?id=[0-9a-f]{16}$/.test(q))) bad.push('a query: ' + pth + q);
+    if (pth === '/api/tally/watch' && r.method !== 'GET' && r.method !== 'OPTIONS') bad.push('a ' + r.method + ' to ' + pth);
     const e = bodyOk(pth, r.method, r.body); if (e && pth.startsWith('/api/tally/')) bad.push(e + ' (' + pth + ')');
     if (!pth.startsWith('/api/tally/') && r.body) bad.push('a body to ' + pth);
     const H = r.headers || {}; for (const k of Object.keys(H)) { const l = k.toLowerCase(); if (l === 'cookie' || l === 'referer') { if (String(H[k] || '').length) bad.push(l + ' on ' + pth); } else if (!HDR.has(l) && !/^sec-/.test(l)) bad.push('a header ' + l + ' on ' + pth); }
@@ -44,7 +46,7 @@ if (require.main === module) {
   const names = F.P4.concat(F.P5), ids = ['3333300400', '3333300401'];
   const tk = { tid: '0123456789abcdef', tag: '4-03', per: '4', course: 'm7', unit: 10, scope: '', kind: 'test', part: 0, parts: 0, cut: [], mult: 150, after: null, cont: null };
   const R = (path, method, body, h) => ({ url: 'https://mrshaffer.org' + path, method, body: body === undefined ? null : JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + 'A'.repeat(43), ...(h || {}) } });
-  const good = [R('/api/tally/pass', 'POST', {}, { authorization: undefined }), R('/api/tally/catalog', 'GET'), R('/api/tally/tickets', 'PUT', { batch: 'a1b2c3d4e5f6', tickets: [tk] }), R('/api/tally/void', 'POST', { tids: [tk.tid] }), R('/api/tally/board', 'GET'), R('/api/tally/row', 'POST', { id: 'fedcba9876543210', act: 'time', minutes: 5 }), R('/api/tally/records?since=1765555200000', 'GET'), R('/api/test/key', 'GET')];
+  const good = [R('/api/tally/pass', 'POST', {}, { authorization: undefined }), R('/api/tally/catalog', 'GET'), R('/api/tally/tickets', 'PUT', { batch: 'a1b2c3d4e5f6', tickets: [tk] }), R('/api/tally/void', 'POST', { tids: [tk.tid] }), R('/api/tally/board', 'GET'), R('/api/tally/row', 'POST', { id: 'fedcba9876543210', act: 'time', minutes: 5 }), R('/api/tally/records?since=1765555200000', 'GET'), R('/api/tally/watch?id=fedcba9876543210', 'GET'), R('/api/test/key', 'GET')];
   good[0].headers = { 'content-type': 'application/json' };
   check(!audit(good, names, ids).length, 'every shape the contract allows passes: ' + audit(good, names, ids).join(' | '));
   const one = (r, what) => { const b = audit([r], names, ids); check(b.length > 0, what + ' is caught: ' + (b[0] || 'NOT CAUGHT')); };
@@ -56,6 +58,11 @@ if (require.main === module) {
   one(R('/api/tally/row', 'POST', { id: 'fedcba9876543210', act: 'hold', note: 'Haruto' }), 'a note with a name on a row action');
   one(R('/api/tally/records?since=1&who=Sato', 'GET'), 'a name in the query');
   one(R('/api/tally/students', 'GET'), 'an address the contract does not name');
+  one(R('/api/tally/watch?id=fedcba9876543210&who=Sato', 'GET'), 'a name beside the test id on the watch');
+  one(R('/api/tally/watch?id=Haruto', 'GET'), 'a name in the place of the test id on the watch');
+  one(R('/api/tally/watch?tid=0123456789abcdef', 'GET'), 'a ticket in the place of the test id on the watch');
+  one(R('/api/tally/watch?id=fedcba9876543210', 'GET', { who: 'Ama' }), 'a body on the watch');
+  one(R('/api/tally/watch?id=fedcba9876543210', 'POST', {}), 'a POST to the watch');
   one(R('/api/tally/board', 'GET', undefined, { cookie: 'a=b' }), 'a cookie');
   one(R('/api/tally/board', 'GET', undefined, { referer: 'file:///Tally.html' }), 'a referrer');
   one(R('/api/tally/board', 'GET', undefined, { 'x-student': 'Ama' }), 'a header of Tally\'s own');
