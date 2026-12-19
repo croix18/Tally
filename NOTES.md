@@ -3122,7 +3122,23 @@ tokens), `tickets.js` (`sitQuiet` waits for a state), suites `tests/vault-core.j
    the locked copy gone.
 
 ### Suite runs (19 Dec 2026, afternoon)
-SUITE_RUNS_HERE
+`node tests/run.js <prefixes>` (it builds the test build first). The whole suite was **not** run here (about an hour on this box);
+the coordinator runs it. Run here, on the code as it is on the branch:
+- `vault-core` 31 · `vault` 54 · `vault-tabs` 24 · `vault-old` 16: all pass (`node tests/run.js vault`, about 1.5 minutes).
+- Every existing suite that touches saving, Full / Board saves, storage, the PIN, several tabs, the shell, header, Settings, Tests'
+  storage and the request audits (49 suites with the four above: ahead, assigned-and-skips, audit-nov15-data, audit-nov15-imp,
+  audit-oct22, audit-oct24, board-file, class-lists, conference, contract, exam-core, exam-e2e, exam-storage, fast-assign,
+  focus-export, gradebook-import, grades, grid, hardening, header, lab-hardening, migration-and-history, overrides, plain, pool,
+  privacy-screen, quarter-pie, race-and-lab, reminders-lab-guide, review-nov14, round5, round6, saving, scrub, seating, settings,
+  shell, shipped-build, sit-core, sit-flow, sit-privacy, students-quarters, style-contract, test-dates, working-in): **1,993
+  passed, 1 failed**; the one was `shipped-build` (the sources had been edited after the commit while the run went on); after the
+  rebuild and commit it passes (3). Then, after the last code changes: vault ×4, shipped-build, saving, privacy-screen, settings,
+  plain, style-contract, sit-privacy: 11 suites, 330 passed, 0 failed; after the last two style rules: vault ×4, style-contract,
+  plain, settings: all pass.
+- `reminders-lab-guide` failed once on the way ("the Guide prints on two pages": 3): the Guide's passphrase line first went into
+  "Words on the screen" and pushed it to a third page; it is now one sentence in the Full save step, and the suite passes (26).
+- The four failures known on `main` (date-tied: `design-oct23` 2, `audit-nov15-quar` TIM-04 1, `weekly-layout` 1) are in suites not
+  run here.
 
 ### Not done / unsure
 - **Full saves made before the passphrase are plain** and stay so; the copies in his Drive should be replaced by a new (locked) one
