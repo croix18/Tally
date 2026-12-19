@@ -2994,9 +2994,10 @@ branch for you to approve before anything is published?"* He answered: *"Yes"*. 
 ### What it does
 - **Off unless he sets it** (Settings › Files, under the PIN). With no passphrase nothing changes: `tally.v1` is the plain state,
   every save is written at once, the boot runs straight through, every screen is as before.
-- **Set**: typed twice, 12 characters or more; **Suggest** fills both with five words drawn with `crypto.getRandomValues` from the
-  256 ticket words (`examcore.js` `WORDS1` + `WORDS2`, drawn by its `evenly`: 8 bits a word, about 40 bits) and shows them so they
-  can be written down. The form itself says, in red, beside the button: *"Nobody can recover a forgotten passphrase: not you, not
+- **Set**: typed twice, 12 characters or more; **Suggest** fills both with six words drawn with `crypto.getRandomValues` from the
+  256 ticket words (`examcore.js` `WORDS1` + `WORDS2`, drawn by its `evenly`: 8 bits a word, about 48 bits; five words in the
+  afternoon's build, six since the evening's) and shows them, in the fields and in full in the line under them (a field shows
+  about five of the six), so they can be written down. The form itself says, in red, beside the button: *"Nobody can recover a forgotten passphrase: not you, not
   Tally, not anyone."* **Change** and **Remove** ask for the current one.
 - **At rest nothing readable.** With a passphrase the state is only in `tally.v1.vault`, locked; `tally.v1` holds a note in words
   (`VAULT_NOTE`) for an older Tally.html. The lock is `vault.js` (its own script, `window.TallyVault`, functions only): Web Crypto
@@ -3108,10 +3109,11 @@ branch for you to approve before anything is published?"* He answered: *"Yes"*. 
   read `state.board` and now waits for a state.
 - **The passphrase as typed**: Unicode normalized (NFC), the ends trimmed and runs of spaces made one; upper and lower case differ.
   So "maple otter" and " maple  otter " are one passphrase; "Maple otter" is another.
-- **Strength**: 12 characters or more, nothing else enforced. Five suggested words are about 40 bits; with 600,000 PBKDF2 rounds
-  that is out of reach of anyone guessing at the lock card (each try takes a fraction of a second to a second) and expensive for
-  someone who has copied the locked text, but not out of reach of a determined attacker with many GPUs. Six words would be 48 bits.
-  Five was what the brief named; he can type a longer one.
+- **Strength**: 12 characters or more, nothing else enforced. Six suggested words are about 48 bits (the afternoon's build
+  suggested five, about 40; six since the evening's, when the default became a passphrase he prints and does not type); with
+  600,000 PBKDF2 rounds that is out of reach of anyone guessing at the lock card (each try takes a fraction of a second to a
+  second) and expensive for someone who has copied a locked file, but not out of reach of a determined attacker with many GPUs
+  and years to spend. He can type a longer one.
 - **A wrong passphrase costs only time**: no counter, no wait, no erase after N tries (it could not stop anyone who has copied the
   locked text anyway, and a lockout could only hurt him).
 - **The PIN with a passphrase**: typing the passphrase at the card clears the PIN's "stay hidden through a reload" mark, and the
@@ -3333,6 +3335,47 @@ vault-saves 51, vault-shipped 28, settings 38, plain 63), and shipped-build 3 af
 failed once ("no errors": an unhandled rejection in its sandboxed frame, from asking Chrome for the IndexedDB list there; fixed,
 32/32).
 
+### Full saves only, checked again apart from the build (19 Dec 2026, evening)
+
+Checked by the session that wrote the brief, so nothing here rests on the build's own run. **Read**: the key database (`kdb…`,
+`savesLoad`, `savesKeep`, `savesKeyFor`, `savesReconcile`), `savesFull` and `saveFull`, `vaultSet`, `vaultRemove`, the Settings
+box (`drawVault`) and `passSheet` / `sheetGone`. Not read again: the rest of the strict mode's block, read in the afternoon.
+
+**What the review changed**, each with its checks: **Check the sheet** and the box's label (above; `ed67969`); **Suggest shows
+the six words in full** in the line under the fields (`17f0f19`: a field shows about five of the six, so the sixth was out of
+sight for anyone writing them down); the key-substitution limit written into the limits above and put on record in a check.
+
+**`tests/vault-shipped.js`, now 47 checks**, against the shipped `Tally.html` and read from outside (a second file in another
+folder, and `vault.js` under Node). The 19 for this mode: the form offers both modes and Full saves only is the one chosen;
+Suggest shows all six words under the fields; the sheet has the passphrase and no student, class or key, and is gone after Done;
+the stated limit (the plain storage is readable from another file); the kept key refuses to be exported raw, as JWK or wrapped;
+no lock card; Ctrl+S gives a locked file that opens under Node with the passphrase; the key database deleted from outside (no
+file written, the passphrase asked for, a wrong one refused); a new passphrase without the old; Check the sheet tells the old
+passphrase from the one in use; a key planted in the ring from outside goes unseen by Tally, and Check the sheet finds it; a
+fresh browser handed a save takes on Full saves only.
+
+**Runs** (this machine, Chromium headless): on `c993a08` 13 suites, 433 passed, 0 failed; on `ed67969` the same 13, 457 passed, 0
+failed; on `17f0f19` 7 suites (vault, vault-saves, vault-shipped, plain, settings, style-contract, shipped-build), 270 passed, 0
+failed. **The whole suite on `17f0f19`: 95 suites · 3,377 passed · 4 failed · 1 skipped.** The four are the date-tied checks
+that failed the same way in the run before any of the passphrase work (`audit-nov15-quar` TIM-04, `design-oct23` ×2,
+`weekly-layout` ×1). Suite by suite it is the afternoon's run on `34f7a18` (93 suites · 3,278 · 5 failed) with `sit-core` now
+passing (76: its evenness check was the fifth failure, chance crossing its line, made sound in `4be55da`) and the two new suites
+(`vault-saves` 51, `vault-shipped` 47); no other suite's counts moved. The skipped one is `sit-real.js`, which runs only when
+asked: **32 of 32** on `17f0f19` against the site's engine as it stands on the site's waiting branch, under `wrangler dev`. That
+run was in the evening, and the engine opens no room after 4:15 pm school time; run plainly it stopped there (10 passed, 3 failed
+for that reason and no other: the privacy audit's list of offending requests was empty). So the full run had the test machine's
+wall clock set ten hours back for the whole of it (Node, wrangler, the engine and Chromium on the one shifted clock) by a small
+preloaded shim that is in no repository. Since `34f7a18`, where it last ran in full, no line that names a site address or sends
+a request has changed (`app.js` and `vault.js` only; `tickets.js`, `exams.js`, `examcore.js` untouched).
+
+**One failure not explained.** The first run of `vault-shipped.js` after it grew past its 28 strict checks reported one failing
+check among its first 24, all of them in the strict part; that run's output was not kept, so which one is not known. It has not
+failed in any run since: more than a dozen alone or in small sets, two of them with the machine loaded, and the whole-suite run
+above. Open, not cleared: if it shows again, keep the output.
+
+**Not checked**: on his Windows laptop or the Promethean; the sheet on paper from his printer (its page was looked at as a
+screenshot of the frame); anything by hand, by him.
+
 ### Not done / unsure
 - **What the passphrase does NOT do.** It keeps the data secret; it cannot keep it from being destroyed or rolled back. Another
   local page can still DELETE Tally's storage, or put back an OLDER locked copy it saved earlier, while Tally is closed: the next
@@ -3342,7 +3385,7 @@ failed once ("no errors": an unhandled rejection in its sandboxed frame, from as
   for both.
 - **Full saves made before the passphrase are plain** and stay so; the copies in his Drive should be replaced by a new (locked) one
   and the old ones deleted. Tally can't reach them.
-- Five suggested words are about 40 bits (see above). The Promethean's Chromebox may take a second or two for the 600,000 rounds.
+- Six suggested words are about 48 bits (see above). The Promethean's Chromebox may take a second or two for the 600,000 rounds.
 - The website's half (the other branch, in the site's private repository) is not in this one.
 - Not checked by hand on his Windows laptop; Chromium headless only.
 
