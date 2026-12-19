@@ -2768,7 +2768,7 @@ Tests), `students.js` (`#pLive`, the Retake card's Ticket, `profileLeave`), `exa
 - The Overview does not show who is testing (the rail's count does).
 - Live answers (above) and the per-student analytics of 12 Dec are still to come.
 
-## The retake stop is a hard block (19 Dec 2026; branch `stop-hard`)
+## The retake stop is a hard block (19 Dec 2026; published the same day)
 
 Croix, 19 Dec 2026, 9:11 am, answering whether the stop built the night before should be one he cannot pass (his words bind):
 *"Yes publish and merge. Yes, hard block on stop, and yes I want live answers in watch."* This section is the second of the three.
@@ -2843,7 +2843,21 @@ still shown and flagged; the override is gone.
 - A retake ticket from before the block is put into those suites' fixtures as a test set to a retake before it is sent (`mk` in
   sit-retakes.js), since `sitMake` makes none.
 
+### Suite run (19 Dec 2026, morning) and the publish
+- `stop-hard`, dea5c05, in its own copy: **89 suites · 3,091 passed · 4 failed · 0 crashed · 1 skipped** (`sit-real.js`, run on request).
+  Compared suite by suite with the run of `tickets-flow` the night before (3,074 passed, the same 4 failed): every suite has
+  exactly the status and the counts it had, but for the three reworked here: `sit-e2e.js` 118 → 119, `sit-flow.js` 99 → 114,
+  `sit-retakes.js` 88 → 90. The four that fail are main's own and are about the date, not this: `design-oct23.js` (2),
+  `audit-nov15-quar.js` TIM-04 (1), `weekly-layout.js` (1). `shipped-build.js` 3 of 3 in the repo; `python3 build.py --check` clean.
+- **Published**: `stop-hard` fast-forwarded into `main` and pushed, 19 Dec 2026, on his word of that morning ("Yes, hard block on
+  stop"). The Tally link on mrshaffer.org hands out this build.
+
 ### Not done / unsure
+- **A student whose IXL Tally cannot see is stopped too**: "IXL not linked" (not matched to an IXL account, or marked *No IXL
+  account*) is "not cleared" in the retake rule, so with no override there is no retake ticket for them. Found after this was
+  built; the next section's branch gives the stop a way on for both (match them from the stop; *No IXL account* is judged on
+  missing work alone). Until that is published, the way through for such a student is to match them (the grid's flag), or a
+  ticket made as a Test.
 - The stop does not say how to link a student whose IXL is "not linked" (it names it; the fix is on the student's page as before).
 - Nothing tells him afterwards that a student was stopped (no list of the day's refusals). The by-score report has "Not cleared:
   why" for everyone under the cutoff, which is the nearest thing.
