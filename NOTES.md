@@ -3192,6 +3192,35 @@ the coordinator runs it. Run here, on the code as it is on the branch:
 - The four failures known on `main` (date-tied: `design-oct23` 2, `audit-nov15-quar` TIM-04 1, `weekly-layout` 1) are in suites not
   run here.
 
+### Checked again, apart from the build (19 Dec 2026, afternoon)
+The build above was done by a worker given the brief; the session that ordered it then read the diff and tried to break it, so
+that the two do not vouch for each other. What that added:
+- **The review's findings, all closed above**: F1 (an open tab could be made to write plain text by removing the locked copy and
+  planting a state), F2 (what was found unlocked was merged in), then G1–G3 (a covered tab could still go plain; a say-note that
+  outlived a change that did not happen; a note under a key that comes back with a Full save). The first build passed every one
+  of its own checks with F1 and F2 in it: its checks read storage, and nothing in them wrote to it from outside.
+- **`tests/vault-shipped.js`** (28 checks, about a minute): the same break-ins against the shipped `Tally.html`, which has no
+  test hooks, driven as he would drive it and read from outside (a page in another folder that dumps the shared storage, and
+  `vault.js` under Node opening what is stored). The passphrase set in Settings; nothing readable; the stored text's parameters;
+  a passphrase one letter off, one changed character, and the stored text passed off as a file all refused; the lock card shows
+  no student and no class and a wrong passphrase leaves storage byte for byte; with Tally open, the downgrade, storage cleared,
+  a locked copy made with another passphrase, and a class, key pair, site key and record planted three times: never a plain
+  write, never a reload, nothing planted in the state, one locked found-file; a Full save locked and opened under Node; the
+  build of 444fbdf over the locked store (it says it couldn't read, the locked copy byte for byte, nothing it saved taken in);
+  the locked save in a fresh browser; the old build handed the locked save ("not a Tally file", its own data kept).
+- **The whole suite** on `34f7a18` (`node tests/run.js`, 50 minutes): **93 suites · 3,278 passed · 5 failed · 1 skipped**. Suite
+  by suite it is the run made before this work (89 suites · 3,130 · 4 failed, on the build that went to `main` that morning)
+  except: the four vault suites (148 checks), `shipped-build` 3 where that run's copy without git counted 2, and `sit-core` 75
+  with one failure. So no suite that existed before changed its count: plain mode is what it was. The five: the four date-tied
+  ones known on `main` (`design-oct23` 2, `audit-nov15-quar` TIM-04, `weekly-layout`), and `sit-core`'s "each of the eight digits
+  comes up evenly", which is a check of chance and lost its toss (4783–5178 in 40,000, a ratio of 1.083 against 1.08; alone, a
+  minute later, it passed). That check now draws 320,000 codes against 1.04 (`4be55da`: chance crossed the old line about once in
+  150 runs, the new one about twice in a million). `vault-shipped` and `sit-core` after that: 104 passed, 0 failed.
+- **`tests/sit-real.js`** (Tally's test build against the real engine under `wrangler dev`, the site's branch with its own half
+  of the fortifying): 32 of 32. The passphrase changes nothing between Tally and the site.
+- The form in Settings and the lock card were looked at in the shipped build (the warning in red on the form; the card with the
+  passphrase, Open Tally, and Erase behind its one question).
+
 ### Not done / unsure
 - **What the passphrase does NOT do.** It keeps the data secret; it cannot keep it from being destroyed or rolled back. Another
   local page can still DELETE Tally's storage, or put back an OLDER locked copy it saved earlier, while Tally is closed: the next
