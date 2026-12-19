@@ -121,6 +121,33 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   check(fd.length === 1 && JSON.parse(fdt).locked && !/Mallorie|period-9/.test(fdt), 'D: written three times, the found file is downloaded once, locked (' + fd.length + ')');
   check(/Unlocked Tally data was found in this browser \(1 class\)/.test(sd.toast) && /It was not added/.test(sd.toast) && (await Q.evaluate(() => localStorage.getItem('tally.v1'))) === NOTE2, 'D: the note is back, and the message says it was not added: "' + sd.toast.slice(0, 130) + '…"');
   check(await T.evaluate(() => JSON.parse(window.__tally.state.exam.pairs.length ? '1' : '0')) === 1 && (await T.evaluate(() => JSON.stringify(window.__tally.state.exam.pairs))) === mk.pairs, 'D: the tab\'s own key pairs as they were');
+  // G1: a tab under the follow card (its key gone, the real state in memory) when another file removes the copy and plants a plain state
+  const T2 = await open(ctx3); await unlock(T2, PASS); check(!(await covered(T2)) && await T2.evaluate(() => window.__tally.vault.key), 'G1: a second tab, unlocked');
+  await T.evaluate(([a, b2]) => window.__tally.vault.change(a, b2), [PASS, PASS2]); await T.evaluate(() => window.__tally.vault.flush()); await T2.waitForTimeout(800);
+  check(await covered(T2), 'G1: the passphrase changed in the first: the second is under the follow card');
+  await T2.evaluate(() => { window.__mark = 5; }); const seen = [];
+  await Q.evaluate(t => { localStorage.removeItem('tally.v1.vault'); localStorage.setItem('tally.v1', t); }, planted);
+  for (let i = 0; i < 8; i++) { await T.waitForTimeout(300); seen.push(await dumpQ()); }
+  const t2 = await T2.evaluate(() => ({ mark: window.__mark, plainReal: !!(window.__tally && !window.__tally.vault.on && window.__tally.state.order.length && !window.__tally.state.sections['period-9']) })).catch(() => ({ mark: 'gone' }));
+  check(seen.every(d => !badT(d).length), 'G1: no dump of storage, taken every 0.3 s, ever holds a name, time setting or "d": of the real data');
+  check(t2.mark === undefined && !t2.plainReal, 'G1: the covered tab did not go on in plain mode with the real state: it started over ' + JSON.stringify(t2));
+  check(!(await covered(T)) && /Edit after tampering/.test(await T.evaluate(async p => { try { return (await window.TallyVault.openWith(p, localStorage.getItem('tally.v1.vault'), 'store')).text; } catch (e) { return 'refused'; } }, PASS2)), 'G1: the tab holding the key put its copy back');
+  await T2.close();
+  // G2: a Remove whose plain write fails leaves no 'remove' note behind
+  const g2 = await T.evaluate(async p => { const orig = Storage.prototype.setItem; let once = true; Storage.prototype.setItem = function (k, v) { if (k === 'tally.v1' && once && v.length > 1000) { once = false; const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    let r = 'ok'; try { await window.__tally.vault.remove(p); } catch (e) { r = 'threw ' + e.name; } Storage.prototype.setItem = orig; return { r, on: window.__tally.vault.on, say: localStorage.getItem('tally.v1.vault.say'), copy: !!localStorage.getItem('tally.v1.vault') }; }, PASS2);
+  check(/threw/.test(g2.r) && g2.on && g2.say == null && g2.copy, 'G2: Remove fails on a full storage: still locked, the copy back, and no note left behind ' + JSON.stringify(g2));
+  await Q.evaluate(t => { localStorage.removeItem('tally.v1.vault'); localStorage.setItem('tally.v1', t); }, planted); await T.waitForTimeout(1800); await T.evaluate(() => window.__tally.vault.flush());
+  dq = await dumpQ(); check(await T.evaluate(() => window.__tally.vault.on && window.__tally.vault.key) && JSON.parse(dq)['tally.v1'] === NOTE2 && !!JSON.parse(dq)['tally.v1.vault'] && !badT(dq).length, 'G2: then the attack: the tab stays locked, its copy is back, nothing plain');
+  // G3: Clear all, then the locked Full save opened again (the same key in use): the old 'erase' note must not open with it
+  const [gdl] = await Promise.all([T.waitForEvent('download'), T.evaluate(() => window.__tally.saveFull())]); const gsave = path.join(tmp, 'g3-full.json'); await gdl.saveAs(gsave);
+  await more(T, '#btnSettings'); await T.waitForTimeout(300); await seeTab(T, '#wipe'); await T.click('#wipe'); await T.waitForTimeout(2200);
+  check(!!(await Q.evaluate(() => localStorage.getItem('tally.v1.vault.say'))) && (await T.evaluate(() => window.__tally.state.order.length)) === 0, 'G3: Clear all: Tally empty, its erase note left for other tabs');
+  await T.setInputFiles('#file', [gsave]); await T.waitForTimeout(500); await unlock(T, PASS2); await T.evaluate(() => window.__tally.vault.flush());
+  check(await T.evaluate(() => window.__tally.vault.on && window.__tally.state.order.length > 0) && !(await Q.evaluate(() => localStorage.getItem('tally.v1.vault.say'))), 'G3: the locked save opened again: locked with its passphrase, and the old note is gone');
+  await T.evaluate(() => { window.__mark = 9; }); await Q.evaluate(t => localStorage.setItem('tally.v1', t), planted); await T.waitForTimeout(1800);
+  const g3 = await T.evaluate(() => ({ mark: window.__mark, p9: !!window.__tally.state.sections['period-9'], v1: localStorage.getItem('tally.v1') === window.__tally.vault.NOTE }));
+  check(g3.mark === 9 && !g3.p9 && g3.v1, 'G3: a write to tally.v1 from another page does not reload the tab; it is set aside (F2) ' + JSON.stringify(g3));
   await ctx3.close();
   // the guard itself: a plain tab whose storage gets a locked copy it hasn't heard of yet never writes plain over it
   const ctx2 = await b.newContext(); const D = await open(ctx2); await D.evaluate(() => { window.__tally.state.settings.teacherName = 'D'; window.__tally.save(); });

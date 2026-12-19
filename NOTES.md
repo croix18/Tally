@@ -3052,6 +3052,11 @@ branch for you to approve before anything is published?"* He answered: *"Yes"*. 
     write, no reload, no card (`vaultTamper`). `vaultPump`'s two checks, the storage listener's `tally.v1` and `tally.v1.vault`
     branches and `localStorage.clear()` all go through `vaultCheck` → `vaultDecide`; no path reaches the old drop (`vaultSync`)
     from a key-holding tab without a valid note.
+  - **Only `vaultDecide`, on a valid 'remove' note, turns a locked tab plain (`vaultDrop`)** (review G1). A locked tab that can't
+    check a note (under the follow card, or its copy unread) whose locked copy goes starts over (reload), giving up what is in
+    memory, and never writes it plain. **A note never outlives what it announced** (G2, G3): Change and Remove remove it when they
+    fail after writing it; setting a passphrase and opening a locked save (which can bring the same key back) remove any old one.
+    Tests G1–G3 in `vault-tabs.js`.
   - **Tabs without the key are as before**: a plain tab that sees a locked copy appear covers itself; a tab at the boot card
     reloads when the copy goes; a covered tab follows as before. **Erase from the boot card** leaves no note (that tab has no
     key): another tab that is open and unlocked keeps its data and puts its copy back. That is on purpose: a tab that can't

@@ -393,7 +393,7 @@ function vaultSync() {
   let plain = null; try { plain = localStorage.getItem(LS_KEY); } catch (e) {}
   if (plain == null || !state) { if (!bootError) { wiping = true; extPending = null; location.reload(); } return; }
   if (plain === VAULT_NOTE || !vaultOn) return;   // half-way through another tab's change: its next write brings the rest
-  vaultDrop(plain);
+  wiping = true; extPending = null; location.reload();   // G1: a locked tab that can't check a say-note (covered, or its copy unread) never goes plain: it starts over and gives up what is in memory; only vaultDecide, on a 'remove' note, reaches vaultDrop
 }
 // the passphrase was removed in another tab: this tab follows, unlocked, and takes the plain copy in. For a tab that holds the
 // key only when that tab's say-note says so (vaultDecide)
@@ -491,7 +491,7 @@ async function vaultOpenFile(cfg, file) {
   return { cfg: c, k: r.k };
 }
 // A Tally with no passphrase opened a locked Full save: what it loads is locked with the same passphrase, or it would land here in plain text
-function vaultAdoptKey(k) { vaultOn = true; vaultK = k; vaultReady = true; vaultQ.note = { was: true }; vaultQ.first = vaultText() == null; vaultLockBroken(k); }
+function vaultAdoptKey(k) { try { localStorage.removeItem(SAY_KEY); } catch (e) {} /* G3: a note left under this key (after Clear all or Remove) must not open with it again */ vaultOn = true; vaultK = k; vaultReady = true; vaultQ.note = { was: true }; vaultQ.first = vaultText() == null; vaultLockBroken(k); }
 // a copy kept aside unlocked (tally.v1.broken, from a boot that couldn't read everything) is locked too when the passphrase is set
 async function vaultLockBroken(k) { let b = null; try { b = localStorage.getItem(LS_KEY + '.broken'); } catch (e) {} if (b == null) return;
   if (b !== VAULT_NOTE) { try { localStorage.setItem(VAULT_KEY + '.broken', JSON.stringify(await VX().lock(k, 'broken', b))); } catch (e) { return; } }
@@ -515,15 +515,16 @@ async function vaultChange(cur, next) {
   if (bk) { try { const e0 = VX().read(bk); bk2 = JSON.stringify(await VX().lock(k, e0.ctx, await VX().unlock(old, e0))); } catch (e) {} }
   await vaultFlush(); const text = JSON.stringify(stateForSave()); const env = JSON.stringify(await VX().lock(k, 'store', text));
   await vaultSay('change', k.salt);   // F1: the other tabs follow a change only when this note, under the key they hold, names its salt
-  const t = vaultText(); if (t == null || !VX().fits(vaultK, t)) throw Object.assign(new Error('another tab'), { why: 'tab' });
-  localStorage.setItem(VAULT_KEY, env); vaultK = k; vaultBase = text; if (bk2) { try { localStorage.setItem(VAULT_KEY + '.broken', bk2); } catch (e) {} } save();
+  const unsay = e => { try { localStorage.removeItem(SAY_KEY); } catch (x) {} throw e; };   // G2: a note never outlives a change that did not happen
+  const t = vaultText(); if (t == null || !VX().fits(vaultK, t)) unsay(Object.assign(new Error('another tab'), { why: 'tab' }));
+  try { localStorage.setItem(VAULT_KEY, env); } catch (e) { unsay(e); } vaultK = k; vaultBase = text; if (bk2) { try { localStorage.setItem(VAULT_KEY + '.broken', bk2); } catch (e) {} } save();
 }
 async function vaultRemove(cur) {
   const old = await vaultProve(cur); await vaultFlush();
   let bkPlain = null; try { const bk = localStorage.getItem(VAULT_KEY + '.broken'); if (bk) bkPlain = await VX().unlock(old, VX().read(bk)); } catch (e) {}
   const env = vaultText(); const text = JSON.stringify(stateForSave()); await vaultSay('remove');   // F1: the note the other tabs need before they let go
   localStorage.removeItem(VAULT_KEY);   // first, so another tab that sees the plain copy knows the passphrase went (and doesn't take it for an older Tally's)
-  try { localStorage.setItem(LS_KEY, text); } catch (e) { try { localStorage.setItem(VAULT_KEY, env); } catch (e2) {} throw e; }   // no room: the locked copy goes back
+  try { localStorage.setItem(LS_KEY, text); } catch (e) { try { localStorage.removeItem(SAY_KEY); localStorage.setItem(VAULT_KEY, env); } catch (e2) {} throw e; }   // no room: the locked copy goes back, and the note with it (G2)
   try { localStorage.removeItem(VAULT_KEY + '.broken'); if (bkPlain != null) localStorage.setItem(LS_KEY + '.broken', bkPlain); } catch (e) {}
   vaultOn = false; vaultK = null; vaultReady = false; vaultBase = null; vaultQ.next = null;
 }
