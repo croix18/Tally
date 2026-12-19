@@ -1,4 +1,4 @@
-(function(){
+(async function(){   // async (19 Dec 2026): a locked Tally waits for its passphrase at the boot below; with none set nothing awaits, so it runs straight through as before
 'use strict';
 const LS_KEY = 'tally.v1';
 const DEFAULT_THR = { on: 60, acc: 67 };
@@ -52,7 +52,7 @@ let search = '';
 // Gradebook data is saved with everything else. One earlier build kept it in sessionStorage only; anything still
 // there is folded in once and removed.
 const GB_KEY = LS_KEY + '.gradebooks';
-function load() { let raw = null; try { raw = localStorage.getItem(LS_KEY); } catch (e) { return null; } /* storage refused: start empty, not "could not be read" */ return hydrate(JSON.parse(raw)); }
+function load(raw) { if (raw === undefined) { try { raw = localStorage.getItem(LS_KEY); } catch (e) { return null; } } /* storage refused: start empty, not "could not be read" */ return hydrate(JSON.parse(raw)); }   // raw: the text a locked Tally opened (19 Dec 2026)
 // A saved state, made whole: pool classes pointed back at their pool, old gradebook shapes dropped. From this browser's
 // storage or from a Full save (which must load even where this browser can't store anything).
 // Objects keyed by names from files keep only safe keys (an own "__proto__" key in a save would otherwise be carried
@@ -171,7 +171,9 @@ let saveCount = 0;
 const noCache = s => { if (!s || typeof s !== 'object') return s; const o = {}; for (const k of Object.keys(s)) if (k[0] !== '_') o[k] = s[k]; return o; };   // _keys and the like are caches, rebuilt on the next paint: saving them made the same work look changed
 function stateForSave() { const secs = {}; for (const k of Object.keys(state.sections)) { const s = noCache(state.sections[k]); const pool = s && s.pool && state.pools && state.pools[s.prep]; secs[k] = pool && s.skills === pool.skills ? { ...s, skills: [], poolSkills: true } /* [] not null: an earlier Tally.html drops a class whose skills aren't a list */ : s; } return { ...state, sections: secs }; }
 function save() { if (wiping) return false; saveCount++; if (extPending && !(($('#modal') || {}).classList && !$('#modal').classList.contains('hidden')) && !settingsHolding()) settleExt();   /* round 2 (DAT-01): nor while Settings holds unsaved edits; leaving Settings or its own Save settles */   // another tab saved while something was being typed here: its changes and this tab's go out together (a dialog still open holds the old objects, so that case waits for it to close: extIdle)
-  try { localStorage.setItem(LS_KEY, JSON.stringify(stateForSave())); return true; } catch (e) { if (storageFragile && !/quota/i.test(String(e && e.name + e.message))) return false; /* the strip under the header already says so */ lastSaveFail = Date.now(); toast(e && /quota/i.test(String(e.name + e.message)) ? `Could not save: this browser's storage is full. Make a Full save now (Ctrl+S): it keeps everything. What fills the room is each class's IXL history, best scores and grade history; removing a class you no longer teach frees some. ${whatFills()} Your changes stay until you close the tab.` : 'Could not save to this browser (storage blocked). Your data stays until you close the tab.', true, 8000); return false; } }
+  try { return storeState(); } catch (e) { return saveFailed(e); } }
+// a save this browser refused (full, or storage blocked): said as it always was; a locked write that fails says the same (19 Dec 2026)
+function saveFailed(e) { if (storageFragile && !/quota/i.test(String(e && e.name + e.message))) return false; /* the strip under the header already says so */ lastSaveFail = Date.now(); toast(e && /quota/i.test(String(e.name + e.message)) ? `Could not save: this browser's storage is full. Make a Full save now (Ctrl+S): it keeps everything. What fills the room is each class's IXL history, best scores and grade history; removing a class you no longer teach frees some. ${whatFills()} Your changes stay until you close the tab.` : 'Could not save to this browser (storage blocked). Your data stays until you close the tab.', true, 8000); return false; }
 
 /* ---------- names ---------- */
 // Two students with the same name in one gradebook: every screen finds a student by name, so both showed the first
@@ -294,6 +296,7 @@ function settleExt() {
 function takeExt(raw) { const s2 = hydrate(JSON.parse(raw)); if (!s2) return; const m = $('#modal'); if (m && !m.classList.contains('hidden')) { m.classList.add('hidden'); m.classList.remove('private'); m.innerHTML = ''; }
   adopt(s2); printCache = { n: -1, v: '' }; saveCount++; render(); toast('Updated with the changes made in another Tally tab.', false, 3500); }
 window.addEventListener('storage', e => {
+  if (vaultStorage(e)) return;   // the passphrase (19 Dec 2026): its keys, and tally.v1 while Tally is locked
   if (e.key === LS_KEY && e.newValue == null && !wiping && !bootError) { wiping = true; extPending = null; location.reload(); return; }   /* 15 Nov 2026 audit (DAT-09): "Clear all Tally data" in another tab: this tab stops saving and starts over empty, so it can't write the cleared data back */
   if (e.key !== LS_KEY || e.newValue == null || wiping || bootError) return;
   try {
@@ -303,9 +306,241 @@ window.addEventListener('storage', e => {
   } catch (err) { console.error(err); }
 });
 // the dialog closed, or the field was left, with nothing saved here: the waiting save comes in now
-const extIdle = () => { if (!extPending || typingNow()) return; const m = $('#modal'); if (m && !m.classList.contains('hidden')) return; if (settleExt()) { try { localStorage.setItem(LS_KEY, JSON.stringify(stateForSave())); } catch (e) {} saveCount++; render(); toast('Updated with the changes made in another Tally tab.', false, 3500); } };
+const extIdle = () => { if (!extPending || typingNow()) return; const m = $('#modal'); if (m && !m.classList.contains('hidden')) return; if (settleExt()) { try { storeState(); } catch (e) {} saveCount++; render(); toast('Updated with the changes made in another Tally tab.', false, 3500); } };
 document.addEventListener('DOMContentLoaded', () => { const m = $('#modal'); if (m) new MutationObserver(() => setTimeout(extIdle, 0)).observe(m, { attributes: true, attributeFilter: ['class'] }); });
 document.addEventListener('focusout', () => setTimeout(extIdle, 50));
+/* ---------- The passphrase (19 Dec 2026) ----------
+   Croix, 19 Dec 2026: "How secure is the whole setup? And what would need to be done to fortify it?" The review found that in
+   Chrome and Edge every HTML file opened from the disk shares one localStorage, so any page he opens can read tally.v1: every
+   name, grade, time setting and the private key Tests opens records with; a Full save is the same, in plain JSON. Offered "A
+   passphrase that truly encrypts Tally's storage and Full saves. You'd type it each time, and a forgotten one can't be
+   recovered", he said "Yes". vault.js is the lock (PBKDF2-SHA-256, 600,000 rounds → AES-256-GCM, deflate first). Here:
+   · with no passphrase nothing changes: tally.v1 is plain JSON, every save is written at once, nothing below waits;
+   · with one, the state is only in tally.v1.vault, locked. tally.v1 holds VAULT_NOTE, words an older Tally.html can't read as
+     JSON: it says it couldn't read the data (and downloads the note) instead of opening an empty Tally without a word, and it
+     can't touch the locked copy, which is under a key it has never heard of. What it saves in tally.v1 meanwhile is taken in
+     at the next unlock (vaultFound);
+   · the key is made from the passphrase at the lock card and kept in this tab's memory only (not extractable);
+   · save() takes its snapshot at once, then locks and writes it, one write at a time, the newest snapshot last (vaultPump);
+     leaving the page while a write is on its way asks first;
+   · a tab without the key never writes: one that sees the passphrase set or changed in another tab covers itself and asks
+     for it (vaultFollow), then takes the other tab's state in by the 14 Nov merge.
+   NOTES.md "The passphrase" has the whole of it, with every place Tally writes in the browser. */
+const VAULT_KEY = LS_KEY + '.vault';
+const VAULT_NOTE = 'Tally is locked with a passphrase in this browser. This Tally.html is older than the lock and cannot open it; nothing was lost. Download the newest Tally (mrshaffer.org, Teacher, Tally), open it and type your passphrase.';
+const VX = () => window.TallyVault;
+let vaultOn = false;   // this tab keeps Tally locked
+let vaultK = null;   // { key, salt, iter }: made from the passphrase, in this tab's memory only
+let vaultReady = false;   // this tab's state is the locked copy's (or this tab locked it): only then does it write
+let vaultBase = null;   // the state last written or taken in here, as text: the base of a merge with another tab's save
+let vaultDirty = false;   // a change made while this tab could not write (covered, or before a broken boot was mended)
+const vaultQ = { next: null, busy: false, note: null, waits: [] };   // next: the newest snapshot not yet locked; note: tally.v1 becomes VAULT_NOTE once a write lands
+let vaultSeq = 0;
+let vaultFollowing = false;   // the lock card is up because another tab set or changed the passphrase
+let vaultCardAbort = null;
+const vaultText = () => { try { return localStorage.getItem(VAULT_KEY); } catch (e) { return null; } };
+const modalShown = () => { const m = $('#modal'); return !!(m && !m.classList.contains('hidden')); };
+// The one way the state goes into this browser's storage: plain as before, or locked. Plain throws as setItem does.
+function storeState() {
+  if (vaultOn) return vaultWrite();
+  if (vaultText() != null) { vaultFollow('set'); return false; }   // another tab locked Tally a moment ago: never plain over it
+  localStorage.setItem(LS_KEY, JSON.stringify(stateForSave())); return true;
+}
+function vaultWrite() {
+  if (!vaultK || !vaultReady) { vaultDirty = true; return false; }
+  vaultQ.next = JSON.stringify(stateForSave()); vaultDirty = false; if (!vaultQ.busy) vaultPump(); return true;
+}
+async function vaultPump() {
+  vaultQ.busy = true;
+  try {
+    while (vaultQ.next != null) {
+      const text = vaultQ.next; vaultQ.next = null; const k = vaultK; if (!k || !vaultOn) break;
+      let env; try { env = JSON.stringify(await VX().lock(k, 'store', text)); } catch (e) { console.error('Tally: could not lock', e); saveFailed(e); continue; }
+      if (vaultK !== k || !vaultOn) continue;   // the passphrase changed or went while this was locking: a newer snapshot follows, or none
+      const cur = vaultText();
+      if (cur == null) { vaultDirty = true; vaultSync(); break; }   // removed or erased in another tab
+      if (!VX().fits(k, cur)) { vaultDirty = true; vaultFollow('changed'); break; }   // changed in another tab: this tab stops and asks
+      try { localStorage.setItem(VAULT_KEY, env); vaultBase = text; } catch (e) { vaultDirty = true; saveFailed(e); continue; }
+      try { const was = localStorage.getItem(LS_KEY); if (was == null || (vaultQ.note && (vaultQ.note.was === true || vaultQ.note.was === was))) localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {}
+      vaultQ.note = null;
+    }
+  } finally { vaultQ.busy = false; const w = vaultQ.waits.splice(0); w.forEach(f => f()); }
+}
+// resolves when every snapshot taken so far is written (or could not be)
+const vaultFlush = () => vaultQ.busy || vaultQ.next != null ? new Promise(r => { vaultQ.waits.push(r); if (!vaultQ.busy) vaultPump(); }) : Promise.resolve();
+// Another tab's state has come in (plain text): taken in now, or when the typing here is done (the 14 Nov 2026 merge).
+// Nothing is written back unless this tab had changes of its own, so two tabs never echo each other's saves.
+function vaultTakeIn(base, theirs, msg) {
+  extPending = extPending ? { base: extPending.base, theirs } : { base, theirs };
+  if (typingNow() || modalShown()) { toast('Another Tally tab just saved. Finish what you are typing: it is kept, and this tab takes the other tab\'s changes in when you are done.', false, 7000); return; }
+  const mine = JSON.stringify(stateForSave()) !== extPending.base || vaultDirty;
+  if (!settleExt()) return; saveCount++;
+  if (mine) { try { storeState(); } catch (e) { saveFailed(e); } } else if (vaultOn) vaultBase = JSON.stringify(stateForSave());
+  render(); if (msg) toast(msg, false, 4000);
+}
+// tally.v1.vault changed in another tab
+function vaultArrive() {
+  const t = vaultText(); if (t == null) { vaultSync(); return; }
+  if (!vaultOn) { vaultFollow('set'); return; }
+  if (vaultFollowing) return;   // the card is up: it reads the newest copy when the passphrase is typed
+  if (!vaultK || !VX().fits(vaultK, t)) { vaultFollow('changed'); return; }
+  const seq = ++vaultSeq, base = vaultBase != null ? vaultBase : JSON.stringify(stateForSave());
+  VX().unlock(vaultK, t, 'store').then(theirs => { if (seq !== vaultSeq || !vaultOn || vaultFollowing) return; vaultTakeIn(base, theirs, 'Updated with the changes made in another Tally tab.'); }, () => vaultFollow('changed'));
+}
+// the locked copy is gone: erased in another tab (start over), or the passphrase was removed there (this tab follows, unlocked)
+function vaultSync() {
+  if (vaultText() != null || wiping) return;
+  let plain = null; try { plain = localStorage.getItem(LS_KEY); } catch (e) {}
+  if (plain == null || !state) { if (!bootError) { wiping = true; extPending = null; location.reload(); } return; }
+  if (plain === VAULT_NOTE || !vaultOn) return;   // half-way through another tab's change: its next write brings the rest
+  const base = vaultBase != null ? vaultBase : JSON.stringify(stateForSave());
+  if (vaultCardAbort) vaultCardAbort();
+  vaultOn = false; vaultK = null; vaultReady = false; vaultFollowing = false; vaultQ.next = null; vaultBase = null;
+  vaultTakeIn(base, plain, null); toast('The passphrase was removed in another Tally tab: Tally is unlocked in this browser again.', false, 7000);
+}
+// Another tab set or changed the passphrase: this tab can't write any more. It covers itself and asks; the typing in an open
+// dialog stays where it is under the card, and the other tab's state comes in by the merge once the passphrase is typed.
+function vaultFollow(why) {
+  if (vaultFollowing || wiping || !state) return;
+  const base = vaultOn && vaultBase != null ? vaultBase : JSON.stringify(stateForSave());   // a plain tab writes as it goes: its state is what it last stored
+  vaultOn = true; vaultK = null; vaultReady = false; vaultFollowing = true; vaultQ.next = null;
+  if (veiled()) unveil();
+  vaultCard(why === 'set' ? 'follow-set' : 'follow-changed', vaultText).then(r => {
+    if (!r) return; vaultFollowing = false; vaultK = r.k; vaultReady = true;
+    vaultTakeIn(base, r.text, 'Unlocked. This tab has the other tab\'s changes.');
+  });
+}
+// What an older Tally.html (one that knows nothing of the passphrase) saved in tally.v1 while Tally was locked: every class it
+// has that this one doesn't is added, a class both have keeps the locked copy, every Tests key is kept, and what it saved is
+// downloaded, locked, so nothing of it is lost. Then tally.v1 holds the note again. Said in one message (R7).
+let vaultFoundT = null;
+function vaultFoundSoon() { clearTimeout(vaultFoundT); vaultFoundT = setTimeout(() => { let t = null; try { t = localStorage.getItem(LS_KEY); } catch (e) {} if (t && t !== VAULT_NOTE) vaultFound(t, true); }, 1200); }
+function vaultFound(text, live) {
+  if (!vaultOn || !vaultK || !vaultReady || vaultFollowing) return;
+  let theirs = null; try { theirs = JSON.parse(text); } catch (e) {}
+  if (!theirs || typeof theirs !== 'object' || !theirs.sections || typeof theirs.sections !== 'object') return;   // not a Tally state: left as it is
+  const mine = JSON.parse(JSON.stringify(stateForSave())); const lab = (st, k) => (st.sections[k] && typeof st.sections[k].label === 'string' && st.sections[k].label) || k;
+  const tsec = safeObj(theirs.sections), added = [], differ = [];
+  const merged = { ...safeObj(theirs), ...mine, sections: { ...mine.sections }, order: (mine.order || []).slice(), pools: { ...safeObj(theirs.pools), ...(mine.pools || {}) } };
+  for (const k of Object.keys(tsec)) { const x = tsec[k]; if (!x || typeof x !== 'object') continue;
+    if (!mine.sections[k]) { const y = { ...x }; const tp = theirs.pools && theirs.pools[y.prep];   // a class carved from the other copy's course export keeps that export's skills
+      if (y.poolSkills && tp && Array.isArray(tp.skills) && JSON.stringify(tp) !== JSON.stringify((mine.pools || {})[y.prep])) { y.skills = tp.skills; delete y.poolSkills; }
+      merged.sections[k] = y; added.push(lab(theirs, k)); }
+    else if (JSON.stringify(mine.sections[k]) !== JSON.stringify(x)) differ.push(lab(mine, k)); }
+  for (const k of [...(Array.isArray(theirs.order) ? theirs.order : []), ...Object.keys(tsec)]) if (typeof k === 'string' && merged.sections[k] && !merged.order.includes(k)) merged.order.push(k);
+  const me = mine.exam || {}, te = theirs.exam && typeof theirs.exam === 'object' ? theirs.exam : {}; const ex = merged.exam = { ...me };
+  ex.pairs = [...new Set([...(me.pairs || []), ...(Array.isArray(te.pairs) ? te.pairs : [])])]; const sk = new Set((me.sites || []).map(x => x.key));
+  ex.sites = [...(me.sites || []), ...(Array.isArray(te.sites) ? te.sites : []).filter(x => x && !sk.has(x.key))]; ex.recs = { ...safeObj(te.recs), ...(me.recs || {}) };
+  if (te.locked || me.locked) ex.locked = { ...safeObj(te.locked), ...(me.locked || {}) };
+  const newKeys = ex.pairs.length - (me.pairs || []).length;
+  const s2 = hydrate(merged); if (!s2) return;
+  const name = 'tally-found-' + stamp(new Date().toISOString()) + '.json';
+  vaultDownload({ tally: 4, full: { saved: new Date().toISOString(), classes: Array.isArray(theirs.order) ? theirs.order.length : Object.keys(tsec).length, how: 'found' }, state: theirs }, name);
+  try { adopt(s2); } catch (e) { console.error(e); return; }
+  printCache = { n: -1, v: '' }; saveCount++; vaultQ.note = { was: text }; storeState(); render();
+  setTimeout(() => toast(`An older Tally.html saved here without the passphrase${live ? ', in another tab' : ''}. ${added.length ? `${esc(added.join(', '))} ${added.length === 1 ? 'was' : 'were'} not here and ${added.length === 1 ? 'is' : 'are'} added. ` : ''}${differ.length ? `${esc(differ.join(', '))}: the copy kept here stays; import ${differ.length === 1 ? 'its' : 'their'} exports again if that Tally had newer ones. ` : ''}${newKeys > 0 ? `${plural(newKeys, 'Tests key')} added. ` : ''}Everything it saved is downloaded, locked, as ${esc(name)}.${live ? ' Close that tab.' : ''}`, true, 20000), live ? 0 : 400);
+}
+// a file locked with this tab's passphrase (a Full save, the found copy, a copy before a repair), downloaded
+function vaultDownload(cfg, name) {
+  if (!vaultK) return Promise.resolve(false); const k = vaultK;
+  return VX().lock(k, 'full', JSON.stringify(cfg)).then(env => { downloadJson({ tally: 4, full: { saved: cfg.full && cfg.full.saved || new Date().toISOString(), classes: cfg.full ? cfg.full.classes : 0, how: cfg.full ? cfg.full.how : 'manual', locked: true }, locked: env }, name); return true; }, e => { console.error(e); toast('Could not lock the save: ' + esc(e && e.message || e), true, 8000); return false; });
+}
+/* A locked Full save, opened: the passphrase in use here opens one made with it without a question; any other is asked for.
+   The file carries its salt and count, so any Tally opens it with the passphrase. → { cfg: the plain Full save, k } or null */
+async function vaultOpenFile(cfg, file) {
+  let env; try { env = VX().read(cfg.locked); } catch (e) { throw new Error('not tally'); }
+  let r = null;
+  if (vaultK && VX().fits(vaultK, env)) { try { r = { k: vaultK, text: await VX().unlock(vaultK, env, 'full') }; } catch (e) { r = null; } }
+  if (!r) r = await vaultCard('file', () => env, file && file.name);
+  if (!r) return null;
+  const c = JSON.parse(r.text); if (!c || !c.tally || !(c.full || c.board) || !c.state) throw new Error('not tally');
+  return { cfg: c, k: r.k };
+}
+// A Tally with no passphrase opened a locked Full save: what it loads is locked with the same passphrase, or it would land here in plain text
+function vaultAdoptKey(k) { vaultOn = true; vaultK = k; vaultReady = true; vaultQ.note = { was: true }; vaultLockBroken(k); }
+// a copy kept aside unlocked (tally.v1.broken, from a boot that couldn't read everything) is locked too when the passphrase is set
+async function vaultLockBroken(k) { let b = null; try { b = localStorage.getItem(LS_KEY + '.broken'); } catch (e) {} if (b == null) return;
+  if (b !== VAULT_NOTE) { try { localStorage.setItem(VAULT_KEY + '.broken', JSON.stringify(await VX().lock(k, 'broken', b))); } catch (e) { return; } }
+  try { localStorage.removeItem(LS_KEY + '.broken'); } catch (e) {} }
+async function vaultSet(pass) {
+  if (vaultOn) throw Object.assign(new Error('on'), { why: 'on' });
+  const k = await VX().makeKey(pass); const text = JSON.stringify(stateForSave()); const env = JSON.stringify(await VX().lock(k, 'store', text));
+  if (vaultOn || vaultText() != null) throw Object.assign(new Error('another tab'), { why: 'tab' });
+  let was = null; try { was = localStorage.getItem(LS_KEY); } catch (e) {}
+  try { localStorage.setItem(VAULT_KEY, env); }
+  catch (e) { try { localStorage.setItem(LS_KEY, VAULT_NOTE); localStorage.setItem(VAULT_KEY, env); } catch (e2) { try { localStorage.removeItem(VAULT_KEY); if (was != null) localStorage.setItem(LS_KEY, was); } catch (e3) {} throw e2; } }   // full: the plain copy makes room for the locked one, or comes back
+  try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {}
+  vaultOn = true; vaultK = k; vaultReady = true; vaultBase = text; await vaultLockBroken(k); save();   // save: anything changed while the key was being made
+}
+// the passphrase typed now opens the locked copy in storage (Change and Remove ask for it) → its key
+async function vaultProve(pass) { const t = vaultText(); if (!vaultOn || !vaultK || t == null) throw Object.assign(new Error('off'), { why: 'off' }); return (await VX().openWith(pass, t, 'store')).k; }
+async function vaultChange(cur, next) {
+  const old = await vaultProve(cur); const k = await VX().makeKey(next);
+  let bk = null; try { bk = localStorage.getItem(VAULT_KEY + '.broken'); } catch (e) {} let bk2 = null;
+  if (bk) { try { const e0 = VX().read(bk); bk2 = JSON.stringify(await VX().lock(k, e0.ctx, await VX().unlock(old, e0))); } catch (e) {} }
+  await vaultFlush(); const text = JSON.stringify(stateForSave()); const env = JSON.stringify(await VX().lock(k, 'store', text));
+  const t = vaultText(); if (t == null || !VX().fits(vaultK, t)) throw Object.assign(new Error('another tab'), { why: 'tab' });
+  localStorage.setItem(VAULT_KEY, env); vaultK = k; vaultBase = text; if (bk2) { try { localStorage.setItem(VAULT_KEY + '.broken', bk2); } catch (e) {} } save();
+}
+async function vaultRemove(cur) {
+  const old = await vaultProve(cur); await vaultFlush();
+  let bkPlain = null; try { const bk = localStorage.getItem(VAULT_KEY + '.broken'); if (bk) bkPlain = await VX().unlock(old, VX().read(bk)); } catch (e) {}
+  const env = vaultText(); const text = JSON.stringify(stateForSave());
+  localStorage.removeItem(VAULT_KEY);   // first, so another tab that sees the plain copy knows the passphrase went (and doesn't take it for an older Tally's)
+  try { localStorage.setItem(LS_KEY, text); } catch (e) { try { localStorage.setItem(VAULT_KEY, env); } catch (e2) {} throw e; }   // no room: the locked copy goes back
+  try { localStorage.removeItem(VAULT_KEY + '.broken'); if (bkPlain != null) localStorage.setItem(LS_KEY + '.broken', bkPlain); } catch (e) {}
+  vaultOn = false; vaultK = null; vaultReady = false; vaultBase = null; vaultQ.next = null;
+}
+// everything Tally keeps in this browser, the locked copy included (Erase on the lock card; Settings' Clear all Tally data)
+async function vaultEraseAll() {
+  wiping = true; vaultOn = false; vaultK = null; vaultQ.next = null;
+  try { [LS_KEY, LS_KEY + '.broken', VAULT_KEY, VAULT_KEY + '.broken', 'tally.exam.local'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { await xdbClear(); } catch (e) {} pinClear(); try { sessionStorage.removeItem(GB_KEY); } catch (e) {}
+}
+/* The lock card: at boot before anything is read ('boot'), when another tab set or changed the passphrase ('follow-set',
+   'follow-changed'), and for a locked Full save ('file'). Resolves { k, text } once the passphrase opens env() (read afresh at
+   each try: another tab may have changed it), or null (Cancel; or the card was taken down). A wrong passphrase is refused with
+   no hint and costs the time the key takes to make, nothing else: no count, no wait, nothing written. */
+function vaultCard(mode, env, name) {
+  return new Promise(res => {
+    const v = $('#vaultLock'); if (!v) { res(null); return; } const prev = document.activeElement; const file = mode === 'file';
+    const line = mode === 'follow-set' ? 'The passphrase was set in another Tally tab.' : mode === 'follow-changed' ? 'The passphrase was changed in another Tally tab.' : '';
+    v.innerHTML = `<form class="veilCard vaultCard" id="vaultForm" role="dialog" aria-modal="true" aria-labelledby="vaultT" autocomplete="off"><b id="vaultT">${file ? `${esc(name || 'This save')} is locked` : 'Tally is locked'}</b>${line ? `<span>${line}</span>` : ''}
+      <input id="vaultPass" class="passIn" type="password" autocomplete="off" spellcheck="false" aria-label="Passphrase" placeholder="Passphrase"><button class="pill" type="submit" id="vaultGo">${file ? 'Open the save' : 'Open Tally'}</button><small id="vaultMsg" aria-live="polite"></small>
+      ${file ? '<button class="pill pale small" type="button" id="vaultCancel">Cancel</button>' : mode === 'boot' ? `<button class="linkbtn" type="button" id="vaultErase">Erase Tally in this browser</button><div id="vaultEraseAsk" class="vaultAsk hidden"><p>Erase everything Tally keeps in this browser: the locked classes, grades, notes, time settings, Tests' key and the tests it has opened? Without the passphrase nobody can open them again. A Full save you kept still opens with its passphrase.</p><div><button class="pill danger small" type="button" id="vaultEraseYes">Erase everything</button> <button class="pill pale small" type="button" id="vaultEraseNo">Keep it</button></div></div>` : ''}</form>`;
+    const wasCovered = document.body.classList.contains('vaulted'); v.classList.remove('hidden'); document.body.classList.add('vaulted'); [...document.body.children].forEach(el => { if (el !== v && el.tagName !== 'SCRIPT') el.inert = true; });
+    const inp = $('#vaultPass'), say = t => { const m = $('#vaultMsg'); if (m) m.textContent = t; };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (file) close(null); } else if ((e.ctrlKey || e.metaKey) && /^[sokpf]$/i.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); } };
+    window.addEventListener('keydown', key, true);
+    const close = r => { window.removeEventListener('keydown', key, true); vaultCardAbort = null; v.classList.add('hidden'); v.innerHTML = '';
+      if (!wasCovered) { document.body.classList.remove('vaulted'); [...document.body.children].forEach(el => { if (el !== v) el.inert = veiled() && el.id !== 'veil'; }); }
+      try { if (prev && prev.focus && document.contains(prev)) prev.focus(); } catch (e) {} res(r); };
+    vaultCardAbort = () => close(null);
+    $('#vaultForm').onsubmit = async e => { e.preventDefault(); const p = inp.value; if (!p) { inp.focus(); return; } const go = $('#vaultGo'); go.disabled = inp.disabled = true; say('Opening…');
+      try { const t = env(); if (t == null) { if (mode === 'boot') location.reload(); else close(null); return; } close(await VX().openWith(p, t, file ? 'full' : 'store')); }
+      catch (x) { go.disabled = inp.disabled = false; inp.value = ''; inp.focus(); say(x && x.why === 'key' ? 'That is not the passphrase.' : x && x.why === 'platform' ? 'This browser cannot open a locked Tally.' : file ? 'This file cannot be read.' : 'The locked copy cannot be read.'); } };
+    const c = $('#vaultCancel'); if (c) c.onclick = () => close(null);
+    const er = $('#vaultErase'); if (er) er.onclick = () => { er.classList.add('hidden'); $('#vaultEraseAsk').classList.remove('hidden'); $('#vaultEraseNo').focus(); };
+    const no = $('#vaultEraseNo'); if (no) no.onclick = () => { $('#vaultEraseAsk').classList.add('hidden'); er.classList.remove('hidden'); inp.focus(); };
+    const yes = $('#vaultEraseYes'); if (yes) yes.onclick = async () => { yes.disabled = true; await vaultEraseAll(); location.reload(); };
+    try { inp.focus(); } catch (e) {}
+  });
+}
+// a locked Tally that could not read all of its data: the data as it was goes out locked, as a Full save (never in plain text)
+function vaultKeepRaw(name) { const st = JSON.parse(bootRaw); vaultDownload({ tally: 4, full: { saved: new Date().toISOString(), classes: Array.isArray(st.order) ? st.order.length : 0, how: 'repair' }, state: st }, name); }
+// the passphrase's own keys, and tally.v1 while Tally is locked: true when handled here, false for the plain-mode code below
+function vaultStorage(e) {
+  if (!state) { if ((e.key === VAULT_KEY && e.newValue == null) || e.key === null) location.reload(); return true; }   // at the lock card: removed or erased elsewhere, start again
+  if (e.key === VAULT_KEY) { if (e.newValue == null) vaultSync(); else vaultArrive(); return true; }
+  if (e.key === VAULT_KEY + '.broken') return true;
+  if (e.key !== LS_KEY || e.newValue == null) return false;   // tally.v1 removed: "Clear all Tally data" in another tab, as before
+  if (vaultText() == null) { if (vaultOn) { vaultSync(); return true; } return false; }   // plain, as before (or the passphrase has just gone)
+  if (!vaultOn) { vaultFollow('set'); return true; }
+  if (e.newValue !== VAULT_NOTE) vaultFoundSoon();   // an older Tally.html, open in another tab, saved in plain text
+  return true;
+}
+// leaving while a locked write is still on its way (or with changes made while this tab couldn't write) asks first
+window.addEventListener('beforeunload', e => { if (!wiping && (vaultQ.busy || vaultQ.next != null || (vaultOn && vaultDirty && state))) { e.preventDefault(); e.returnValue = ''; } });
 /* ---------- the privacy screen (Croix, 14 Nov 2026: "if I haven't used it in x amount of time it blurs the screen") ----------
    After `settings.privacy` minutes with no touch, key or mouse movement, everything is blurred and can't be used or
    read; a click or a key press brings it back (moving the mouse alone doesn't: a bumped desk mustn't uncover it).
@@ -354,6 +589,7 @@ function veil(why) {
       inp.value = ''; if (++veilTries >= 5) { veilTries = 0; veilLockUntil = Date.now() + 30000; clearInterval(veilTimer); veilTimer = setInterval(wait, 500); wait(); } else msg('That is not the PIN.'); };
     $('#veilForgot').onclick = () => $('#veilHelp').classList.toggle('hidden');
     $('#veilFile').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; let cfg = null; try { cfg = JSON.parse(await f.text()); } catch (x) {}
+      if (cfg && cfg.locked) { try { const env = VX().read(cfg.locked); cfg = vaultK && VX().fits(vaultK, env) ? JSON.parse(await VX().unlock(vaultK, env, 'full')) : null; } catch (x) { cfg = null; } }   // a locked Full save made with this passphrase proves it too (19 Dec 2026)
       if (!ownSave(cfg)) { const hm = $('#veilHelpMsg'); if (hm) hm.textContent = cfg && cfg.tally && cfg.board ? 'That is a Board save. A Full save is needed.' : 'That is not a Full save of the classes in this Tally.'; return; }   // its own line: the PIN line may be counting down a wait
       pinClear(); veilTries = 0; veilLockUntil = 0; unveil(); toast('The PIN is removed. Nothing else changed. Set a new one under Settings → Files.', false, 9000); };
     if (Date.now() < veilLockUntil) { clearInterval(veilTimer); veilTimer = setInterval(wait, 500); wait(); } else try { inp.focus(); } catch (e) {} }
@@ -376,7 +612,7 @@ setInterval(veilTick, 5000);
 { const v = $('#veil'); if (v) v.onclick = e => { if (!pinOn()) unveil(); else if (!e.target.closest('.veilCard')) { const i = $('#veilPin'); if (i && !i.disabled) i.focus(); } }; }
 // with a PIN, a reload doesn't lift the screen, and a Tally opened after the time has passed starts hidden
 setTimeout(() => { try { if (!pinOn() || !veilAllowed()) return; const n = state.settings.privacy, at = Number(localStorage.getItem(USE_KEY)); if (localStorage.getItem(VEIL_KEY) === '1' || (n && at && Date.now() - at >= n * 60000)) veil('boot'); } catch (e) {} }, 0);
-window.addEventListener('beforeunload', e => { if (storageFragile && !wiping && !state.board && unsavedWork()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (storageFragile && !wiping && state && !state.board && unsavedWork()) { e.preventDefault(); e.returnValue = ''; } });
 // Autosave, where the page keeps nothing: a Full save downloads once work has been only on this page for the chosen
 // minutes, and again when the page is hidden (another tab, the laptop closing, the Site navigating away), at most
 // every two minutes. It is a download like any other; the strip says when the last one went.
@@ -391,6 +627,7 @@ if (storageFragile) {
 // Ctrl+S makes a Full save and Ctrl+O opens one, everywhere (not on the student-facing Board).
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return; const k = e.key.toLowerCase(); if (k !== 's' && k !== 'o') return;
+  if (!state || document.body.classList.contains('vaulted')) return;   // the lock card is up (19 Dec 2026)
   if (document.body.classList.contains('lbMode') || document.body.classList.contains('showMode') || state.board) return;
   e.preventDefault(); if (k === 's') { if (state.order.length) saveFull(); else toast('Nothing to save yet.', false); } else $('#file').click();
 });
@@ -398,8 +635,13 @@ try { if (!storageFragile && navigator.storage && navigator.storage.persist) nav
 
 // state boots here, after every helper it needs is defined (a TDZ on a regex const once blanked the app on reload)
 let bootError = null; var bootRaw = '', bootLost = [];   // what could not be read: downloaded before anything can be saved over it
-try { try { bootRaw = localStorage.getItem(LS_KEY) || ''; } catch (x) {} state = load() || { settings: {}, sections: {}, order: [], active: null, pendingCfg: {}, pools: {} }; const pre = state.savedPrint ? workPrint() : null; migrate(); bootLost = loadLost.slice(); if (bootLost.length) { try { localStorage.setItem(LS_KEY + '.broken', bootRaw); } catch (x) {} } if (pre && pre === state.savedPrint) { printCache = { n: -1, v: '' }; state.savedPrint = workPrint(); } }
-catch (e) { console.error('Tally: could not load saved data', e); bootError = e; try { bootRaw = localStorage.getItem(LS_KEY) || ''; } catch (x) {} try { localStorage.setItem(LS_KEY + '.broken', bootRaw); } catch (x) {} state = { settings: {}, sections: {}, order: [], active: null, pendingCfg: {}, pools: {} }; migrate(); }
+/* R4 (19 Dec 2026): a locked Tally asks for its passphrase before anything is read; nothing of the data is in the page or in window
+   until it opens. With no passphrase this is skipped and the boot runs straight on, as it always has. */
+let vaultBootText = null; try { vaultBootText = localStorage.getItem(VAULT_KEY); } catch (e) {}
+if (vaultBootText != null) { const r = await vaultCard('boot', vaultText); vaultK = r.k; vaultOn = true; bootRaw = r.text; vaultBootText = vaultText(); try { localStorage.removeItem(VEIL_KEY); } catch (e) {} }   // the passphrase was typed: the PIN's screen doesn't ask again on top of it
+try { if (!vaultOn) { try { bootRaw = localStorage.getItem(LS_KEY) || ''; } catch (x) {} } state = (vaultOn ? load(bootRaw) : load()) || { settings: {}, sections: {}, order: [], active: null, pendingCfg: {}, pools: {} }; const pre = state.savedPrint ? workPrint() : null; migrate(); bootLost = loadLost.slice(); if (bootLost.length) { try { if (vaultOn) localStorage.setItem(VAULT_KEY + '.broken', vaultBootText); else localStorage.setItem(LS_KEY + '.broken', bootRaw); } catch (x) {} } if (pre && pre === state.savedPrint) { printCache = { n: -1, v: '' }; state.savedPrint = workPrint(); } }
+catch (e) { console.error('Tally: could not load saved data', e); bootError = e; if (vaultOn) { try { localStorage.setItem(VAULT_KEY + '.broken', vaultBootText); } catch (x) {} } else { try { bootRaw = localStorage.getItem(LS_KEY) || ''; } catch (x) {} try { localStorage.setItem(LS_KEY + '.broken', bootRaw); } catch (x) {} } state = { settings: {}, sections: {}, order: [], active: null, pendingCfg: {}, pools: {} }; migrate(); }
+if (vaultOn) { vaultReady = !bootError; vaultBase = JSON.stringify(stateForSave()); }   // a locked copy that couldn't be read is never written over: it waits for a Full save to be opened (and is kept aside under tally.v1.vault.broken)
 
 // rows: [{ display, sub, ixl, key, status:'ok'|'rosterOnly'|'ambiguous'|'ixlOnly'|'noAccount', tier:'exact'|'loose'|'alias'|'' }]
 // Matching runs in PASSES over the whole roster (exact for everyone, then loose), so a nickname never steals an exact match.
@@ -2886,12 +3128,13 @@ function matchReport(s, rosterText) {
 const stamp = iso => { const d = new Date(iso); const p2 = n => String(n).padStart(2, '0'); return `${localDay(iso)}-${p2(d.getHours())}${p2(d.getMinutes())}`; };
 function saveFull(how) {
   if (state.board) { toast('A Board save holds only the Board. Make a Full save on the computer that has your classes.', true); return; }
+  if (vaultOn && !vaultK) { toast('Type the passphrase first.', true); return; }   // covered: nothing can be locked, and nothing plain goes out
   const now = new Date().toISOString(); state.lastBackup = now; state.savedPrint = workPrint(); dirtySince = null; if (how === 'auto') lastAutoSave = Date.now();
   const st0 = stateForSave(); st0.exam = examForSave(st0.exam);   // Tests: a Full save carries every test's locked text (exams.js)
   const cfg = { tally: 4, full: { saved: now, classes: state.order.length, how: how === 'auto' ? 'auto' : 'manual' }, state: st0 };
   const name = 'tally-full-' + stamp(now) + '.json'; state.lastSaveName = name;
-  downloadJson(cfg, name); save(); render();
-  toast(how === 'auto' ? `Autosaved: ${esc(name)} is in your Downloads.` : storageFragile ? `Saved as ${esc(name)}. Next visit, open the newest save to pick up here.` : 'Full save downloaded. It holds everything, student names included, so keep it in your school Drive.', false, how === 'auto' ? 4000 : 5000);
+  if (vaultOn) vaultDownload(cfg, name); else downloadJson(cfg, name); save(); render();   // with a passphrase every Full save is locked with it (19 Dec 2026)
+  toast(how === 'auto' ? `Autosaved: ${esc(name)} is in your Downloads.` : storageFragile ? `Saved as ${esc(name)}. Next visit, open the newest save to pick up here.` : vaultOn ? 'Full save downloaded, locked with your passphrase. Keep it in your school Drive.' : 'Full save downloaded. It holds everything, student names included, so keep it in your school Drive.', false, how === 'auto' ? 4000 : 5000);
 }
 /* What a Full save would hold, as a short fingerprint, leaving out where the screen is (the open class, view switches).
    Compared with the fingerprint taken at the last Full save, it tells whether there is work a Full save doesn't have. */
@@ -2938,6 +3181,7 @@ function saveBoardFile() {
 // Any Tally file, dropped on the page or chosen through Import or Settings.
 async function loadTallyFile(file, cfg) {
   if (!cfg || !cfg.tally) throw new Error('not tally');
+  let fileK = null; if (cfg.locked) { const o = await vaultOpenFile(cfg, file); if (!o) return false; cfg = o.cfg; fileK = o.k; }   // a locked Full save (19 Dec 2026): opened with its passphrase, then as any Full save
   if (cfg.board || cfg.full) {
     const kind = cfg.board ? 'Board save' : 'Full save'; const meta = cfg.board || cfg.full || {}; const when = meta.saved ? whenText(meta.saved) : 'an unknown time';
     // never lose what is on screen: work that is in no Full save is saved first, before anything replaces it
@@ -2949,8 +3193,9 @@ async function loadTallyFile(file, cfg) {
     if (cfg.board) { s.board = cfg.board; s.settings = { ...(s.settings || {}), hideNames: true, leaderboard: true }; } else delete s.board;
     const wasHidden = !!(state.settings && state.settings.hideNames) || !state.order.length;   // a Full save opened on a hidden or empty Tally (the panel) keeps names hidden
     const keysHere = cfg.full ? examKeysNow() : null;   // Tests: a Full save never takes away a key this Tally holds (exams.js)
+    const adopting = !!(fileK && !vaultOn && cfg.full); if (adopting) vaultAdoptKey(fileK); else if (vaultOn && vaultK && cfg.full) vaultReady = true;   // a locked save locks a Tally that had no passphrase; any Full save mends a locked Tally that couldn't be read
     adopt(hydrate(s) || s); if (keysHere) examKeepKeys(keysHere); examReset(cfg.full ? cfg.full.saved || new Date().toISOString() : null); if (cfg.full) { if (wasHidden) state.settings.hideNames = true; state.lastBackup = cfg.full.saved || state.lastBackup; state.savedPrint = workPrint(); state.lastSaveName = file && file.name ? String(file.name).slice(0, 80) : state.lastSaveName; } view = { mode: 'home', unit: null }; noticesOpen = false; save(); render();   // a loaded Full save is saved work: nothing new to save yet
-    toast(cfg.board ? `Board save opened: ${plural(state.order.length, 'class')}, no names.` : `Full save from ${esc(whenText(meta.saved))} opened: ${plural(state.order.length, 'class')}.`, false, 5000);
+    toast(cfg.board ? `Board save opened: ${plural(state.order.length, 'class')}, no names.` : `Full save from ${esc(whenText(meta.saved))} opened: ${plural(state.order.length, 'class')}.${adopting ? ' It was locked, so Tally in this browser is now locked with the same passphrase.' : ''}`, false, adopting ? 9000 : 5000);
     return true;
   }
   if (state.order.length && !state.board) {
@@ -3042,6 +3287,7 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
         <p class="ghint"><b>Full save</b>: everything, names and grades included. Keep it in your school Drive. <b>Board save</b>: only what the Race and Data Lab draw, no names. A Tally that opens it shows the Board and nothing else.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pill small" id="exportFull">Full save</button><button class="pill pale small" id="exportBoard">Board save</button><button class="pill pale small" id="importCfg">Open a save</button><input type="file" id="cfgFile" class="hidden"><small id="lastBk" class="ghint" style="margin:0">${state.lastBackup ? `Last full save ${esc(ageDays(localDay(state.lastBackup)) === 0 ? 'today' : fmtDate(localDay(state.lastBackup)))}.` : 'No full save from this browser yet.'}</small></div>
         <div class="field" style="margin-top:12px"><label>Privacy screen: blur Tally when nothing has been touched for</label><div class="seg small" id="privacy">${[0, 1, 2, 5, 10, 15].map(n => `<button data-priv="${n}" class="${state.settings.privacy === n ? 'on' : ''}">${n ? n + ' min' : 'Off'}</button>`).join('')}</div><div id="pinBox" class="pinBox"></div><p style="margin-top:4px">It stays off on the Board and a student's Show page, which are made to be seen. To hide the screen at once, type "hide" in the search box.</p></div>
+        <div class="field" style="margin-top:12px"><label>Passphrase: lock Tally's data in this browser and every Full save</label><div id="vaultBox" class="pinBox"></div></div>
         <div class="field" style="margin-top:12px"><label>Autosave where the page can't keep your work (inside a Google Site)</label><div class="seg small" id="autosave">${[0, 5, 10, 15, 30].map(n => `<button data-auto="${n}" class="${state.settings.autosave === n ? 'on' : ''}">${n ? n + ' min' : 'Off'}</button>`).join('')}</div><p style="margin-top:4px">${storageFragile ? 'This page is one of them. ' : ''}A Full save downloads after that long with unsaved changes, and when you switch away from the page. Ctrl+S saves any time.</p></div>
         <h3 class="mt">Our own data (Data Lab)</h3>
         <p class="ghint">Numbers the classes collected themselves (minutes to school, letters in a first name). One list per class, no names.</p>
@@ -3103,7 +3349,7 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
     const n = state.order.length, r = state.order.filter(k => rosterState(state.sections[k]).count).length;
     const xk = state.exam && state.exam.pairs && state.exam.pairs.length;
     if (!await ask(`Clear everything Tally has saved in this browser: ${plural(n, 'class')}, ${plural(r, 'pasted roster')}, goals${xk ? ', and Tests\' key with every test it has opened' : ''}? ${xk ? 'The key is what opens your students\' test records: if no Full save of yours holds it, nobody can open those records again. ' : ''}${unsavedWork() ? 'A Full save downloads first, so you can get it back.' : 'Your last Full save still has it.'}`, 'Clear everything')) return; if (unsavedWork()) saveFull();
-    try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_KEY + '.broken'); localStorage.removeItem('tally.exam.local'); } catch (e) {} try { xdbClear(); } catch (e) {} pinClear(); try { sessionStorage.removeItem(GB_KEY); } catch (e) {} wiping = true; setTimeout(() => location.reload(), 700);   // lets the Full save finish downloading
+    try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_KEY + '.broken'); localStorage.removeItem('tally.exam.local'); localStorage.removeItem(VAULT_KEY); localStorage.removeItem(VAULT_KEY + '.broken'); } catch (e) {} vaultOn = false; vaultK = null; vaultQ.next = null; try { xdbClear(); } catch (e) {} pinClear();   // the locked copy too (19 Dec 2026) try { sessionStorage.removeItem(GB_KEY); } catch (e) {} wiping = true; setTimeout(() => location.reload(), 700);   // lets the Full save finish downloading
   };
   $('#addCustom').onclick = () => { openCustomEditor(null, s.prep); };
   document.querySelectorAll('#stabs [data-stab]').forEach(b => b.onclick = () => { settingsTab = b.dataset.stab; document.querySelectorAll('#stabs [data-stab]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }); m.querySelectorAll('section.stab').forEach(x => x.classList.toggle('on', x.dataset.stab === settingsTab)); const gw = $('#gridwrap'); if (gw) gw.scrollTop = 0; });
@@ -3141,6 +3387,31 @@ ${all ? '' : `      <section class="scope stab ${settingsTab === 'class' ? 'on' 
         pinSet(a); drawPin(false); toast(`PIN set. ${state.lastBackup ? '' : 'Make a Full save now: it is your way back in if you forget the PIN.'}`, false, 7000); });
       box.querySelectorAll('.pinIn').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const sv = $('#pinSave'); if (sv) sv.click(); } }); };
     drawPin(false); }
+  /* The passphrase (19 Dec 2026; Croix: "Yes" to "A passphrase that truly encrypts Tally's storage and Full saves. You'd type it
+     each time, and a forgotten one can't be recovered"). Set: typed twice, 12 characters or more, with Suggest (five words drawn
+     with crypto.getRandomValues, about 40 bits). Change and Remove ask for the current one. The warning is on the form itself. */
+  { const box = $('#vaultBox'); const drawVault = form => { if (!box) return; const on = vaultOn && !!vaultK;
+      const inp = (id, ph, lab) => `<input id="${id}" class="passIn" type="password" autocomplete="off" spellcheck="false" placeholder="${ph}" aria-label="${lab}">`;
+      const warn = '<p class="vaultWarn"><b>Nobody can recover a forgotten passphrase: not you, not Tally, not anyone.</b> Without it this browser\'s Tally and every Full save locked with it stay locked for good. Write it down and keep it somewhere safe.</p>';
+      box.innerHTML = form === 'set' ? `<div class="pinForm">${inp('vp1', 'Passphrase, 12 characters or more', 'New passphrase')}${inp('vp2', 'Again', 'The passphrase again')}<button class="pill small pale" id="vpSuggest">Suggest</button><button class="pill small" id="vpSave">Lock Tally</button><button class="pill small toggle" id="vpCancel">Cancel</button></div>${warn}<small id="vpMsg" aria-live="polite"></small>`
+        : form === 'change' ? `<div class="pinForm">${inp('vpCur', 'Current passphrase', 'Current passphrase')}</div><div class="pinForm">${inp('vp1', 'New passphrase, 12 characters or more', 'New passphrase')}${inp('vp2', 'Again', 'The new passphrase again')}<button class="pill small pale" id="vpSuggest">Suggest</button><button class="pill small" id="vpSave">Change it</button><button class="pill small toggle" id="vpCancel">Cancel</button></div>${warn}<small id="vpMsg" aria-live="polite"></small>`
+        : form === 'off' ? `<div class="pinForm">${inp('vpCur', 'Current passphrase', 'Current passphrase')}<button class="pill small danger" id="vpSave">Remove the passphrase</button><button class="pill small toggle" id="vpCancel">Cancel</button></div><small id="vpMsg" aria-live="polite">Tally's data in this browser is kept unlocked again. Full saves locked with it still need it.</small>`
+        : on ? `<span><b>Passphrase is on.</b> Asked each time Tally opens.</span><button class="pill small pale" id="vaultChg">Change</button><button class="pill small toggle" id="vaultOff">Remove</button>`
+        : `<span>Off.</span><button class="pill small pale" id="vaultNew">Set a passphrase</button>`;
+      const on2 = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; }; const msg = t => { const m = $('#vpMsg'); if (m) m.textContent = t; };
+      const first = () => { const f = $('#vpCur') || $('#vp1'); if (f) f.focus(); };
+      on2('vaultNew', () => { drawVault('set'); first(); }); on2('vaultChg', () => { drawVault('change'); first(); }); on2('vaultOff', () => { drawVault('off'); first(); }); on2('vpCancel', () => drawVault(false));
+      on2('vpSuggest', () => { let w = ''; try { w = VX().suggest(5); } catch (e) { msg('This browser cannot draw random words.'); return; } ['vp1', 'vp2'].forEach(id => { const i = $('#' + id); i.type = 'text'; i.value = w; }); msg('Write these five words down.'); });
+      on2('vpSave', async () => { const b = $('#vpSave'), cur = $('#vpCur') ? $('#vpCur').value : null, a = $('#vp1') ? $('#vp1').value : null, a2 = $('#vp2') ? $('#vp2').value : null;
+        if (form !== 'off') { if (VX().normPass(a).length < VX().MIN_LEN) { msg(`A passphrase is ${VX().MIN_LEN} characters or more.`); $('#vp1').focus(); return; } if (VX().normPass(a) !== VX().normPass(a2)) { msg('The two don\'t match. Type it again.'); $('#vp2').value = ''; $('#vp2').focus(); return; } }
+        if (form !== 'set' && !cur) { msg('Type the current passphrase.'); $('#vpCur').focus(); return; }
+        b.disabled = true; msg(form === 'off' ? 'Removing…' : 'Locking…');
+        try { if (form === 'set') await vaultSet(a); else if (form === 'change') await vaultChange(cur, a); else await vaultRemove(cur); }
+        catch (e) { b.disabled = false; msg(e && e.why === 'key' ? 'That is not the current passphrase.' : e && e.why === 'tab' ? 'Another Tally tab changed the passphrase a moment ago.' : e && /quota/i.test(String(e.name + e.message)) ? 'This browser\'s storage is full: nothing was changed.' : 'Nothing was changed: ' + (e && e.message || e)); if ($('#vpCur') && e && e.why === 'key') { $('#vpCur').value = ''; $('#vpCur').focus(); } return; }
+        drawVault(false); renderKeep();
+        toast(form === 'set' ? `Tally is locked with your passphrase. It is asked each time Tally opens, and every Full save is locked with it.${state.order.length ? ' Full saves you made before today are not: make a Full save now and keep that one.' : ''}` : form === 'change' ? 'Passphrase changed. Full saves made before still open with the old one.' : 'Passphrase removed. Full saves locked with it still need it.', false, 10000); });
+      box.querySelectorAll('.passIn').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const sv = $('#vpSave'); if (sv) sv.click(); } }); };
+    drawVault(false); }
   m.querySelectorAll('[data-priv]').forEach(b => b.onclick = () => { state.settings.privacy = Number(b.dataset.priv); lastUse = Date.now(); save(); m.querySelectorAll('[data-priv]').forEach(x => x.classList.toggle('on', x === b)); });
   m.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { state.settings.autosave = Number(b.dataset.auto); save(); m.querySelectorAll('[data-auto]').forEach(x => x.classList.toggle('on', x === b)); renderKeep(); });
   $('#exportBoard').onclick = () => saveBoardFile(); $('#exportLists').onclick = openClassLists; $('#exportFull').onclick = () => { saveFull(); const lb = $('#lastBk'); if (lb) lb.textContent = 'Last full save today.'; };
@@ -3370,10 +3641,12 @@ document.addEventListener('keydown', e => {
   else if (view.mode === 'tests' && (view.code || view.connect) && !(e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))) { view.code = null; view.connect = false; render(); }
   else if (view.mode === 'student' && !(e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))) profileLeave();
 });
-window.__tally = { accountPlaces(v) { ACCOUNT_PLACES = !!v; return ACCOUNT_PLACES; }, openUnits, labSeries, labDatasets, pieParts, pinOn, pinSet, pinClear, pinOK, ownSave, stateForSave, veil, unveil, veilTick, idle(ms) { lastUse = Date.now() - ms; }, printsOf, removePrint, csvToRows, sniffDelim, merge3, uniqueNames, fitCache, ixlFor, unitClosed, unitQuarterOf, unitColumnQuarters, unitsDueIn, liveQuarter, attentionGroups, fixCount, gbUnitFor, pendingCopies, owedWork, reportGaps, openQuarters, printDoc, adopt, niceName, askCategories, catGuesses, catCheck, cleanDismissed, nextTest, testDays, testUnitNums, cleanTestDates, openTestDates, testDatesOf, TEST_DATES, closedEarly, quarterDue, openSettings, gradeSummary, fastTargets, fastBucket, fastGainFloor, fastReportSection, logReport, fastBandWidths, fastScaleHtml, fastLevelFloor, printFontCss, get REPORT_CSS() { return REPORT_CSS; }, get FAST_REPORT_CSS() { return FAST_REPORT_CSS; }, poolRows, get state() { return state; }, save, workPrint, saveFull, autoTick, ask, openPrint, get storageFragile() { return storageFragile; }, ageUnsaved(ms) { unsavedFor(); dirtySince = Date.now() - ms; lastAutoSave = 0; }, retakeStatus, conferenceData, conferenceDraft, conferenceWork, conferenceChecks, conferenceTests, conferenceHtml, reportCard, testHistory, cleanTests, importFast, importFastItems, parseFastItemsPdf, pdfTextPages, mergeTests, openConference, addNote, notesOf, parseFastReport, boardFile, retakeWhy, skillKey, ixlKeyAt, matchSection, points, startedShare, nextAssessment, defaultWorkingIn, sectionWarn, attentionItems, attentionGroups, quarters, closeQuarter, reopenQuarter, qSec, openSec, aQuarter, mdToISO, currentQuarter, studentSummary, quickestPath, openProfile, openShow, gradeWith, findStudent, classStudents, snapBasis, computeGrade, gradeAll, fitCategories, applyCategories, neededOn, withNext, gradeSnapshot, gradingFor, catOf, labCorrMarkup, corrPick, ixlVsTests, ixlTestPairs, asgUnitNums, isUnitAssessment, gradeDiff, gradeOff, gradeDiffKey, gbQuestions, applyCodes, parseGradebook, regradeCourse, classAverage, pearson, openGuide, openReceipt, ageDays, ageText, overdue, totalFor, activeFor, reconcile, gbRows, get bootError() { return bootError; }, importFiles, buildRows, unitsOf, unitColumn, render, parseRosterText, ixlList, leaderboardData, snapshot, stats, labSeries, parseGradebook, fileToRows, population, eff, mergeBest, movement, assignedIdx, studentReportSection, printStudentReports, openStudentReports, openPrintMenu, staleExports, familyOf, setFamily, cleanFamily, reportsOf, markReportBack, openReturns, parseIxlQuickviewPdf, importQuickview, practiceOf, skillPractice, cleanPractice, practiceIdle, retakeOkWhy, cleanReportLog, weekOf, safeSection, fastYearNow, printFastReports, fastLineChart, fmtDate, todayISO, localDayOf, norm, testKeys, printWeekly, printFast, printClasses, printStillOwed, get reportWho() { return reportWho; }, get view() { return view; }, seatStudents, geometry, deskNumbers, importSeatingBackup, explainSeats, get seatWork() { return seatWork; } };
+window.__tally = { vault: { get on() { return vaultOn; }, get ready() { return vaultReady; }, get key() { return !!vaultK; }, get following() { return vaultFollowing; }, get pending() { return vaultQ.busy || vaultQ.next != null; }, get dirty() { return vaultDirty; }, set: vaultSet, change: vaultChange, remove: vaultRemove, flush: vaultFlush, KEY: VAULT_KEY, NOTE: VAULT_NOTE }, accountPlaces(v) { ACCOUNT_PLACES = !!v; return ACCOUNT_PLACES; }, openUnits, labSeries, labDatasets, pieParts, pinOn, pinSet, pinClear, pinOK, ownSave, stateForSave, veil, unveil, veilTick, idle(ms) { lastUse = Date.now() - ms; }, printsOf, removePrint, csvToRows, sniffDelim, merge3, uniqueNames, fitCache, ixlFor, unitClosed, unitQuarterOf, unitColumnQuarters, unitsDueIn, liveQuarter, attentionGroups, fixCount, gbUnitFor, pendingCopies, owedWork, reportGaps, openQuarters, printDoc, adopt, niceName, askCategories, catGuesses, catCheck, cleanDismissed, nextTest, testDays, testUnitNums, cleanTestDates, openTestDates, testDatesOf, TEST_DATES, closedEarly, quarterDue, openSettings, gradeSummary, fastTargets, fastBucket, fastGainFloor, fastReportSection, logReport, fastBandWidths, fastScaleHtml, fastLevelFloor, printFontCss, get REPORT_CSS() { return REPORT_CSS; }, get FAST_REPORT_CSS() { return FAST_REPORT_CSS; }, poolRows, get state() { return state; }, save, workPrint, saveFull, autoTick, ask, openPrint, get storageFragile() { return storageFragile; }, ageUnsaved(ms) { unsavedFor(); dirtySince = Date.now() - ms; lastAutoSave = 0; }, retakeStatus, conferenceData, conferenceDraft, conferenceWork, conferenceChecks, conferenceTests, conferenceHtml, reportCard, testHistory, cleanTests, importFast, importFastItems, parseFastItemsPdf, pdfTextPages, mergeTests, openConference, addNote, notesOf, parseFastReport, boardFile, retakeWhy, skillKey, ixlKeyAt, matchSection, points, startedShare, nextAssessment, defaultWorkingIn, sectionWarn, attentionItems, attentionGroups, quarters, closeQuarter, reopenQuarter, qSec, openSec, aQuarter, mdToISO, currentQuarter, studentSummary, quickestPath, openProfile, openShow, gradeWith, findStudent, classStudents, snapBasis, computeGrade, gradeAll, fitCategories, applyCategories, neededOn, withNext, gradeSnapshot, gradingFor, catOf, labCorrMarkup, corrPick, ixlVsTests, ixlTestPairs, asgUnitNums, isUnitAssessment, gradeDiff, gradeOff, gradeDiffKey, gbQuestions, applyCodes, parseGradebook, regradeCourse, classAverage, pearson, openGuide, openReceipt, ageDays, ageText, overdue, totalFor, activeFor, reconcile, gbRows, get bootError() { return bootError; }, importFiles, buildRows, unitsOf, unitColumn, render, parseRosterText, ixlList, leaderboardData, snapshot, stats, labSeries, parseGradebook, fileToRows, population, eff, mergeBest, movement, assignedIdx, studentReportSection, printStudentReports, openStudentReports, openPrintMenu, staleExports, familyOf, setFamily, cleanFamily, reportsOf, markReportBack, openReturns, parseIxlQuickviewPdf, importQuickview, practiceOf, skillPractice, cleanPractice, practiceIdle, retakeOkWhy, cleanReportLog, weekOf, safeSection, fastYearNow, printFastReports, fastLineChart, fmtDate, todayISO, localDayOf, norm, testKeys, printWeekly, printFast, printClasses, printStillOwed, get reportWho() { return reportWho; }, get view() { return view; }, seatStudents, geometry, deskNumbers, importSeatingBackup, explainSeats, get seatWork() { return seatWork; } };
 $('#toast').addEventListener('click', e => { if (e.target.closest('button')) return; $('#toast').classList.remove('show'); });
 // An older save can have a course with no "Working in" (it ran on a guess). Give it one before the first paint, and leave
 // a note on the Overview's card — a toast alone is gone in seconds and never shows when Tally reopens on the Board.
+// a locked Tally: what an older Tally.html saved in tally.v1 meanwhile comes in now, before anything else is written (R7, 19 Dec 2026)
+if (vaultOn && vaultReady) { let left = null; try { left = localStorage.getItem(LS_KEY); } catch (e) {} if (left && left !== VAULT_NOTE) vaultFound(left, false); else if (left == null) { try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {} } }
 try { const wi = bootError ? [] : defaultWorkingIn(); if (wi.length) { noteWorkingIn(wi); save(); setTimeout(() => toast(wi.map(x => `${x.prep === 'acc' ? 'Accelerated' : 'On-level'}: ${esc(wiText(x))}`).join('<br>'), false, 9000), 400); } } catch (e) { console.error('Tally: could not set Working in', e); }
 render();
 try { examLoadLocked().then(() => { if (view.mode === 'tests') render(); }); } catch (e) { console.error(e); }   // Tests: the locked texts from IndexedDB (exams.js)
@@ -3384,10 +3657,10 @@ if (foldedTwins.length && !bootError) { save(); setTimeout(() => toast(`${esc(fo
    vanish without a word, for good at the next save (review, 14 Nov 2026). Now the data as it was is downloaded
    first and the message says what is gone and what to do. */
 if (!bootError && bootLost.length) { let fileName = '';
-  if (bootRaw && bootRaw.length > 2) { try { fileName = 'tally-before-repair-' + stamp(new Date().toISOString()) + '.json'; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bootRaw], { type: 'application/json' })); a.download = fileName; a.click(); } catch (e) { fileName = ''; } }
+  if (bootRaw && bootRaw.length > 2) { try { fileName = 'tally-before-repair-' + stamp(new Date().toISOString()) + '.json'; if (vaultOn) vaultKeepRaw(fileName); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bootRaw], { type: 'application/json' })); a.download = fileName; a.click(); } } catch (e) { fileName = ''; } }
   const gbs = bootLost.filter(x => x.what === 'gradebook').map(x => x.label), cls = bootLost.filter(x => x.what === 'class').map(x => x.label);
   setTimeout(() => toast(`${gbs.length ? `Tally couldn't read the saved gradebook for ${esc(gbs.join(', '))}, so ${gbs.length === 1 ? 'that class has' : 'those classes have'} none now: import the Focus export again. ` : ''}${cls.length ? `${cls.length === 1 ? 'A saved class' : plural(cls.length, 'saved class')} (${esc(cls.join(', '))}) couldn't be read and ${cls.length === 1 ? 'was' : 'were'} left out. ` : ''}${fileName ? `The data as it was has been downloaded as ${esc(fileName)}; keep it.` : ''}`, true, 20000), 300); }
 if (bootError) { let fileName = '';
-  if (bootRaw && bootRaw.length > 2) { try { fileName = 'tally-unreadable-' + stamp(new Date().toISOString()) + '.json'; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bootRaw], { type: 'application/json' })); a.download = fileName; a.click(); } catch (e) { fileName = ''; } }
+  if (bootRaw && bootRaw.length > 2) { try { fileName = 'tally-unreadable-' + stamp(new Date().toISOString()) + '.json'; if (vaultOn) vaultKeepRaw(fileName); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bootRaw], { type: 'application/json' })); a.download = fileName; a.click(); } } catch (e) { fileName = ''; } }
   setTimeout(() => toast(`Tally couldn't read what this browser had saved, so it started empty.${fileName ? ` The unreadable data was downloaded as ${esc(fileName)}; keep it.` : ''} Open your newest Full save to carry on.`, true, 12000), 300); }
 })();

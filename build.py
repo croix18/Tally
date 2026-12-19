@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Assemble the shipped single-file pages (no external scripts):
-  Tally.html  = app.html + parser.js + vendor/seal.js + examcore.js + app.js + grades.js + charts.js + home.js + seating.js + quarters.js + students.js + conference.js + exams.js + tickets.js
+  Tally.html  = app.html + parser.js + vendor/seal.js + examcore.js + vault.js + app.js + grades.js + charts.js + home.js + seating.js + quarters.js + students.js + conference.js + exams.js + tickets.js
   Scrub.html  = scrub.src.html + parser.js
 `python3 build.py --test` also keeps the window.__tally debug handle that the
 Playwright suites use; the default build strips it."""
@@ -21,7 +21,9 @@ import hashlib, json
 sealjs = (root / 'vendor' / 'seal.js').read_text(); sealmeta = json.loads((root / 'vendor' / 'seal.json').read_text())
 assert hashlib.sha256((root / 'vendor' / 'seal.js').read_bytes()).hexdigest() == sealmeta['sha256'], 'vendor/seal.js is not the copy vendor/seal.json records: copy it again from Windmill unchanged'
 examcore = (root / 'examcore.js').read_text()
-for v in (sealjs, examcore): assert '</script' not in v.lower() and '<!--' not in v, 'a Tests script would end its <script> tag early'
+# the passphrase (19 Dec 2026): vault.js, the lock, is a script of its own too (window.TallyVault); app.js keeps the key
+vaultjs = (root / 'vault.js').read_text()
+for v in (sealjs, examcore, vaultjs): assert '</script' not in v.lower() and '<!--' not in v, 'a Tests script would end its <script> tag early'
 # conference.js carries the school form's banner and footer artwork (forms/) as data URIs, so printing needs no network
 conf = (root / 'conference.js').read_text()
 for tag, f, mime in (('CONF_TOP', 'whms-top.jpg', 'image/jpeg'), ('CONF_FOOT', 'whms-foot.png', 'image/png')):
@@ -71,12 +73,12 @@ def build(src, out, **parts):
 
 if test:   # the test build is its own file, so a test run can never leave window.__tally in the shipped pages
     # and it may also reach a stand-in for the site on this machine (tests/exam-site.js); the shipped page reaches mrshaffer.org only
-    build('app.html', 'Tally.test.html', PARSER=parser, APP=app, FONT=font, PDFJS=pdfjs, PDFJS_WORKER=pdfworker, SEAL=sealjs, EXAMCORE=examcore)
+    build('app.html', 'Tally.test.html', PARSER=parser, APP=app, FONT=font, PDFJS=pdfjs, PDFJS_WORKER=pdfworker, SEAL=sealjs, EXAMCORE=examcore, VAULT=vaultjs)
     t = (root / 'Tally.test.html').read_text(); assert t.count('connect-src https://mrshaffer.org;') == 1
     (root / 'Tally.test.html').write_text(t.replace('connect-src https://mrshaffer.org;', 'connect-src https://mrshaffer.org http://127.0.0.1:*;'))
     build('scrub.src.html', 'Scrub.test.html', PARSER=parser, FONT=font)
 else:
-    build('app.html', 'Tally.html', PARSER=parser, APP=app, FONT=font, PDFJS=pdfjs, PDFJS_WORKER=pdfworker, SEAL=sealjs, EXAMCORE=examcore)
+    build('app.html', 'Tally.html', PARSER=parser, APP=app, FONT=font, PDFJS=pdfjs, PDFJS_WORKER=pdfworker, SEAL=sealjs, EXAMCORE=examcore, VAULT=vaultjs)
     if check:
         if (root / 'index.html').read_bytes() != (root / 'Tally.html').read_bytes(): mismatch.append('index.html'); print('index.html is NOT Tally.html')
         else: print('index.html is Tally.html')

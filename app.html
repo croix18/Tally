@@ -304,6 +304,13 @@ body.veiled>*:not(#veil){filter:blur(28px) saturate(.5);pointer-events:none;user
 .veilCard{display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--white);border-radius:var(--r-l);box-shadow:var(--shadow-2);padding:28px 40px;text-align:center}.veilCard b{font-size:var(--t-xl);font-weight:var(--w-black);color:var(--navy)}.veilCard span{color:var(--ink-soft)}.veilCard .pill{margin-top:8px}.veilCard small{color:var(--ink-soft);font-size:var(--t-s)}
 /* 15 Nov 2026 audit (DAT-02): a hidden Tally prints nothing but the veil card, so a print never shows names */
 @media print{body.veiled>*:not(#veil){display:none!important}#veil{position:static;background:none}}
+/* the passphrase (19 Dec 2026): the lock card covers everything, opaque; under it nothing can be seen, clicked or printed */
+body.vaulted>*:not(#vaultLock){visibility:hidden}
+#vaultLock{position:fixed;inset:0;z-index:9500;display:grid;place-items:center;background:var(--cream)}
+.vaultCard{max-width:420px}.vaultCard #vaultMsg{min-height:1.2em;color:var(--bad);font-weight:var(--w-bold)}.vaultAsk{font-size:var(--t-s);color:var(--ink-soft)}.vaultAsk p{margin:4px 0 8px}
+.passIn{font:inherit;font-size:var(--t-m);padding:8px 10px;border:2px solid var(--grid);border-radius:var(--r-m);width:250px;max-width:100%}.passIn:focus{outline:none;border-color:var(--turq)}
+.vaultCard .passIn{width:280px;text-align:center}.vaultWarn{flex-basis:100%;margin:2px 0 0;color:var(--bad)}
+@media print{body.vaulted>*:not(#vaultLock){display:none!important}#vaultLock{position:static;background:none}}
 .pill:active,.chip:active,.tab:active,.copy:active,.ulink:active{transform:translateY(1px) scale(.97)}
 
 /* ---- the rail and the shell ---- */
@@ -951,6 +958,7 @@ body:has(#app:not(.hidden)) #btnImport{background:var(--paleturq);color:var(--te
 <div id="ask" class="hidden"></div>
 <div id="toast" aria-live="polite"></div>
 <div id="veil" class="hidden"></div>
+<div id="vaultLock" class="hidden"></div>
 
 <script>
 /*__PARSER__*/
@@ -960,6 +968,9 @@ body:has(#app:not(.hidden)) #btnImport{background:var(--paleturq);color:var(--te
 </script>
 <script>
 /*__EXAMCORE__*/
+</script>
+<script>
+/*__VAULT__*/
 </script>
 <script>
 /*__APP__*/

@@ -893,7 +893,7 @@ function sitTrailOf(id) { const T = id && sitTrail.get(id), by = new Map(); if (
    nothing, as before. What it learns: who started (their ticket is Used), kept tests, the rail's count, the finder's Watch. */
 let sitQuietTimer = null, sitQuietBusy = false, sitQuietNext = 0;
 async function sitQuiet(now) {   // now: look without waiting for the minute (never without a ticket out)
-  if (sitQuietBusy || sitBoardBusy || state.board || document.visibilityState !== 'visible' || !sitConnected() || !examCan()) return;
+  if (!state || sitQuietBusy || sitBoardBusy || state.board || document.visibilityState !== 'visible' || !sitConnected() || !examCan()) return;   // !state: a locked Tally waiting for its passphrase (19 Dec 2026)
   if (view.mode === 'tests' && view.xv === 'live') return;
   const R = sitBoardNow; const active = !!R && Date.now() - sitBoardAt < 180000 && (!!R.room || R.rows.some(sitGoing));
   if ((now !== true && (Date.now() < sitQuietNext || Date.now() - sitBoardAt < (active ? 10000 : 60000) - 500)) || !sitAwaited()) { if (!sitBoardFresh()) { sitRailBadge(); sitLiveLine(); } return; }
