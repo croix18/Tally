@@ -2957,7 +2957,7 @@ publish first: against a site without the address Tally is exactly what it was.
   worktree of the site's `main`. `shipped-build.js` 3 of 3 in the repo; `python3 build.py --check` clean.
 - **Tally's half is published**: `watch-answers` fast-forwarded into `main` and pushed, 19 Dec 2026. Against today's site it shows
   nothing new (proven above); the answers appear the day the site's half is deployed, with no new Tally needed.
-- **The site's half is NOT published.** It is `tickets-watch` of `croix18/mrshaffer-site` at 59e3391 (its `main` is 29d960b). He
+- **The site's half is NOT published.** It is `tickets-watch` of `croix18/mrshaffer-site` at b695b92 (its `main` is 29d960b). He
   was asked for his word at the end of this session. When he gives it: see "Open items".
 
 ### Not done / unsure
@@ -2982,7 +2982,8 @@ primary once the end date has passed). Tick the IXL units that were that quarter
 ## Open items
 
 - **Watch's answers: the site's half waits for Croix's word** (19 Dec 2026). Branch `tickets-watch` of `croix18/mrshaffer-site`
-  (59e3391; `sit.js` `watch()`, the contract, the notes, 1,472 + 50 checks). The site's `main` deploys itself on every push, so
+  (b695b92, its code as of 59e3391; `sit.js` `watch()`, the contract, the notes, 1,472 + 50 checks; the whole site test gives
+  the same result on the branch as on the site's `main`, its SIT_NOTES.md has the run). The site's `main` deploys itself on every push, so
   on his yes, and never while a test is open: fast-forward the site's `main` to the branch and push. Then
   `https://mrshaffer.org/api/tally/watch?id=0123456789abcdef` answers 401 `pass` (404 `off` with the engine off) where today it
   answers 404 `no route`. Tally needs nothing: its half is on `main` and starts showing the answers by itself.
