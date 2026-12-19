@@ -21,7 +21,7 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   await B.click(`[data-k="${sec}"]`).catch(() => {}); await B.waitForTimeout(300); await more(B, '#btnSettings'); await B.waitForTimeout(300); await B.click('#stabs [data-stab="class"]').catch(() => {}); await B.waitForTimeout(100);
   const roster0 = await B.evaluate(() => document.querySelector('#roster').value); await B.fill('#roster', roster0 + '\nZephyrine, Ottoline');
   // A sets the passphrase
-  await A.evaluate(p => window.__tally.vault.set(p), PASS); await A.evaluate(() => window.__tally.vault.flush()); await B.waitForTimeout(800);
+  await A.evaluate(p => window.__tally.vault.set(p, 'all'), PASS); await A.evaluate(() => window.__tally.vault.flush()); await B.waitForTimeout(800);
   const NOTE = await A.evaluate(() => window.__tally.vault.NOTE);
   const bs = await B.evaluate(() => ({ on: window.__tally.vault.on, key: window.__tally.vault.key, text: document.querySelector('#vaultLock').innerText, roster: document.querySelector('#roster').value }));
   check(await covered(B) && bs.on && !bs.key && /The passphrase was set in another Tally tab/.test(bs.text), 'BREAK-IN 4: the other tab covers itself and asks: "' + bs.text.replace(/\s+/g, ' ') + '"');
@@ -67,7 +67,7 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   await B.evaluate(() => { window.__tally.state.settings.teacherName = 'Plain again'; window.__tally.save(); }); await A.waitForTimeout(500);
   check((await A.evaluate(() => window.__tally.state.settings.teacherName)) === 'Plain again' && JSON.parse((await ls(A))['tally.v1']).settings.teacherName === 'Plain again', 'plain tabs merge as before');
   // Clear all in one tab: the other (holding the key) starts over empty
-  await A.evaluate(p => window.__tally.vault.set(p), PASS); await A.evaluate(() => window.__tally.vault.flush()); await B.waitForTimeout(800); await unlock(B, PASS);
+  await A.evaluate(p => window.__tally.vault.set(p, 'all'), PASS); await A.evaluate(() => window.__tally.vault.flush()); await B.waitForTimeout(800); await unlock(B, PASS);
   check(!(await covered(B)) && await B.evaluate(() => window.__tally.vault.key), 'set again; B follows and holds the key');
   await B.evaluate(() => { window.__mark = 1; });
   await more(A, '#btnSettings'); await A.waitForTimeout(300); await seeTab(A, '#wipe'); await A.click('#wipe'); await B.waitForTimeout(2500);
@@ -82,7 +82,7 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   const mk = await T.evaluate(async () => { const T = window.__tally, A = window.__all, S = window.ExamSeal; const sec = T.state.order[0], s = T.state.sections[sec]; A.sitSetMult(sec, s.students[3], 150);
     const kp = await S.makeTallyKey(); T.state.exam.pairs.push(JSON.stringify({ priv: kp.priv, pub: kp.pub, made: new Date().toISOString() })); const pk = await S.makeTallyKey(); T.save();
     return { names: s.students.slice(0, 6), d: kp.priv.d, t: s.students[3], n: T.state.order.length, pairs: JSON.stringify(T.state.exam.pairs), planted: JSON.stringify({ priv: pk.priv, pub: pk.pub, made: '2026-12-19T12:00:00.000Z' }), pd: pk.priv.d }; });
-  await T.evaluate(p => window.__tally.vault.set(p), PASS); await T.evaluate(() => window.__tally.vault.flush());
+  await T.evaluate(p => window.__tally.vault.set(p, 'all'), PASS); await T.evaluate(() => window.__tally.vault.flush());
   const dir = path.join(tmp, 'elsewhere2', 'x'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'other.html'), '<!doctype html><meta charset="utf-8"><title>other</title>');
   const Q = await ctx3.newPage(); await Q.goto('file://' + path.join(dir, 'other.html'));
   const SITE = 'S'.repeat(87), CODE = 'K7QF2M9DX4TB';

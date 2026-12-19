@@ -62,7 +62,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.click('#btnSettings'); await p.waitForTimeout(500);
   const tab = await p.evaluate(() => { const s = document.querySelector('#vaultBox') && document.querySelector('#vaultBox').closest('section.stab'); return s && s.dataset.stab; });
   await p.click(`#stabs [data-stab="${tab}"]`); await p.waitForTimeout(300);
-  await p.click('#vaultNew'); await p.waitForTimeout(200); await p.fill('#vp1', PASS); await p.fill('#vp2', PASS); await p.click('#vpSave');
+  await p.click('#vaultNew'); await p.waitForTimeout(200); await p.click('#vpMode [data-mode="all"]'); await p.waitForTimeout(100); await p.fill('#vp1', PASS); await p.fill('#vp2', PASS); await p.click('#vpSave');
   await p.waitForFunction(() => localStorage.getItem('tally.v1.vault') && !/^\s*\{/.test(localStorage.getItem('tally.v1') || ''), null, { timeout: 30000 }); await p.waitForTimeout(1000);
   // ---- at rest
   let d = await dump(); check(leaks(d).length === 0, 'the passphrase set in Settings: a page in another folder reads no name, no key and no state (' + (leaks(d).join(', ') || 'nothing') + '; it sees ' + Object.keys(JSON.parse(d).ls).join(', ') + ')');

@@ -6,7 +6,7 @@
    under Node.
 
    An envelope (JSON; this key order, so the parameters are in its first few hundred characters):
-     { vault: 1, ctx: 'store' | 'full' | 'found' | 'broken' | 'say',
+     { vault: 1, ctx: 'store' | 'full' | 'found' | 'broken' | 'say' | 'check',
        kdf: { alg: 'PBKDF2-SHA-256', iter: 600000, salt: base64 of 16 random bytes },
        enc: { alg: 'AES-256-GCM', iv: base64 of 12 random bytes, fresh for every lock },
        zip: 'deflate-raw', ct: base64 of AES-GCM(deflate-raw(UTF-8 text)) }
@@ -26,7 +26,7 @@
 'use strict';
 var G = typeof globalThis !== 'undefined' ? globalThis : root;
 var V = 1, ITER = 600000, ITER_MIN = 100000, ITER_MAX = 5000000, SALT_N = 16, IV_N = 12, MIN_LEN = 12;
-var CTX = ['store', 'full', 'found', 'broken', 'say'];   // say: a tab's note before it changes, removes or erases the passphrase (app.js, F1)
+var CTX = ['store', 'full', 'found', 'broken', 'say', 'check'];   // say: a tab's note before it changes, removes or erases the passphrase (app.js, F1); check: Full saves only's proof that a typed passphrase is the one in use
 function fail(why, msg) { var e = new Error(msg); e.why = why; return e; }
 function C() { var c = G.crypto; if (!c || !c.subtle || !G.CompressionStream) throw fail('platform', 'This browser cannot lock Tally (no Web Crypto).'); return c; }
 function rand(n) { var b = new Uint8Array(n); C().getRandomValues(b); return b; }

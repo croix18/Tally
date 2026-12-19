@@ -26,7 +26,7 @@ const PASS = 'heron maple tundra puffin cobalt', PREV = '444fbdf';
   await N.fill('#rpText', fs.readFileSync('fixtures/focus_roster_scrubbed.txt', 'utf8')); await N.click('#rpSave'); await N.waitForTimeout(300);
   const made = await N.evaluate(async () => { const T = window.__tally, A = window.__all; const sec = T.state.order[0], s = T.state.sections[sec]; A.sitSetMult(sec, s.students[1], 200); const kp = await window.ExamSeal.makeTallyKey(); T.state.exam.pairs.push(JSON.stringify({ priv: kp.priv, pub: kp.pub, made: new Date().toISOString() })); T.save();
     return { sec, label: s.label, names: s.students.slice(0, 6), pairs: JSON.stringify(T.state.exam.pairs), d: kp.priv.d, n1: s.students[1] }; });
-  await N.evaluate(p => window.__tally.vault.set(p), PASS); await N.evaluate(() => window.__tally.vault.flush());
+  await N.evaluate(p => window.__tally.vault.set(p, 'all'), PASS); await N.evaluate(() => window.__tally.vault.flush());
   const [fdl] = await Promise.all([N.waitForEvent('download'), N.evaluate(() => window.__tally.saveFull())]); const LOCKED = path.join(tmp, 'tally-full-locked.json'); await fdl.saveAs(LOCKED);
   const NOTE = await N.evaluate(() => window.__tally.vault.NOTE); const V0 = (await ls(N))['tally.v1.vault']; await N.close(); downloads.length = 0;
   const bad = t => made.names.filter(n => t.includes(n)).concat(t.includes(made.d) ? ['private key'] : []);

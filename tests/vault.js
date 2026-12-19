@@ -33,7 +33,7 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   await settings(p);
   check(/Off\./.test(await p.textContent('#vaultBox')) && await p.locator('#vaultNew').count() === 1, 'Settings › Files: the passphrase is beside the PIN, Off, with Set a passphrase');
   // ---- R2: setting it
-  await p.click('#vaultNew'); await p.waitForTimeout(150);
+  await p.click('#vaultNew'); await p.waitForTimeout(150); await p.click('#vpMode [data-mode="all"]'); await p.waitForTimeout(100);   // this suite: the strict mode (Full saves and this browser)
   const warn = await p.textContent('#vaultBox .vaultWarn');
   check(/Nobody can recover a forgotten passphrase: not you, not Tally, not anyone\./.test(warn) && await p.isVisible('#vaultBox .vaultWarn'), 'the form says plainly, beside the button, that a forgotten passphrase can\'t be recovered by anyone: "' + warn.trim().slice(0, 70) + '…"');
   await p.fill('#vp1', 'too short'); await p.fill('#vp2', 'too short'); await p.click('#vpSave'); await p.waitForTimeout(150);
@@ -42,9 +42,10 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   check(/don't match/.test(await p.textContent('#vpMsg')) && !(await p.evaluate(() => localStorage.getItem('tally.v1.vault'))), 'typed twice, and the two must match');
   await p.click('#vpSuggest'); await p.waitForTimeout(100);
   const sug = await p.evaluate(() => [document.querySelector('#vp1').value, document.querySelector('#vp2').value, document.querySelector('#vp1').type]);
-  check(sug[0] === sug[1] && sug[0].split(' ').length === 5 && sug[2] === 'text' && /Write these five words down/.test(await p.textContent('#vpMsg')), 'Suggest fills both with five random words, shown so they can be written down: "' + sug[0] + '"');
+  check(sug[0] === sug[1] && sug[0].split(' ').length === 6 && sug[2] === 'text' && /Six words/.test(await p.textContent('#vpMsg')), 'Suggest fills both with six random words, shown so they can be written down: "' + sug[0] + '"');
   await p.fill('#vp1', PASS); await p.fill('#vp2', PASS); await p.click('#vpSave');
   await p.waitForFunction(() => window.__tally.vault.on && !window.__tally.vault.pending, null, { timeout: 15000 }); await p.waitForTimeout(300);
+  await p.click('#vpDone'); await p.waitForTimeout(100);   // the sheet's offer (vault-saves.js checks it)
   check(/Passphrase is on\./.test(await p.textContent('#vaultBox')) && /locked with your passphrase/.test(await p.textContent('#toast')), 'set: the box says it is on, and a message says what it locks: ' + (await p.textContent('#toast')).slice(0, 90));
   // ---- R3: nothing readable at rest
   const at = await ls(p); const NOTE = await p.evaluate(() => window.__tally.vault.NOTE);
@@ -141,7 +142,7 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   await p.fill('#vpCur', PASS2); await p.fill('#vp1', PASS2); await p.fill('#vp2', PASS2); await p.click('#vpSave'); await p.waitForTimeout(1500);
   check(/not the current passphrase/.test(await p.textContent('#vpMsg')), 'Change needs the current passphrase: a wrong one is refused');
   const salt0 = JSON.parse(await p.evaluate(() => localStorage.getItem('tally.v1.vault'))).kdf.salt;
-  await p.fill('#vpCur', PASS); await p.fill('#vp1', PASS2); await p.fill('#vp2', PASS2); await p.click('#vpSave'); await p.waitForFunction(() => /Passphrase is on/.test(document.querySelector('#vaultBox').textContent), null, { timeout: 15000 });
+  await p.fill('#vpCur', PASS); await p.fill('#vp1', PASS2); await p.fill('#vp2', PASS2); await p.click('#vpSave'); await p.waitForFunction(() => /Print the passphrase sheet/.test(document.querySelector('#vaultBox').textContent), null, { timeout: 15000 }); await p.click('#vpDone'); await p.waitForTimeout(100);
   await p.evaluate(() => window.__tally.vault.flush()); const salt1 = JSON.parse(await p.evaluate(() => localStorage.getItem('tally.v1.vault'))).kdf.salt;
   check(salt1 !== salt0 && /Passphrase changed/.test(await p.textContent('#toast')), 'Change: a new salt and key, said');
   await p.reload(); await p.waitForTimeout(500); await unlock(p, PASS); check(/not the passphrase/.test(await p.textContent('#vaultMsg')), 'after a change the old passphrase no longer opens it…');
@@ -153,20 +154,20 @@ const PASS = 'heron maple tundra puffin cobalt', PASS2 = 'lagoon walrus ember fi
   const rm = await ls(p); check(!rm['tally.v1.vault'] && !rm['tally.v1.vault.broken'] && JSON.parse(rm['tally.v1']).sections && !(await p.evaluate(() => window.__tally.vault.on)), 'BREAK-IN 7: removed: tally.v1 is the plain state again, the locked copy is gone');
   await p.reload(); await p.waitForTimeout(600); check(await p.isHidden('#vaultLock') && (await p.evaluate(() => window.__tally.state.order.length)) === made.classes && (await p.evaluate(() => typeof window.__tally.state.order)) === 'object', '…and Tally opens with no question, everything there');
   // Erase from Settings removes the locked copy
-  await p.evaluate(() => window.__tally.vault.set('heron maple tundra puffin cobalt')); await p.evaluate(() => window.__tally.vault.flush());
+  await p.evaluate(() => window.__tally.vault.set('heron maple tundra puffin cobalt', 'all')); await p.evaluate(() => window.__tally.vault.flush());
   await settings(p); await p.click('#wipe'); await p.waitForTimeout(1500);
   const wiped = await ls(p); check(!Object.keys(wiped).some(k => /^tally\.v1/.test(k) && k !== 'tally.v1.vault.say') && (!wiped['tally.v1.vault.say'] || JSON.parse(wiped['tally.v1.vault.say']).ctx === 'say'), 'Clear all Tally data removes the locked copy too (only its say-note stays, a locked note that it was erased): ' + (Object.keys(wiped).join(', ') || 'nothing left'));
   await p.waitForTimeout(1000); const aw = await p.evaluate(() => ({ lock: !document.querySelector('#vaultLock').classList.contains('hidden'), n: window.__tally ? window.__tally.state.order.length : -1, keys: Object.keys(localStorage) }));
   check(!aw.lock && aw.n === 0, '…and Tally starts empty, with no lock ' + JSON.stringify(aw));
   // Erase from the lock card
-  await p.evaluate(() => window.__tally.vault.set('heron maple tundra puffin cobalt')); await p.evaluate(() => window.__tally.vault.flush()); await p.reload(); await p.waitForTimeout(500);
+  await p.evaluate(() => window.__tally.vault.set('heron maple tundra puffin cobalt', 'all')); await p.evaluate(() => window.__tally.vault.flush()); await p.reload(); await p.waitForTimeout(500);
   await p.click('#vaultErase'); await p.waitForTimeout(100); const ask = await p.textContent('#vaultEraseAsk');
   check(/Erase everything Tally keeps in this browser/.test(ask) && /Without the passphrase nobody can open them again/.test(ask), 'the lock card can erase this browser\'s Tally, asked once, plainly: "' + ask.trim().slice(0, 80) + '…"');
   await p.click('#vaultEraseNo'); await p.waitForTimeout(100); check(await p.isHidden('#vaultEraseAsk') && !!(await p.evaluate(() => localStorage.getItem('tally.v1.vault'))), 'Keep it: nothing erased');
   await p.click('#vaultErase'); await p.click('#vaultEraseYes'); await p.waitForTimeout(1500);
   check(await p.isHidden('#vaultLock') && !(await p.evaluate(() => Object.keys(localStorage).some(k => /^tally\.v1/.test(k)) && localStorage.getItem('tally.v1') !== null)), 'Erase everything: the locked copy is gone and Tally starts empty, unlocked');
   // a locked copy that opens but can't be read: nothing is written over it until a Full save is opened
-  await p.evaluate(() => window.__tally.vault.set('heron maple tundra puffin cobalt')); await p.evaluate(() => window.__tally.vault.flush());
+  await p.evaluate(() => window.__tally.vault.set('heron maple tundra puffin cobalt', 'all')); await p.evaluate(() => window.__tally.vault.flush());
   const junk = await p.evaluate(async pass => { const e = JSON.parse(localStorage.getItem('tally.v1.vault')); const k = await window.TallyVault.makeKey(pass, e.kdf.salt, e.kdf.iter); const t = JSON.stringify(await window.TallyVault.lock(k, 'store', 'null')); localStorage.setItem('tally.v1.vault', t); return t; }, PASS);
   downloadsSeen = 0; p.on('download', () => downloadsSeen++); await p.reload(); await p.waitForTimeout(400); await unlock(p, PASS); await p.waitForTimeout(500);
   const br = await p.evaluate(async () => { const T = window.__tally; T.state.settings.teacherName = 'Should not be written'; const r = T.save(); await T.vault.flush(); return { r, ready: T.vault.ready, toast: document.querySelector('#toast').textContent, kept: localStorage.getItem('tally.v1.vault.broken') }; });
