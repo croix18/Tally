@@ -3093,6 +3093,7 @@ branch for you to approve before anything is published?"* He answered: *"Yes"*. 
 | localStorage `tally.pin`, `tally.veil`, `tally.use` | the PIN's salt and hash, "hidden", the last-use time | no student data: left (the PIN is unchanged, R10) |
 | sessionStorage `tally.v1.gradebooks` | gradebooks of one old build | only read once and removed, never written: left |
 | IndexedDB `tally-tests` / `locked` | test code → the site's sealed text | sealed by `seal.js` to Tally's public key (ECDH P-256 → AES-256-GCM); opening needs the private key, which is now only in the locked state. The codes are random record names. Left; break-in 1 reads it and finds no name |
+| IndexedDB `tally-keys` / `k` (new, Full saves only) | the kept key(s): non-extractable `CryptoKey`s, their salts and counts, a check envelope | only in Full saves only; deleted when the strict mode is set, by Turn off, Remove, Clear all and the lock card's Erase. No passphrase, no key bytes |
 | Windmill room, Deckhand hand-off | — | no browser storage in Tally's sources (the room's part is in the state; Class lists for Deckhand is a download). Nothing to cover |
 | downloads | Full save, autosave, `tally-found-`, and with a passphrase `tally-before-repair-` / `tally-unreadable-` | locked with the passphrase. **Not locked:** the Board save (no names, for the panel, unchanged), the Race / Data Lab pages (no names), printed pages, and **Class lists** (names, a download for Deckhand he asked for: an export, not a save) |
 
@@ -3287,6 +3288,9 @@ drops the passphrase and the frame; the frame also goes after printing, or after
 - The sheet's typeface is Courier (Tally embeds only DM Sans, where l and I look alike), with the read-as line for ambiguous
   characters; suggested passphrases are lowercase words, so the line usually just says so.
 - A Full save made in the old build over a saves-only Tally is not locked: the old build knows nothing of the lock (said below).
+- Where the browser refuses storage (a sandboxed frame, the old Google Sites path) Tally doesn't look for the key database at all
+  (Chrome leaves an unhandled rejection there; `saving.js` caught it): a key from a locked save opened there is kept for that page
+  only, so its Full saves are still locked while it is open.
 
 **Limits of Full saves only, plainly**: it does not protect the browser's storage: another file opened from the disk reads every
 name in `tally.v1` (tested, on record). It locks the files that leave the computer. Something that can rewrite that storage AND
@@ -3306,7 +3310,14 @@ turns neither tab plain; the other tab follows on the note); 7 a strict save loc
 build of 444fbdf over it (opens the plain state; drops the mark; the new build puts it back and says so); Clear all deletes the
 key database. The other vault suites now choose the strict mode where they set a passphrase (and press Done on the sheet).
 
-SUITE_RUNS_SAVES
+**Suite runs (19 Dec 2026, evening; `node tests/run.js …`)**: 22 suites (vault-core, vault, vault-tabs, vault-old, vault-saves,
+vault-shipped, saving, board-file, privacy-screen, settings, plain, style-contract, shipped-build, reminders-lab-guide, sit-privacy,
+migration-and-history, audit-oct22, audit-oct24, review-nov14, hardening, exam-storage, round6): 625 passed, 2 failed. The two were
+in `vault.js`: the box had come to say "That is not the passphrase." where Change and Remove had said "…the current passphrase.";
+the words are back. After that: vault ×6, settings, plain: all pass (vault-core 32, vault 54, vault-tabs 46, vault-old 16,
+vault-saves 51, vault-shipped 28, settings 38, plain 63), and shipped-build 3 after the commit. Earlier on the way, `saving.js`
+failed once ("no errors": an unhandled rejection in its sandboxed frame, from asking Chrome for the IndexedDB list there; fixed,
+32/32).
 
 ### Not done / unsure
 - **What the passphrase does NOT do.** It keeps the data secret; it cannot keep it from being destroyed or rolled back. Another

@@ -130,7 +130,7 @@ window.dropKeys = () => new Promise(r => { const q = indexedDB.deleteDatabase('t
   await q.evaluate(t => { localStorage.removeItem('tally.v1.vault'); localStorage.setItem('tally.v1', t); }, plantedState); await p2.waitForTimeout(2000);
   check(await p2.evaluate(() => window.__tally.vault.on && !window.__tally.state.sections['period-9']) && (await p.evaluate(() => window.__tally.vault.on)), '6: a planted plain state with no note turns neither tab plain');
   await settings(p); await p.click('#vaultToSaves'); await p.fill('#vpCur', PASS); await p.click('#vpSave'); await p.waitForTimeout(1500);
-  check(/not the passphrase/.test(await p.textContent('#vpMsg')) && (await p.evaluate(() => window.__tally.vault.mode)) === 'all', '6: leaving the strict mode needs the current passphrase: a wrong one changes nothing');
+  check(/not the current passphrase/.test(await p.textContent('#vpMsg')) && (await p.evaluate(() => window.__tally.vault.mode)) === 'all', '6: leaving the strict mode needs the current passphrase: a wrong one changes nothing');
   await p.fill('#vpCur', PASS2); await p.click('#vpSave'); await p.waitForFunction(() => window.__tally.vault.mode === 'saves', null, { timeout: 15000 }); await p2.waitForTimeout(2500);
   const s2 = await p2.evaluate(() => ({ on: window.__tally.vault.on, mode: window.__tally.vault.mode, key: window.__tally.vault.savesKey, n: window.__tally.state.order.length, toast: document.querySelector('#toast').textContent }));
   check(!s2.on && s2.mode === 'saves' && s2.key && s2.n === made.n && /lock Full saves only/.test(s2.toast), '6: the other tab follows on the note: Full saves only, its classes intact: "' + s2.toast.slice(0, 90) + '"');
