@@ -533,6 +533,7 @@ function xtStatusHtml() {
 }
 function renderTests(s) {
   const X = examS();
+  if (view.hub && view.xv !== 'tickets' && view.xv !== 'live') view.xv = 'tickets';
   if (view.xv === 'tickets' && !view.code) { view.connect = false; return renderTickets(s); }   // Tickets and Live (tickets.js, 12 Dec 2026)
   if (view.xv === 'live' && !view.code) { view.connect = false; return renderLive(s); }
   sitBoardStop(); if (sitConnected()) sitRecords(false);   // finished ticket tests come in while Tests is open (at most once a minute)
@@ -659,6 +660,7 @@ function xtStoreLine() {
 }
 function testsBarHtml(s) {
   if (view.code) { const h = examHeld(view.code); const u = h && h.e.sum; return `<div class="crumb"><button id="xtBack">‹ Tests</button><h2>${u ? esc(EX().testName(u.course, u.unit, u.scope, u.scopeName, u.kind)) : 'Tests'}</h2></div>`; }
+  if (view.hub) { const n = view.xv === 'tickets' ? sitUnprinted().length : 0; return `<div class="spacer"></div>${n ? `<button class="pill toggle" id="skPrintNew" title="Every ticket not printed yet, every class, on one sheet">Print ${n} not printed</button>` : ''}${view.xv === 'tickets' ? '<button class="pill" id="skMake">Make tickets</button>' : ''}`; }   // the rail's Tests (tickets.js, 18 Dec 2026)
   if (view.xv === 'tickets') return `<div class="spacer"></div><button class="pill toggle" id="skPrintCls" title="Every ticket of this class not used yet">Print the class</button><button class="pill" id="skMake">Make tickets</button>`;
   if (view.xv === 'live') return `<span class="meta">The room on the site, with names</span>`;
   if (!examPairs().length || view.connect) return `<span class="meta">Tests taken on the website, opened with Tally's own key</span>`;

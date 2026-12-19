@@ -156,7 +156,13 @@ const SHOTS = process.env.SHOTS || tmp;
     await rp.close(); }
   check(JSON.stringify(Object.keys(X0.tickets).sort()) === JSON.stringify(Object.keys((await T.sit()).tickets).sort()), 'printing the report made no ticket');
   const before = Object.keys((await T.sit()).tickets);
-  await p.click('#skGo'); await T.idle(2500);
+  await p.click('#skGo'); await T.idle(500);
+  // the stop (18 Dec 2026): three of the four ticked are an override, a second retake, or both; nothing is made until he says which
+  { const halt = (await T.text('.skHalt')).replace(/\s+/g, ' '), sh = async x => A(n => window.__all.shown(n), x.n);
+    check(JSON.stringify(Object.keys((await T.sit()).tickets).sort()) === JSON.stringify(before.slice().sort()) && /3 of 4 are not clear to retake/.test(halt), 'Make stops: 3 of the 4 ticked are not clear to retake, and nothing is made yet');
+    check(halt.includes(await sh(f4[0]) + ' ' + why.get(f4[0].n)) && halt.includes(await sh(c4[6]) + ' retook') && halt.includes(await sh(f4[1]) + ' ' + why.get(f4[1].n) + ' · retook · 65%') && !halt.includes(await sh(c4[5])), 'the stop names each with the reason: not cleared (and why), retook, or both; the cleared one is not on it');
+    check(/Only the 1 cleared/.test(await T.text('#skHaltOk')) && /All 4 anyway/.test(await T.text('#skHaltAll')) && /IXL of .* · Focus of /.test(await T.text('.skAsOf')), 'and offers Only the 1 cleared, All 4 anyway, or Back, with the day the IXL and Focus numbers are from'); }
+  await p.click('#skHaltAll'); await T.idle(2500);
   let X = await T.sit(); const made = Object.values(X.tickets).filter(t => !before.includes(t.tid)); const madeOf = x => made.find(t => t.student.n === x.n);
   check(made.length === ticked.length && made.every(t => t.kind === 'retake' && t.course === 'm7' && t.unit === 9 && !t.scope && !t.parts) && JSON.stringify(made.map(t => t.student.n).sort()) === JSON.stringify(ticked.map(x => x.n).sort()), 'a retake ticket each for exactly the ticked students: Unit 9, kind retake');
   check(made.every(t => t.state === 'sent' && /^[45]-\d\d$/.test(t.tag) && t.mult === 100), 'sent to the site, each with a tag as now and the student\'s time setting');
@@ -213,7 +219,9 @@ const SHOTS = process.env.SHOTS || tmp;
   check(band.length === 2 && band.includes(c4[2].n) && band.includes(c4[4].n), 'at 70%: ticked, the cleared ones with no ticket who have not retaken it (the one left unticked last time, the one in the 60-70% band): ' + band.join(', '));
   await tick(c4[5].n); stu = (await rowsNow()).filter(r => r.n);
   check(JSON.stringify(rowOf(c4[5].n).chips) === '["Second retake"]', 'ticked: Second retake (cleared: no override)');
-  const before2 = Object.keys((await T.sit()).tickets); await p.click('#skGo'); await T.idle(2000); X = await T.sit(); const made2 = Object.values(X.tickets).filter(t => !before2.includes(t.tid));
+  const before2 = Object.keys((await T.sit()).tickets); await p.click('#skGo'); await T.idle(500);
+  check(/1 of 3 is not clear to retake/.test((await T.text('.skHalt')).replace(/\s+/g, ' ')) && /retook · 75%/.test(await T.text('.skHaltList')) && /Only the 2 cleared/.test(await T.text('#skHaltOk')) && /All 3 anyway/.test(await T.text('#skHaltAll')), 'the stop again: 1 of 3 is not clear (a second retake, 75%); Only the 2 cleared, or All 3 anyway');
+  await p.click('#skHaltAll'); await T.idle(2000); X = await T.sit(); const made2 = Object.values(X.tickets).filter(t => !before2.includes(t.tid));
   const m5 = made2.find(t => t.student.n === c4[5].n);
   check(made2.length === 3 && m5 && made2.some(t => t.student.n === c4[2].n) && made2.some(t => t.student.n === c4[4].n), 'one press: a ticket each for the three ticked, none for anyone holding one');
   check(m5 && logs(m5).sr.length === 1 && logs(m5).sr[0][1] === 'Second retake: already retook the Unit 9 test (75%)' && !logs(m5).ov.length && !logs(made2.find(t => t.student.n === c4[2].n)).sr.length, 'its log says "second retake" once, with the retake\'s score: "' + (m5 ? logs(m5).sr.map(e => e[1]).join(' / ') : '') + '"');

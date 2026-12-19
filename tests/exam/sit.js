@@ -14,7 +14,7 @@
    And for the suites (/__ctl/sit/…): finish {…, ended, unreached, foreign (the record named by a later sitting's ticket)} ·
    prove · off {off} (the engine off: 404 {error: 'off'}) · late {minutes} (the newest record's
    finish moved back, as one locked minutes after it finished) · room {per, label, base} · start {tid} · finish {tid, points, of, keep, ended} ·
-   keep {tid, used} · close (the 4:15 close: locked rows lose tag and tid) · preload {tids} (codes the site already holds) ·
+   keep {tid, used} · at {tid, cur, front, answered, flagged, away, awaySec, seen, used} (a test moved along) · close (the 4:15 close: locked rows lose tag and tid) · preload {tids} (codes the site already holds) ·
    down {routes: [...]} (those routes fail) · state (everything it holds, and every request with its body). */
 'use strict';
 const path = require('path'), crypto = require('crypto');
@@ -72,7 +72,8 @@ function mount(st) {
   }
   const authOk = req => { const h = String(req.headers.authorization || ''); const m = /^Bearer (\S+)$/.exec(h); if (!m) return false; const e = S.passes.get(sha(m[1])); return !!e && e > Date.now(); };
   const row = (x, i) => ({ id: x.id, tid: x.lockedAt && S.closed ? undefined : x.ticket.tid, tag: x.lockedAt && S.closed ? undefined : x.ticket.tag, per: x.ticket.per, course: x.ticket.course, unit: x.ticket.unit, scope: x.ticket.scope, name: 'Unit ' + x.ticket.unit, kind: x.ticket.kind, part: x.ticket.part, parts: x.ticket.parts,
-    status: x.status, cur: x.front, front: x.front, total: 18, answered: x.front - 1, flagged: 0, left: x.allow + x.added - x.used, allow: x.allow, mult: x.ticket.mult, away: x.away || 0, awaySec: 0, seen: Date.now(), net: 'school', keep: !!x.keep, look: x.allow + x.added - x.used <= 0 && ['open', 'held'].includes(x.status) ? ['time'] : [] });
+    status: x.status, cur: x.cur || x.front, front: x.front, total: 18, answered: x.answered != null ? x.answered : x.front - 1, flagged: x.flagged || 0, left: x.allow + x.added - x.used, allow: x.allow, mult: x.ticket.mult, away: x.away || 0, awaySec: x.awaySec || 0, seen: x.seen || Date.now(), net: 'school',
+    ...(x.lockedAt && x.points != null ? { points: x.points, of: x.of } : {}), keep: !!x.keep, look: ['open', 'held'].includes(x.status) ? [...(x.allow + x.added - x.used <= 0 ? ['time'] : []), ...(x.away > 0 ? ['away'] : [])] : [] });   // as the site's rowOf: out of time, and away once the student has left the test
 
   return async function handle(req, res, u, body, send) {
     const p = u.pathname;
@@ -85,8 +86,10 @@ function mount(st) {
         S.tests.set(id, { id, ticket: t, status: 'open', front: 1, allow, added: 0, used: body.used || 0, first: Date.now(), keep: false }); if (kept) kept.status = 'continued'; return send(200, { id }); }
       if (w === 'finish' || w === 'keep') { const x = [...S.tests.values()].find(y => (body.tid && y.ticket.tid === body.tid) || y.id === body.id); if (!x) return send(404, { error: 'none' });
         if (w === 'keep') { x.status = 'kept'; x.used = body.used != null ? body.used : x.used; return send(200, { id: x.id, left: x.allow + x.added - x.used }); }
-        const rec = record(x, body); x.status = 'sealed'; x.lockedAt = Date.now(); const locked = await SEAL.seal(rec, st.siteNow.priv, body.otherKey ? st.keys.other.pub : st.tallyPub);
+        const rec = record(x, body); x.status = 'sealed'; x.lockedAt = Date.now(); x.points = rec.points; x.of = rec.of; const locked = await SEAL.seal(rec, st.siteNow.priv, body.otherKey ? st.keys.other.pub : st.tallyPub);
         S.records.push({ code: rec.code, finished: rec.site.finished, record: locked, rec }); return send(200, { code: rec.code, id: x.id }); }
+      if (w === 'at') { const x = [...S.tests.values()].find(y => y.ticket.tid === body.tid); if (!x) return send(404, { error: 'none' });
+        ['cur', 'front', 'answered', 'flagged', 'away', 'awaySec', 'seen', 'used'].forEach(k => { if (body[k] != null) x[k] = body[k]; }); if (body.cur != null && body.front == null && body.cur > x.front) x.front = body.cur; return send(200, { ok: true }); }
       if (w === 'close') { S.closed = true; return send(200, { ok: true }); }
       if (w === 'off') { S.off = !!body.off; return send(200, { off: S.off }); }
       if (w === 'late') { const x = S.records[S.records.length - 1]; if (x) { x.finished -= (body.minutes || 10) * 60e3; } return send(200, { ok: true }); }

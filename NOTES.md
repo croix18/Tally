@@ -2431,7 +2431,8 @@ one, else `sec\u0001name`; Standard is no entry.
 - **The time setting** is on the student's page only (not under Hide names, not on Show student, never printed, never sent except as the
   ticket's `mult`). Tickets made pin it; changing it later changes no ticket made before (make a new code for that).
 - **Hide names** also masks the codes on screen (`•••• 4-03`) and the room code: a projected Tally must not show a working code.
-- **Print** opens the sheet in its own window with its Print button (no automatic print, like Class lists). Font sizes start at name
+- **Print** opens the sheet in its own window with its Print button (no automatic print, like Class lists). (Changed 18 Dec 2026: the
+  print box opens by itself; see "The ticket flow".) Font sizes start at name
   28 px, assessment 19 px, code 44 px (the mockup's 26/18/36, larger where the 2 in height allows); the assessment and the code shrink by
   half pixels until each fits on one line, the name as above (`SIT_FIT`, run after the fonts load; `window.__paged`). Cut lines: the left column's right border and the
   first four rows' bottom border, 2 px dotted; padding .24 in × .27 in inside each ticket; .2 in page margin.
@@ -2610,6 +2611,133 @@ the report of everyone under the cutoff, Print report at any time, Tick all):
 - **Later, Tally's: individual analytics** (Croix, 12 Dec: *"as for the advanced analytics, tally should handle that. I mean individual
   analytics"*): each student by question and skill, first try against retake, time per question, the skills to work on before a retake,
   from the records Tally already opens. The site keeps only nameless question and test counts (its own `sit_qstat` / `sit_tstat`).
+
+## The ticket flow: a ticket for a student, the stop, Tests on the rail, Watch (18 Dec 2026; branch `tickets-flow`, NOT on main)
+
+Croix, 18 Dec 2026, the evening the retake week (14–18 Dec) ended (his words bind): *"I need you to look at tally. I want that thing
+to be perfect. But it's still wonky. The test tickets work ok but there are a lot of clicks to get there. And no way to stop me if the
+kid hasn't done their ixls. And also to print a retake is ridiculous. And I find it difficult to pull up a student who is currently
+testing to watch them."*
+
+**Not merged to `main`**: `main` is what the website hands Croix. He was shown what was found and what would be built (below), and told
+the stop can still be overridden and that Watch shows only what the site's board reports; publishing waits for his word.
+
+### What was found (the build of 15 Dec, walked at 1366 × 768 against the stand-in)
+- One retake ticket on paper was **ten presses, three screens and a window**: the class, Tests, Tickets, Make tickets, Retakes, the
+  tick, Make, Print, the sheet's own Print, the browser's Print. From a student's page it was worse: Make sent him to a toast that
+  said "Print it from Tickets".
+- **For a student never looked at the retake rule.** Its kind opened on Retake, and nothing on it said whether the student was
+  cleared. The two lists (Retakes, Retakes by score) tinted the row and showed an "Override" chip; Make made the ticket all the same.
+  That is "no way to stop me".
+- **Live opened only from inside a class** (the class, Tests, Live), though the room is one room whatever the class and All classes
+  had no way to it at all; a row was everything there was of a student, and four things the site's board already sends (answered,
+  flagged, last heard, the seconds away) were never shown.
+- In the sheet the Make button was below the fold at 768 px (the body scrolled and the button was its last line), and the gap between
+  its fields never applied (`#modal .body.one{display:block}` outranked `#modal .skBody{display:flex;gap:16px}`).
+- Back from a student's page opened from Tickets or Live landed on Results, under a button that said "Students".
+
+### What changed, and why it is this way
+- **A ticket for a student** (`sitMakeSheet`, mode `student`, rebuilt): a name box in place of the one long list. Every word typed
+  begins a word of the name ("al ga"), any class, the class Tally is on first, six at most; Enter takes the first, and Enter in the
+  empty box is the press. Several students in one go (HOWL: whoever walks in), each a card, each with one or more tests ("Another
+  test"). The unit list carries the student's own score beside each unit ("Unit 9 · Expressions · 53%"); the other course's tests
+  are in the same list under their course, so the M7 / A7 switch on each row is gone and a pulled-in student still gets any test.
+  **`sitPropose`**: the retake of a unit test under 70% that has not been retaken (the first the site lists; the Retakes list
+  preselects the same), else the unit being worked in: its retake when they have a score for it, the test itself when they have
+  none (they were out). He always chooses.
+- **It opens from anywhere**: **Ticket** in the header (shown once Tally has anything to do with the site's tests: `sitInUse`; not on
+  a phone, whose header is a fixed three-column row), the finder (the action "Ticket", and "Ticket" under each student found), the
+  Retake card of a student's page, and Make tickets › For a student.
+- **A ticket already held prints again** (`sitHave`): an unused ticket for the same course, unit, scope and kind (whole, not a
+  continue ticket) is the one printed, with "Has this ticket · made Dec 14 · maple-otter-42 · it prints again"; no second code is
+  made (New code on its row is the way to one). A ticket that waits unsent goes out with the press.
+- **THE STOP.** His earlier call stands (11 Dec, on the retake list: *"Show everyone and flag. But let me manually override as
+  needed."*), so the stop can be passed, but not by accident:
+  - *For a student*: a retake the retake rule does not clear turns the card coral and both Make buttons off; the foot names who. The
+    card says what is owed (`sitOwed`): each missing assignment by name, each unit's IXL with how many skills are still needed and the
+    skills nearest the goal with their scores (the quickest way there, so the student can be told what to do), and the day the
+    numbers are from (`sitAsOf`: "IXL of Nov 16 · 5 weeks ago", and the Focus date when work is missing). An IXL export a week old
+    may be behind the student, which is why the date is in the stop and why he can still say yes. **Give it anyway** is that yes: the
+    override is written to the ticket's log exactly as before (`'override'`, "retake given though the retake rule did not clear it
+    (…)"), and is taken back when the test on the row changes.
+  - *A second retake* of the same unit test (a used retake ticket or a retake's record: `sitRetakeOf().retook`) stops the same way,
+    "Already retook the Unit 9 test · 70%", and is logged `'second'` as Retakes by score does.
+  - *The two lists*: the press on Make stops (`M.halt`) when any ticked student is not clear: "3 of 5 are not clear to retake", each
+    with the reason, the day the numbers are from, then **Only the N cleared**, **All N anyway** (the overrides and second retakes
+    logged as before), or **Back**. Ticks and chips work as they did.
+  - The Retakes list now knows what Retakes by score knew: a student who holds an unused retake ticket for the unit on their row
+    can't be ticked ("has a retake ticket · made …"), one who retook says so and ticking them is a second retake.
+  - A hard block (no way past) would be: leave `Give it anyway` and `#skHaltAll` out. Not built: he has not asked for it.
+- **Make and print** (every way): the tickets made, sent, and the print box opened, in one press. **Make** (the second button) does
+  what Make did before. The sheet's window is opened **at the press** (`sitPrintWindow`), before the wait on the site: a browser
+  lets a page open a window only at a press, and one opened after a slow answer would be blocked as a pop-up (the sheet would
+  download as a file instead). It is shut again when nothing is printed. **Nothing is printed for a ticket the site does not hold**
+  (its code would not work): the message says why and that nothing was printed, and the tickets wait in Tickets. With no connection
+  at all the strips print and the tickets wait for a tickets file, as before.
+- **The print box opens by itself** for every ticket print (`sitPrint` → `openPrint(…, true)`; until now the sheet waited for its
+  own Print button: "to print a retake is ridiculous"). On a computer the sheet's window closes once the print box has (`afterprint`;
+  not on a tablet, where the page may hear it before the system's box is done). The retake report still opens with its Print button.
+- **For the class** takes several classes in one Make (a test day is every class of the course): the classes are buttons, the one it
+  was opened from on, the last one can't be taken off; the students are listed class by class. One batch, each ticket tagged with its
+  own period. **Retakes** names its class (a list of the classes). Both needed it: the sheet opens from anywhere now and no longer
+  leans on the class page it was opened from.
+- **Tests on the rail** (`view.hub`; `sitOpenHub`): the room and the tickets, whatever the class. Two tabs, **Live** and **Tickets**
+  (every class's tickets, the class under each name; **Print N not printed** puts every strip not yet on paper on one sheet). It
+  opens on Live while a sitting is open or a test is going, else on Tickets. No Results there: results are a class's (Copy scores
+  pastes in one class's Focus order). A class's own Tests tab is unchanged (Results · Tickets · Live).
+- **The quiet look** (`sitQuiet`): while tickets are out (`sitAwaited`, the rule the records already went by) Tally reads the board
+  by itself, once a minute, every ten seconds while a sitting is open or a test is going, only with the window in view and never
+  while Live is open (it asks every five seconds itself); after a refused pass it waits five minutes, after an unreachable site one.
+  A Tally with no ticket out still asks the site nothing. From it: a started ticket is Used and a kept test is known without Live
+  having been open, finished tests come back (`sitRecords`), the rail's **count of who is at a test** (turquoise; the warning color
+  when one of them needs a look), the finder's **Watch** above a student who is testing, the "Testing now" line on a student's page,
+  and **a message when a student leaves the test or runs out of time** while he is somewhere else in Tally ("Kofi Abara left the
+  test (2 times) · Watch"; said once; never on Live, the Board, Show student or behind the privacy screen). The request is the same
+  `GET /api/tally/board` with the pass: no name, nothing new on the wire.
+- **Watch** (`view.watch = {id, tid}`; `sitWatchHtml`): a row of Live pressed (again to put it back), a testing student chosen in the
+  finder, or Watch on their page pulls that student up over the list. The card: the name (large: it is read from across a room),
+  tag and class, the state and what needs a look; **Question** N of M; **Answered** and flagged; **Time left** (by the second under
+  five minutes); **Away**, the times and the time in all; **Last heard** (how long since the device reported, and its network
+  label); every question as a cell (reached, the one they are on) with **the time Tally saw them spend on it** (`sitTrail`: from the
+  board read every few seconds, in memory only, so "Timed since 10:42 am" says when Tally began to look; a hold stops the clock);
+  **Hold / Resume**, **5 more minutes**, **More** (the row's sheet), and for a finished test its **score** and **See the test**
+  once the record is back. With exactly one student testing, that student is pulled up without a press; closed stays closed. Live
+  has a name-or-tag filter once the room has more than seven rows. A finished row shows its score (the board row's `points` / `of`,
+  which the site already sent and `readBoard` now keeps). The time setting is still never on Live (a mirrored screen).
+- **What Watch is not**: the board says where a student is, never what they answered. The answers are in the record, once the test
+  is turned in. Live answers would need a new address on the site (say `GET /api/tally/watch?id=` → the saved answers of the reached
+  questions of one test) and Croix's word to publish it; he was told so. Nothing on the site changed for any of this.
+- Small: the sheet's buttons are a foot that stays in view (`.skFoot`) and its fields have the 16 px between them the design meant;
+  back from a student's page returns to Tickets or Live where it was left (the rail's or a class's, the student still pulled up)
+  under a button that says so; the finder has "Tests" and "Make tickets".
+
+### Files
+`tickets.js` (the sheet rebuilt from "Make tickets" to "Live"; Live, Watch, the quiet look and the rail's count; `sitPrint`,
+`sitPrintWindow`; `sitSend` returns what it said), `app.js` (`#btnTicket`, the rail's `#btnTests`, `renderChead`'s Tests header, the
+finder's Watch / Ticket / Tests, `openPrint`'s fourth argument: a window opened at the press), `exams.js` (the bar of the rail's
+Tests), `students.js` (`#pLive`, the Retake card's Ticket, `profileLeave`), `examcore.js` (`readBoard`: `points`, `of`), `app.html`
+(the header button; CSS under "18 Dec 2026"). Nothing new is saved: `state.sit` is as it was (no migration, Full saves unchanged).
+
+### Checked
+- `tests/sit-flow.js` (new; Chromium, the test build against the stand-in): everything above, press by press, with the privacy
+  audit over every request and a window 620 px high.
+- `tests/sit-e2e.js` and `tests/sit-retakes.js`: For a student is driven by name (`T.pick`); the lists' Make goes through the stop
+  (checked there too); every older check as it was.
+- The stand-in (`tests/exam/sit.js`) gained `/__ctl/sit/at` (a test moved along: the question, reached, answered, flagged, away,
+  last heard), marks a row `away` for a look as the site's `rowOf` does, and sends `points` / `of` on a locked row as the site does.
+- **The print box in the suites**: headless Chromium cannot show one, and a page that has called `print()` can no longer be saved as
+  a PDF there (the three old crashes below). `setup()` in sit-e2e.js therefore replaces `window.print` on every page of the suite
+  with a counter (`window.__printed`): the suites check that the box was asked for, once, and still measure the sheet.
+
+### Not done / unsure
+- **A real print was not tried**: that Chrome on his laptop opens the print box by itself and that the sheet's tab closes after it
+  rest on `openPrint`'s auto-print (in use for one-student reports since October) and on `afterprint`; headless Chromium can prove
+  only that `print()` is called. If the tab closing surprises him, it is one line in `sitPrint`.
+- `tests/sit-real.js` (the real engine under wrangler) was not rerun: no room starts after 4:15 pm school time, and this was built
+  at night. No request changed shape; the board is asked for more often and two more of its fields are read.
+- A test in parts can't be made for several classes with different breaks (one break for the Make, as for one class).
+- The Overview does not show who is testing (the rail's count does).
+- Live answers (above) and the per-student analytics of 12 Dec are still to come.
 
 ## Weekly routine
 

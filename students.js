@@ -459,7 +459,7 @@ function openProfile(key, name, from) {
 }
 function profileLeave() {
   const b = profileBack; profileBack = null;
-  if (b && b.mode && b.mode !== 'student') { if (b.active && state.sections[b.active]) state.active = b.active; view = { mode: b.mode, unit: b.unit || null, sub: b.sub, q: b.q, ...(b.mode === 'tests' ? { code: b.code, test: b.test } : {}) }; }
+  if (b && b.mode && b.mode !== 'student') { if (b.active && state.sections[b.active]) state.active = b.active; view = { mode: b.mode, unit: b.unit || null, sub: b.sub, q: b.q, ...(b.mode === 'tests' ? { code: b.code, test: b.test, xv: b.xv, hub: b.hub, watch: b.watch } : {}) }; }   // back to Tests where it was left: Tickets or Live, a class's or the rail's, the student still pulled up (18 Dec 2026)
   else view = { mode: 'students', unit: null };
   render();
 }
@@ -478,7 +478,7 @@ function renderProfile() {
   const f = findStudent(sec, name); const sum = studentSummary(sec, name); const books = studentBooks(sec, name);
   const openB = books.find(b => !b.closed); const cq = liveQuarter(sec);
   const list = classStudents(sec); const at = nameAt(list, name);
-  const backLabel = profileBack && profileBack.mode === 'grades' ? 'Grades' : profileBack && profileBack.mode === 'home' ? 'Overview' : profileBack && profileBack.mode === 'seating' ? 'Seating' : profileBack && (profileBack.mode === 'units' || profileBack.mode === 'unit') ? sec.label : 'Students';
+  const backLabel = profileBack && profileBack.mode === 'grades' ? 'Grades' : profileBack && profileBack.mode === 'home' ? 'Overview' : profileBack && profileBack.mode === 'seating' ? 'Seating' : profileBack && profileBack.mode === 'tests' ? (profileBack.xv === 'live' ? 'Live' : profileBack.xv === 'tickets' ? 'Tickets' : 'Tests') : profileBack && (profileBack.mode === 'units' || profileBack.mode === 'unit') ? sec.label : 'Students';
   $('#bar').innerHTML = `<div class="crumb"><button id="back">‹ ${esc(backLabel)}</button><h2>${esc(shownName)}</h2></div><span class="meta"><span class="qdot" style="--cc:${classColor(sec)}"></span>${esc(sec.label)}${f.id && !H ? ` · ID ${esc(f.id)}` : ''}${at >= 0 ? ` · ${at + 1} of ${list.length}` : ''}</span><div class="spacer"></div>
     <span class="pnav"><button class="pill toggle" id="pPrev" ${at > 0 ? '' : 'disabled'} title="Previous student in this class">‹ Prev</button><button class="pill toggle" id="pNext" ${at >= 0 && at < list.length - 1 ? '' : 'disabled'} title="Next student in this class">Next ›</button></span>
     ${openB ? `<button class="pill toggle" id="pPrint" title="The weekly report: one printed page for the student and home">Weekly report</button>` : ''}${testHistory(sec, name).some(h => /FAST/i.test(h.test) && h.scale != null) ? `<button class="pill toggle" id="pFast" title="One printed page: FAST levels, this year's targets and a goal box">FAST report</button>` : ''}<button class="pill toggle" id="pConf" title="The school's parent conference form, filled in from Tally">Conference form</button>${openB ? `<button class="pill" id="pShow" title="Turn the screen toward the student: their grade and what-ifs, nothing else">Show student</button>` : ''}`;
@@ -497,7 +497,7 @@ function renderProfile() {
     <div class="gcard"><small>Missing now</small><b>${openB ? sum.missing : '—'}${openB ? tileSpark(missHist, { color: 'var(--bad)', label: 'missing assignments at each Focus import' }) : ''}</b><span>${openB ? (sum.dMissing > 0 ? `+${sum.dMissing} since the last import` : sum.missing ? 'not handed in (counts as 0)' : 'nothing missing') : ''}</span></div>
     <div class="gcard"><small>IXL at goal</small><b>${ix && ix.pct != null ? Math.round(ix.pct) + '%' : '—'}${it ? tileSpark(it.mine, { ref: it.cls, label: 'IXL skills at goal at each export, with the class average dashed' }) : ''}</b><span>${ix && ix.poss ? `${ix.done} of ${ix.poss} skills${ix.basisClosed ? ' (closed units)' : ''}${itD != null ? ` · ${itD >= 0 ? '+' : '−'}${Math.abs(itD)} since the last export` : ''}${clsNow != null && !ix.basisClosed ? ` · class average ${fmtN(Math.round(clsNow * 10) / 10)} skills` : ''}` : f.ixl == null ? (f.noAccount ? 'no IXL account' : 'not matched to an IXL account') : 'no units assigned'}</span></div>
     <div class="gcard"><small>Tests &amp; quizzes</small><b>${assessNow != null ? Math.round(assessNow) + '%' : '—'}</b><span>${assessNow != null ? 'IXL columns left out' : ''}</span></div>
-    ${openB ? (() => { const rt = retakeStatus(sec, name); return `<div class="gcard ${rt.ok ? 'rtOk' : 'rtNo'}" id="pRetake"><small>Retake</small><b>${rt.ok ? `${ico('check', 'eligible')} Eligible` : 'Not yet'}</b><span>${rt.ok ? esc(retakeOkWhy(rt)) : esc(retakeWhy(rt))}</span></div>`; })() : ''}
+    ${openB ? (() => { const rt = retakeStatus(sec, name); return `<div class="gcard ${rt.ok ? 'rtOk' : 'rtNo'}" id="pRetake"><small>Retake</small><b>${rt.ok ? `${ico('check', 'eligible')} Eligible` : 'Not yet'}</b><span>${rt.ok ? esc(retakeOkWhy(rt)) : esc(retakeWhy(rt))}</span>${sitInUse() ? '<button class="linkbtn" id="pTicket">Ticket</button>' : ''}</div>`; })() : ''}
   </div>`;
 
   // trends
@@ -549,7 +549,7 @@ function renderProfile() {
   const wi = openB ? `${qp ? `<section class="gsec" id="pQuick">${quickestCard(qp)}</section>` : ''}<section class="gsec" id="pWhat"><h3>What would move the grade <small>${esc(Q_NAMES[openB.q - 1])}</small></h3>${whatIfMarkup(openB.s, openB.i, retakeStatus(sec, name))}</section>`
     : `<section class="gsec"><h3>What would move the grade</h3><p class="ghint">${anyClosed() ? `${esc(Q_NAMES[cq - 1])} has no gradebook yet: closed quarters don't change, so there's nothing to move until the first ${esc(Q_NAMES[cq - 1])} import.` : 'Import this class\'s Focus gradebook for grades and what-ifs.'}</p></section>`;
 
-  $('#gridwrap').innerHTML = `<div class="grades profile">${tiles}<div class="pcols"><div class="pmain">${trends}${assessSec}${asgSecs}</div><div class="pside">${wi}${ixlSec}${practiceSection(sec, name)}${testsSection(sec, name)}${sitProfileSection(sec, name)}${notesSection(sec, name)}${familySection(sec, name)}</div></div></div>`;
+  $('#gridwrap').innerHTML = `<div class="grades profile"><div class="notice info pLive hidden" id="pLive" role="status"></div>${tiles}<div class="pcols"><div class="pmain">${trends}${assessSec}${asgSecs}</div><div class="pside">${wi}${ixlSec}${practiceSection(sec, name)}${testsSection(sec, name)}${sitProfileSection(sec, name)}${notesSection(sec, name)}${familySection(sec, name)}</div></div></div>`;
   if (openB) wireWhatIf($('#pWhat'), openB.s, openB.i);
   $('#back').onclick = profileLeave;
   const go = d => { const n = list[at + d]; if (n) { view.stu = { key: sec.key, name: n }; render(); } };
@@ -558,6 +558,7 @@ function renderProfile() {
   const pf = $('#pFast'); if (pf) pf.onclick = () => printFastReports(sec, [name], 'FAST report');
   const ps = $('#pShow'); if (ps) ps.onclick = () => openShow(sec, name);
   wireNotes(sec, name); wireFamily(sec, name); sitProfileWire(sec, name);   // tickets.js: the time setting, the student's tickets
+  sitLiveLine(); { const pt = $('#pTicket'); if (pt) pt.onclick = () => sitMakeSheet(sec, 'student', { who: { sec: sec.key, n: name } }); }   // tickets.js, 18 Dec 2026: "Testing now" with Watch while they are at a test; a ticket from the Retake card
   const pc = $('#pConf'); if (pc) pc.onclick = () => openConference(sec, name);
 }
 

@@ -1996,7 +1996,7 @@ function renderInner() {
   const has = state.order.length > 0;
   if (state.board) { renderBoardOnly(); return; }
   const focusId = document.activeElement && document.activeElement.id && !document.activeElement.closest('#modal') ? document.activeElement.id : null;
-  const viewKey = view.mode + '|' + (view.unit || '') + '|' + (view.sub || '') + '|' + (view.q || '') + '|' + (view.stu ? view.stu.key + '/' + view.stu.name : '') + '|' + state.active; if (viewKey !== lastViewKey) { lastViewKey = viewKey; const gw = $('#gridwrap'); if (gw) gw.scrollTop = 0; landOnCurrent = true; }
+  const viewKey = view.mode + '|' + (view.unit || '') + '|' + (view.sub || '') + '|' + (view.q || '') + '|' + (view.stu ? view.stu.key + '/' + view.stu.name : '') + '|' + (view.hub ? 'hub' : state.active); if (viewKey !== lastViewKey) { lastViewKey = viewKey; const gw = $('#gridwrap'); if (gw) gw.scrollTop = 0; landOnCurrent = true; }
   $('#empty').classList.toggle('hidden', has);
   if (!has) {   // the landing: after a course export with no class yet, say what landed and what comes next instead of "Drop here" again
     const li = state.lastImport, pools = ['acc', 'on'].filter(p => state.pools[p]); const d = $('#drop');
@@ -2011,6 +2011,7 @@ function renderInner() {
   // import there is nowhere to go yet, so only the Guide and Import show.
   $('#search').classList.toggle('hidden', !has);
   $('#rail').classList.toggle('hidden', !has); document.body.classList.toggle('has', has); $('#btnHide').classList.toggle('hidden', !has); $('#btnGuide0').classList.toggle('hidden', has);
+  $('#btnTicket').classList.toggle('hidden', !has || !sitInUse());   // a ticket for a student, from anywhere (tickets.js, 18 Dec 2026)
   renderLeaderboard();
   const hb = $('#btnHide'), hidden = !!state.settings.hideNames;
   hb.setAttribute('aria-pressed', String(!hidden));   // pressed = names showing
@@ -2038,7 +2039,7 @@ function renderInner() {
 // A Tally that holds a Board file: the Board, and a card to open it from. Nothing else renders — there is nothing else in the file.
 function renderBoardOnly() {
   $('#empty').classList.add('hidden'); $('#app').classList.remove('hidden');
-  ['#search', '#rail', '#btnHide', '#btnGuide0'].forEach(id => $(id).classList.add('hidden'));
+  ['#search', '#rail', '#btnHide', '#btnGuide0', '#btnTicket'].forEach(id => $(id).classList.add('hidden'));
   document.body.classList.remove('home', 'grades', 'seating', 'has'); document.body.classList.add('boardOnly');
   state.settings.hideNames = true;
   $('#chead').innerHTML = ''; $('#notices').innerHTML = '';
@@ -2058,17 +2059,18 @@ const allScope = () => view.mode === 'home' || (view.mode === 'students' && !stu
 /* Leaving a page that holds unsaved edits (Settings) asks first: every way off a page goes through nav(). */
 let pageGuard = null; const nav = fn => { if (!pageGuard) { fn(); return; } Promise.resolve(pageGuard()).then(ok => { if (ok) fn(); }); };   // the Overview and every student: nothing on the rail but All classes is lit
 function renderRail() {
-  const el = $('#rail'); const all = allScope(); const warnAll = fixCount(state.order.map(k => state.sections[k]));   // the Overview's count
+  const el = $('#rail'); const all = allScope(); const hub = sitHub(); const warnAll = fixCount(state.order.map(k => state.sections[k]));   // the Overview's count
   const ICO_ALL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>';
   const groups = [['acc', 'Accelerated'], ['on', 'On-level']].map(([p, name]) => [name, state.order.filter(k => state.sections[k].prep === p)]).filter(g => g[1].length);
   const other = state.order.filter(k => !['acc', 'on'].includes(state.sections[k].prep)); if (other.length) groups.push(['Classes', other]);
   const one = groups.length === 1;   // one course: no heading over it
   const warnOf = x => attentionItems(x).filter(i => i.level === 'warn').length;
-  const item = k => { const x = state.sections[k]; const warn = warnOf(x); const on = !all && k === state.active;
+  const item = k => { const x = state.sections[k]; const warn = warnOf(x); const on = !all && !hub && k === state.active;
     return `<button class="rc ${on ? 'on' : ''}" data-k="${esc(k)}" style="--cc:${classColor(x)}" ${on ? 'aria-current="page"' : ''} title="${esc(x.label)}"><span class="dot"></span><span class="lbl">${esc(labShort(x.label))}</span>${warn ? `<span class="vh"> (${plural(warn, 'thing')} to fix)</span><span class="n">${warn}</span>` : ''}</button>`; };
   const lb = state.lastBackup, d = lb ? ageDays(localDay(lb)) : null; const age = lb == null ? 'never' : d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days`;
   el.innerHTML = `<h1 class="brand">Tally</h1>
     <button id="btnHome" class="${all ? 'on' : ''}" ${all ? 'aria-current="page"' : ''} title="Every class at a glance, every student, reports for everyone">${ICO_ALL}<span class="lbl">All classes</span>${warnAll ? `<span class="n">${warnAll}</span>` : ''}</button>
+    ${sitInUse() ? `<button id="btnTests" class="${hub ? 'on' : ''}" ${hub ? 'aria-current="page"' : ''} title="Tests: the room and the tickets, every class"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5V9a3 3 0 0 0 0 6v2.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V15a3 3 0 0 0 0-6z"/><path d="M14.5 5.5v2.4M14.5 10.8v2.4M14.5 16.1v2.4"/></svg><span class="lbl">Tests</span></button>` : ''}
     ${groups.map(([name, keys]) => `${one ? '' : `<div class="sec">${esc(name)}</div>`}${keys.map(item).join('')}`).join('')}
     <div class="foot">
       <button id="btnLb" title="Student screen: Race and Data Lab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg>Board</button>
@@ -2078,6 +2080,7 @@ function renderRail() {
       <button id="btnFullSave" title="Everything in Tally, in one file for your school Drive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Full save<span class="age ${backupBehind() ? 'due' : ''}">${esc(age)}</span></button>
     </div>`;
   $('#btnHome').onclick = () => nav(() => { view = { mode: 'home', unit: null }; noticesOpen = false; render(); });
+  { const bt = $('#btnTests'); if (bt) { bt.onclick = () => { if (!sitHub()) sitOpenHub(); }; sitRailBadge(); } }   // the room and the tickets, every class (tickets.js, 18 Dec 2026)
   el.querySelectorAll('.rc[data-k]').forEach(b => b.onclick = () => nav(() => { if (view.mode === 'settings') { openSettings(b.dataset.k); return; }   // the rail is Settings' class picker
     state.active = b.dataset.k; view = { mode: 'units', unit: null }; noticesOpen = false; search = ''; $('#search').value = ''; save(); render(); }));
   $('#btnLb').onclick = enterProjected; $('#btnSettings').onclick = () => { if (view.mode === 'settings') return; openSettings(); }; $('#btnGuide').onclick = openGuide; $('#btnFullSave').onclick = () => saveFull();
@@ -2098,6 +2101,11 @@ function renderChead() {
     : (() => { const s = state.sections[state.active]; const u = unitsOf(s).find(u => u.current);
       return `${u && !s.placeholder ? item('mCopy', `Copy ${esc(u.short)} to Focus`, s.receipts && s.receipts[u.name] ? 'copied ' + fmtDate(localDayOf(s.receipts[u.name].at)) : '') : ''}${item('mDigest', 'What changed this week')}<hr>${item('mQuarters', qd ? `Close ${esc(Q_NAMES[qd - 1])}` : 'Quarters', qd ? 'ended ' + fmtDate(quarters().ends[qd - 1]) : '')}${item('mBoardSave', 'Board save', 'no names')}<hr>${item('mClassLists', 'Class lists…', 'names for Deckhand')}${item('mSettings', 'Class settings', 'roster, goal')}`; })();
   const actBtn = `<div class="more actWrap"><button class="pill toggle" id="actBtn" aria-haspopup="true" aria-expanded="false">Actions ${ico('down')}</button><div class="menu hidden" id="actMenu">${actions}</div></div>`;
+  if (sitHub()) {   // the rail's Tests (tickets.js, 18 Dec 2026): the room and the tickets, whatever the class
+    el.innerHTML = `<div class="ch"><h2>Tests</h2></div><div class="tabrow"><div id="ctabs" role="tablist">${tab('hubLive', 'Live', view.xv === 'live')}${tab('hubTickets', 'Tickets', view.xv !== 'live')}</div>${barEl}</div>${barRow}`;
+    $('#hubLive').onclick = () => nav(() => { view.xv = 'live'; render(); }); $('#hubTickets').onclick = () => nav(() => { view.xv = 'tickets'; sitBoardStop(); render(); });
+    return;
+  }
   if (all) {
     const n = state.order.length; const studs = state.order.reduce((a, k) => a + classStudents(state.sections[k]).length, 0);
     el.innerHTML = `<div class="ch"><h2>All classes</h2><span class="meta">${plural(n, 'class')} · ${plural(studs, 'student')}</span><span class="spacer"></span>${actBtn}</div>
@@ -3222,12 +3230,12 @@ function ask(msg, okLabel) {
 /* Every printed page opens in its own window. Where pop-ups are blocked it downloads as a file to open and print
    instead, and where the window can't start printing by itself (a page inside a Google Site may not be allowed to
    open the print box) the page says to press Ctrl+P. */
-function openPrint(html, file, autoPrint) {
+function openPrint(html, file, autoPrint, w0) {   // w0: a window opened at the press, before the work that made the page (tickets.js: a window opened after a wait on the network is taken for a pop-up and blocked)
   const hint = storageFragile ? '<small style="margin-left:10px;font:12px Arial,sans-serif;color:#555">If Print does nothing, press Ctrl+P.</small>' : '';
   const bar = `<div class="tprint" style="position:fixed;top:8px;right:8px;z-index:9;background:#fff;padding:4px 6px;border-radius:6px;box-shadow:0 1px 6px rgba(0,0,0,.2)"><button onclick="window.print()" style="font:14px Arial,sans-serif;padding:6px 14px">Print</button>${hint}</div><style>@media print{.tprint{display:none!important}}</style>`;
   if (!/window\.print\(\)/.test(html)) html = html.replace(/<body([^>]*)>/i, m => m + bar);
   else if (hint) html = html.replace(/(<button onclick="window\.print\(\)">Print<\/button>)/, '$1' + hint);
-  let w = null; try { w = window.open('', '_blank'); } catch (e) {}
+  let w = w0 && !w0.closed ? w0 : null; if (!w) { try { w = window.open('', '_blank'); } catch (e) {} }
   if (!w) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Pop-ups are blocked here, so it downloaded as a file instead. Open it and print.', false, 6000); return null; }
   try { w.document.open(); w.document.write(html); w.document.close(); }
   catch (e) {   // a sandboxed page (a Google Site) may not write into its own pop-up: send the pop-up to the page as a file instead
@@ -3242,6 +3250,7 @@ function toast(html, err, ms, fromLb) { if (document.body.classList.contains('lb
 
 /* ---------- wiring ---------- */
 $('#btnImport').onclick = () => $('#file').click();
+$('#btnTicket').onclick = () => sitMakeSheet(null, 'student');
 $('#launch').onclick = () => $('#file').click();
 $('#file').onchange = e => { importFiles([...e.target.files]); e.target.value = ''; };
 $('#btnGuide0').onclick = openGuide;
@@ -3272,17 +3281,22 @@ let finderSel = 0;
 const fnorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();   // norm() drops digits; "unit 5" needs its 5
 function finderItems(q) {
   const out = []; const add = (kind, label, sub, go, keys) => out.push({ kind, label, sub: sub || '', go, text: fnorm(label + ' ' + (sub || '') + ' ' + (keys || '')) });
-  const all = allScope(); const s = state.sections[state.active]; const here = !all && s ? s : null; const where = here ? labShort(here.label) : '';
-  const qn = fnorm(q); const hit = it => !qn || it.text.includes(qn);
+  const all = allScope() || sitHub(); const s = state.sections[state.active]; const here = !all && s ? s : null; const where = here ? labShort(here.label) : '';
+  const qn = fnorm(q); const hit = it => !qn || it.text.includes(qn); const tests = sitInUse();   // tickets.js, 18 Dec 2026: a student who is testing has Watch above their name, and every student a Ticket under the names
   const toClass = k => nav(() => { state.active = k; view = { mode: 'units', unit: null }; noticesOpen = false; save(); render(); });
   const inClass = fn => { if (here) fn(here); else { const k = state.order[0]; if (!k) return; state.active = k; fn(state.sections[k]); } };
   // students: this class first, then every class (only while names show)
   if (qn && !state.settings.hideNames) { const seen = new Set(); const keys = here ? [here.key, ...state.order.filter(k => k !== here.key)] : state.order;
-    keys.forEach(k => { const sec = state.sections[k]; classStudents(sec).forEach(nm => { const id = k + '|' + nm; if (seen.has(id) || !fnorm(nm).includes(qn)) return; seen.add(id); add('student', niceName(nm), labShort(sec.label), () => openProfile(k, nm), nm); }); }); }
+    const tk = [];
+    keys.forEach(k => { const sec = state.sections[k]; classStudents(sec).forEach(nm => { const id = k + '|' + nm; if (seen.has(id) || !fnorm(nm).includes(qn)) return; seen.add(id);
+      const live = tests ? sitRowOf(k, nm) : null; if (live) add('watch', niceName(nm), sitRowWords(live), () => sitWatchStudent(k, nm), nm);
+      add('student', niceName(nm), labShort(sec.label), () => openProfile(k, nm), nm); if (tests) tk.push([k, nm, sec]); }); });
+    tk.forEach(([k, nm, sec]) => add('ticket', niceName(nm), labShort(sec.label), () => sitMakeSheet(sec, 'student', { who: { sec: k, n: nm } }), nm)); }
   state.order.forEach(k => { const x = state.sections[k]; if (!here || k !== here.key) add('class', labShort(x.label), x.prep === 'acc' ? 'Accelerated' : x.prep === 'on' ? 'On-level' : '', () => toClass(k), 'class period'); });
   if (here) unitsOf(here).filter(u => !u.hidden || state.settings.showAllUnits).forEach(u => add('unit', u.short, u.title, () => nav(() => { view = { mode: 'unit', unit: u.name }; render(); }), 'unit ' + u.num));
   const page = (label, sub, go, keys) => add('page', label, sub, go, keys);
   page('Overview', 'All classes', () => nav(() => { view = { mode: 'home', unit: null }; noticesOpen = false; render(); }), 'home all classes needs attention');
+  if (tests) page('Tests', 'the room and the tickets', () => sitOpenHub(), 'live room tickets testing watch test retake');
   if (here) { page('Grid', where, () => nav(() => { view = { mode: 'units', unit: null }; render(); }), 'units skills points'); if (here.grades) page('Grades', where, () => nav(() => { view = { mode: 'grades', unit: null }; render(); }), 'gradebook focus');
     page('Students', where, () => nav(() => { stuClass = here.key; view = { mode: 'students', unit: null }; render(); }), 'roster'); page('Seating', where, () => nav(() => { view = { mode: 'seating', unit: null, sub: 'chart' }; seatSel = null; seatPending = null; render(); }), 'chart desks'); }
   else page('Students', 'every class', () => nav(() => { stuClass = ''; view = { mode: 'students', unit: null }; render(); }), 'roster');
@@ -3296,6 +3310,7 @@ function finderItems(q) {
     act('What changed this week', where, () => openDigest(here), 'digest'); act('Signed reports', `${where} · Reports`, () => { retEditing = null; openPrintMenu(here, false); }, 'back out'); act('Test dates', here.prep === 'acc' ? 'accelerated' : 'on-level', () => openTestDates(here.prep, () => render()), 'assessment'); }
   act('Board save', 'no names', () => saveBoardFile(), 'file panel'); act('Class lists', 'names for Deckhand', () => openClassLists(), 'roster first names last names export copy deckhand'); act('Full save', 'everything, for Drive', () => saveFull(), 'backup download');
   act('Import', 'IXL and Focus exports', () => $('#file').click(), 'open file drop');
+  if (tests) { act('Ticket', 'for a student', () => sitMakeSheet(null, 'student'), 'retake make up test quiz check print ticket'); act('Make tickets', here ? where : 'for a class', () => sitMakeSheet(here, 'class'), 'class set test quiz check print tickets'); }
   { const fw = fastWaiting().length; if (fw) act('FAST results without a student', plural(fw, 'result'), () => openFastWaiting(), 'fast pm unmatched match assign student report'); }   // 10 Dec 2026
   act(state.settings.hideNames ? 'Show names' : 'Hide names', 'the eye button', () => $('#btnHide').click(), 'initials project'); act('Hide the screen now', 'privacy screen', () => setTimeout(() => veil('now'), 0), 'blur lock privacy away'); act(state.settings.details ? 'Details view off' : 'Details view on', 'every count and legend', () => { state.settings.details = !state.settings.details; save(); render(); }, 'dense');
   if (!qn) { const rank = { page: 0, action: 1, class: 2 }; return out.filter(it => it.kind in rank).sort((a, b) => rank[a.kind] - rank[b.kind]); }   // nothing typed: where you can go and what you can do, not the whole unit list
@@ -3306,7 +3321,7 @@ function finderShow() {
   const f = $('#finder'); if (!f || !state.order.length || state.board) return;
   const q = $('#search').value; const items = finderItems(q).slice(0, qn(q) ? 9 : 12); f._items = items; finderSel = 0;
   if (!items.length) { f.innerHTML = `<div class="fnone">Nothing called "${esc(q.trim())}". Try a name, a unit number, a tab or an action.</div>`; f.classList.remove('hidden'); return; }
-  const KIND = { student: 'Student', class: 'Class', unit: 'Unit', page: 'Go to', action: 'Do' };
+  const KIND = { student: 'Student', class: 'Class', unit: 'Unit', page: 'Go to', action: 'Do', watch: 'Watch', ticket: 'Ticket' };
   f.innerHTML = items.map((it, i) => `<button role="option" data-fi="${i}" aria-selected="${i === finderSel}"><span class="fk">${KIND[it.kind]}</span><span class="fl">${esc(it.label)}</span>${it.sub ? `<span class="fs">${esc(it.sub)}</span>` : ''}</button>`).join('');
   f.classList.remove('hidden'); f.querySelectorAll('[data-fi]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => finderGo(+b.dataset.fi); });
   function qn(x) { return fnorm(x).length > 0; }

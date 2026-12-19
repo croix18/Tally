@@ -31,6 +31,9 @@ function gradebookP6() { const hdr = (n, pts, a, d) => `"${n}\n \n\n \n ${pts} P
 async function setup(o = {}) {
   const site = await SITE.start(); const browser = await chromium.launch({ executablePath: exe }); const errs = [], sent = [];
   const ctx = await browser.newContext({ viewport: o.vp || { width: 1366, height: 768 }, deviceScaleFactor: o.dpr || 1, acceptDownloads: true });
+  // The print box: a ticket sheet asks for it by itself (18 Dec 2026). Headless Chromium cannot show one, and a page that has called
+  // print() can no longer be saved as a PDF here, so every page of the suite counts the asks instead (window.__printed).
+  await ctx.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   ctx.on('request', q => { if (!/^(file|data|blob|about):/.test(q.url())) sent.push({ url: q.url(), method: q.method(), headers: q.headers(), body: q.postData() }); });
   await p.goto('file://' + path.resolve(APP)); await p.waitForTimeout(400);
@@ -45,6 +48,8 @@ async function setup(o = {}) {
     const tr = await T.ctl('/__ctl/tally', { pub }); await p.fill('#xtTrialIn', tr.code); await p.click('#xtTrialGo'); await p.waitForSelector('.xtWords', { timeout: 8000 });
     await T.ctl('/__ctl/sit/prove'); const l = await p.$('#xtLater'); if (l) await l.click(); await p.waitForTimeout(200); return pub; };
   T.view = async xv => { await p.click(`#xtSeg [data-xv="${xv}"]`); await p.waitForTimeout(400); };
+  // For a student is found by name (18 Dec 2026): type the last name as Focus has it, take the one whose class and name match
+  T.pick = async (sec, n) => { await p.fill('#skFind', n.split(',')[0]); await p.waitForTimeout(150); const i = await p.evaluate(([sec, n]) => { const A = window.__all, want = A.sitMasked() ? A.mask(n) : A.sitFullName(window.__tally.state.sections[sec], n), cls = A.labShort(window.__tally.state.sections[sec].label); return [...document.querySelectorAll('#skFound [data-skf]')].findIndex(b => b.querySelector('b').textContent === want && b.querySelector('small').textContent === cls); }, [sec, n]); if (i < 0) throw new Error('not found in the sheet: ' + n); await p.click(`#skFound [data-skf="${i}"]`); await p.waitForTimeout(200); };
   T.sit = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__all.sitS())));
   T.state = () => T.ctl('/__ctl/sit/state');
   T.shot = async name => { await p.waitForTimeout(150); await p.screenshot({ path: path.join(SHOTS, name + '.png') }); };
@@ -120,16 +125,18 @@ if (require.main === module) (async () => {
   /* ---- 4. by student: three retakes for one student; one pulled from another class ---- */
   await T.toTests('4th'); await T.view('tickets'); await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(700);
   await p.click('[data-skm="student"]'); await T.idle(200);
-  await p.selectOption('#skWho', S4 + '\u0001' + rohan); await T.idle(150);
-  await p.click('#skAdd'); await T.idle(100); await p.click('#skAdd'); await T.idle(100);
-  await p.selectOption('[data-skru="0"]', '9'); await p.selectOption('[data-skru="1"]', '10'); await T.idle(150); await p.selectOption('[data-skru="2"]', '11'); await T.idle(150);
-  check(/Make 3 tickets/.test(await T.text('#skGo')), 'three assessments for one student: three tickets');
+  await T.pick(S4, rohan);
+  check(/Has this ticket/.test(await T.text('.skPick')) && /Print 1 ticket/.test(await T.text('#skGoP')) && await p.isDisabled('#skGo'), 'a student who holds an unused ticket for the test Tally proposes (the class\'s Unit 10 test) is offered that one again, not a second code');
+  await p.selectOption('[data-skrk="0.0"]', 'retake'); await T.idle(150); await p.selectOption('[data-skru="0.0"]', 'm7|9'); await T.idle(150);
+  await p.click('[data-skpadd="0"]'); await T.idle(100); await p.click('[data-skpadd="0"]'); await T.idle(100);
+  await p.selectOption('[data-skru="0.1"]', 'm7|10'); await T.idle(150); await p.selectOption('[data-skru="0.2"]', 'm7|11'); await T.idle(150);
+  check(/Make 3 tickets/.test(await T.text('#skGo')) && /Make and print 3 tickets/.test(await T.text('#skGoP')), 'three assessments for one student: three tickets');
   await T.shot('t06-make-student'); await p.click('#skGo'); await T.idle(2000);
   X = await T.sit(); const ro = Object.values(X.tickets).filter(t => t.student.n === rohan && t.kind === 'retake');
   check(new Set(ro.map(t => t.tag)).size === 3 && ro.every(t => !mine.some(m => m.tag === t.tag)), 'each with its own tag, none of the tags the 28 live tickets of 4th Period hold');
   check(ro.length === 3 && new Set(ro.map(t => t.unit)).size === 3 && new Set(ro.map(t => t.code)).size === 3 && ro.every(t => t.state === 'sent'), 'Rohan has three retake tickets, Units 9, 10 and 11, each its own code, all on the site');
   await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(500); await p.click('[data-skm="student"]'); await T.idle(150);
-  await p.selectOption('#skWho', S5 + '\u0001' + rory); await T.idle(150); await p.selectOption('[data-skrk="0"]', 'quiz'); await p.click('#skGo'); await T.idle(1800);
+  await T.pick(S5, rory); await p.selectOption('[data-skrk="0.0"]', 'quiz'); await T.idle(150); await p.click('#skGo'); await T.idle(1800);
   X = await T.sit(); const rq = Object.values(X.tickets).find(t => t.student.n === rory && t.kind === 'quiz');
   check(!!rq && rq.student.sec === S5 && /^5-\d\d$/.test(rq.tag) && rq.state === 'sent', 'a 5th Period student given a ticket from 4th Period\'s page: their own class and tag (' + (rq && rq.tag) + ')');
   check(!(await T.text('.skList')).includes(rq.code), 'it is listed with 5th Period, not 4th');
@@ -144,7 +151,13 @@ if (require.main === module) (async () => {
   const fi = await A(() => [...document.querySelectorAll('.skRet tbody tr')].findIndex(r => r.classList.contains('skFlag')));
   const fname = sorted4[fi]; await p.check(`[data-skrt="${fi}"]`); await T.idle(200);
   check(await p.locator('.skRet tbody tr.skFlag .xtChip.warn').count() === 1 && /Override/.test(await T.text('.skRet tr.skFlag .xtChip')), 'ticking a flagged student marks it an override');
-  await T.shot('t07-retakes'); await p.click('#skGo'); await T.idle(1800);
+  await T.shot('t07-retakes'); await p.click('#skGo'); await T.idle(400);
+  // the stop (18 Dec 2026): nothing is made for a student the retake rule does not clear until he says so
+  X = await T.sit(); check(!Object.values(X.tickets).some(t => t.student.n === fname && t.kind === 'retake') && /1 of 1 is not clear to retake/.test(await T.text('.skHalt')) && (await T.text('.skHaltList')).includes(await A(n => window.__all.shown(n), fname)) && /IXL of /.test(await T.text('.skAsOf')),
+    'Make stops for a student the retake rule does not clear: who, why and the day the numbers are from; nothing is made yet');
+  check(await p.locator('#skHaltOk').count() === 0 && /Give it anyway/.test(await T.text('#skHaltAll')) && await p.locator('#skHaltBack').count() === 1, 'with nobody cleared among them the stop offers Give it anyway, or Back');
+  await p.click('#skHaltBack'); await T.idle(200); check(await p.locator('.skRet').count() === 1 && await p.isChecked(`[data-skrt="${fi}"]`), 'Back returns to the list as it was');
+  await p.click('#skGo'); await T.idle(300); await p.click('#skHaltAll'); await T.idle(1800);
   X = await T.sit(); const ov = Object.values(X.tickets).find(t => t.student.n === fname && t.kind === 'retake');
   check(!!ov && ov.log.some(e => e[2] === 'override' && /retake rule did not clear/.test(e[1]) && /^\d{4}-\d\d-\d\dT/.test(e[0])), 'the override is written to the ticket\'s log with the time');
   await A(([k, n]) => window.__all.openProfile(k, n), [S4, fname]); await T.idle(400);
@@ -219,7 +232,7 @@ if (require.main === module) (async () => {
 
   /* ---- 6b. tickets off on the site: every /api/tally/ address 404 {error: 'off'} ---- */
   await T.ctl('/__ctl/sit/off', { off: true }); await A(async () => { await window.__all.sitGetPass(true); });
-  await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(500); await p.click('[data-skm="student"]'); await T.idle(100); await p.selectOption('#skWho', S4 + '\u0001' + rohan); await T.idle(100); await p.selectOption('[data-skrk="0"]', 'check'); await p.click('#skGo'); await T.idle(1500);
+  await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(500); await p.click('[data-skm="student"]'); await T.idle(100); await T.pick(S4, rohan); await p.selectOption('[data-skrk="0.0"]', 'check'); await T.idle(150); await p.click('#skGo'); await T.idle(1500);
   check(/Tickets are off on the site/.test(await T.text('#toast')), 'with tickets off on the site Tally says so plainly: ' + (await T.text('#toast')).slice(0, 90));
   X = await T.sit(); const offT = Object.values(X.tickets).find(t => t.student.n === rohan && t.kind === 'check');
   check(offT && offT.state === 'made' && !offT.out, 'and the ticket stays made (not counted as gone out)');
@@ -233,7 +246,7 @@ if (require.main === module) (async () => {
   // a pass in memory is dropped by asking for a forced one (the route is down): the tickets wait as made
   await A(async () => { await window.__all.sitGetPass(true); });
   await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(500); await p.click('[data-skm="student"]'); await T.idle(100);
-  await p.selectOption('#skWho', S4 + '\u0001' + alex); await T.idle(100); await p.click('#skAdd'); await T.idle(100); await p.selectOption('[data-skru="1"]', '9'); await T.idle(100); await p.click('#skGo'); await T.idle(1500);
+  await T.pick(S4, alex); await p.selectOption('[data-skrk="0.0"]', 'quiz'); await T.idle(150); await p.click('[data-skpadd="0"]'); await T.idle(100); await p.selectOption('[data-skrk="0.1"]', 'check'); await T.idle(150); await p.selectOption('[data-skru="0.1"]', 'm7|9'); await T.idle(100); await p.click('#skGo'); await T.idle(1500);
   X = await T.sit(); const wait = Object.values(X.tickets).filter(t => t.state === 'made' && t.student.n === alex);
   check(wait.length === 2 && wait.every(t => !t.out), 'with no pass the tickets wait as made: ' + wait.length);
   check(/2 tickets not on the site yet/.test(await T.text('.skWait')), 'Tickets says so, with Send and Save a tickets file');
@@ -248,7 +261,7 @@ if (require.main === module) (async () => {
   X = await T.sit(); check(X.tickets[wait[0].tid].state === 'sent' && X.tickets[wait[1].tid].state === 'sent', 'a ticket that went out in a file and comes back "dup" is the site\'s already: sent, not changed');
   // a true dup: made here, never out, its code already on the site (two copies of Tally); one printed
   await T.ctl('/__ctl/sit/down', { routes: ['pass'] }); await A(async () => { await window.__all.sitGetPass(true); });
-  await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(400); await p.click('[data-skm="student"]'); await T.idle(100); await p.selectOption('#skWho', S4 + '\u0001' + hannah); await T.idle(100); await p.click('#skGo'); await T.idle(1200);
+  await p.click('#skMake'); await p.waitForSelector('.skPanel'); await T.idle(400); await p.click('[data-skm="student"]'); await T.idle(100); await T.pick(S4, hannah); await p.selectOption('[data-skrk="0.0"]', 'quiz'); await T.idle(150); await p.click('#skGo'); await T.idle(1200);
   X = await T.sit(); const hd = Object.values(X.tickets).find(t => t.student.n === hannah && t.state === 'made');
   const [pop2] = await Promise.all([T.ctx.waitForEvent('page'), p.click(`[data-skprint="${hd.tid}"]`)]); await pop2.close();
   await T.ctl('/__ctl/sit/down', { routes: [] }); await T.ctl('/__ctl/sit/preload', { tids: [hd.tid] });

@@ -766,7 +766,7 @@ function readBoard(j) {
       per: typeof r.per === 'string' && PER_RE.test(r.per) ? r.per : '', course: COURSES[r.course] ? r.course : '', unit: num(r.unit), scope: typeof r.scope === 'string' && /^[a-z0-9][a-z0-9.+\-]{0,39}$/i.test(r.scope) ? r.scope : '',
       name: typeof r.name === 'string' ? clip(r.name, 120) : '', kind: KINDS.indexOf(r.kind) >= 0 ? r.kind : 'test', part: parts && typeof r.part === 'number' ? r.part : 0, parts: parts,
       status: STATUS.indexOf(r.status) >= 0 ? r.status : 'new', cur: r.cur == null ? null : typeof r.cur === 'number' ? r.cur : clip(String(r.cur), 8), front: num(r.front), total: num(r.total), answered: num(r.answered), flagged: num(r.flagged),
-      left: num(r.left), allow: num(r.allow), mult: [100, 150, 200].indexOf(r.mult) >= 0 ? r.mult : null, away: num(r.away), awaySec: num(r.awaySec), seen: num(r.seen), net: typeof r.net === 'string' ? clip(r.net, 24) : '', keep: !!r.keep,
+      left: num(r.left), allow: num(r.allow), mult: [100, 150, 200].indexOf(r.mult) >= 0 ? r.mult : null, away: num(r.away), awaySec: num(r.awaySec), seen: num(r.seen), net: typeof r.net === 'string' ? clip(r.net, 24) : '', keep: !!r.keep, points: num(r.points), of: num(r.of),
       look: arr(r.look).filter(function (x) { return LOOKS.indexOf(x) >= 0; }) };
   });
   return o;
