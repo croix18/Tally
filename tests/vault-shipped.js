@@ -9,6 +9,7 @@
 // cleared, a locked copy made with another passphrase planted, a planted class, key pair, site key and record: never a plain
 // write, never a reload, nothing planted in the state; a Full save locked; the build from before the passphrase over the locked
 // store; the locked save in a fresh browser, and handed to the old build. Made-up data only (the scrubbed fixture class).
+// Then the same for "Full saves only", the mode added that evening (its own block, below).
 const { chromium, fs, path, exe, check, done, tmp, pick } = require('./lib');
 const { pathToFileURL } = require('url'); const { execSync } = require('child_process');
 const V = require('../vault.js');
@@ -138,6 +139,70 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const after3 = await s3.evaluate(() => localStorage.getItem('tally.v1')) || '';
     check(made.names.every(n => after3.includes(n)) && JSON.parse(after3).order.length === made.classes && /not a Tally file/.test(await o3.evaluate(() => (document.querySelector('#toast') || {}).textContent || '')), 'the older Tally.html, handed the locked Full save, says it is not a Tally file and keeps its own data');
     await ctx3.close(); }
+  // ---- Full saves only (Croix, 19 Dec 2026, of typing it at each open: "Remembering passwords is not one of my strong suits";
+  // offered the mode that locks the saves and not the browser, with a sheet to print: "Yes please do so."). The shipped build again,
+  // read from outside. What this mode promises: no lock card, every Full save locked, the key kept here and not copyable, the
+  // passphrase never kept, never a plain save by accident. What it does not: the browser's storage stays readable (said below).
+  { const PASS2 = 'cedar lantern orbit thimble walnut quarry';
+    const cS = await b.newContext({ acceptDownloads: true, viewport: { width: 1366, height: 768 } }); const got = [];
+    const watchS = p => { p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); p.on('download', async d => { const f = path.join(dl, 's-' + Date.now() + '-' + d.suggestedFilename()); try { await d.saveAs(f); got.push(f); } catch (e) {} }); };
+    const spyS = await cS.newPage(); await spyS.goto(SPY); await spyS.evaluate(t => localStorage.setItem('tally.v1', t), plainText);
+    const dumpS = async () => { const s = await cS.newPage(); await s.goto(SPY + '?' + Date.now()); await s.waitForFunction(() => window.__dump, null, { timeout: 10000 }); const d = await s.evaluate(() => JSON.stringify(window.__dump)); await s.close(); return d; };
+    const openS = async c => { const p = await (c || cS).newPage(); watchS(p); await p.goto(SHIP); await p.waitForTimeout(1500); return p; };
+    const toBox = async p => { await p.click('#btnSettings'); await p.waitForTimeout(500); const tab = await p.evaluate(() => document.querySelector('#vaultBox').closest('section.stab').dataset.stab); await p.click(`#stabs [data-stab="${tab}"]`); await p.waitForTimeout(300); };
+    const fullOf = () => got.filter(f => /tally-full-/.test(f));
+    const save = async p => { const n = fullOf().length; await p.keyboard.press('Control+s'); await sleep(2500); return fullOf().length > n ? fullOf().pop() : null; };
+    const opens = async (f, pass) => V.openWith(pass, JSON.stringify(JSON.parse(fs.readFileSync(f, 'utf8')).locked), 'full').then(r => JSON.parse(r.text), e => ({ err: e.why || String(e) }));
+    let p = await openS(); await toBox(p); await p.click('#vaultNew'); await p.waitForTimeout(200);
+    check(await p.evaluate(() => document.querySelector('#vpMode [data-mode="saves"]').classList.contains('on')), 'Set a passphrase offers the two, and "Full saves only" is the one chosen');
+    await p.fill('#vp1', PASS); await p.fill('#vp2', PASS); await p.click('#vpSave'); await p.waitForSelector('#vpSheet', { timeout: 30000 }); await p.waitForTimeout(300);
+    // the sheet
+    await p.click('#vpSheet'); await p.waitForSelector('#passSheet', { state: 'attached', timeout: 5000 }); await p.waitForTimeout(400);
+    const sheetText = await p.evaluate(() => { const f = document.querySelector('#passSheet'); return f && f.contentDocument ? f.contentDocument.body.innerText : ''; });
+    check(sheetText.includes(PASS) && /Nobody can recover it/.test(sheetText) && shows(sheetText) === 0 && !made.names.some(n => sheetText.includes(n)) && !sheetText.includes(made.d), 'Print the sheet: one page holding the passphrase and that nobody can recover it; no student, no class, no key on it');
+    await p.click('#vpDone'); await p.waitForTimeout(400);
+    const pageAll = await p.evaluate(() => document.documentElement.innerText + ' ' + [...document.querySelectorAll('input,textarea')].map(e => e.value).join(' ') + ' ' + [...document.querySelectorAll('iframe')].map(f => { try { return f.contentDocument.body.innerText; } catch (e) { return ''; } }).join(' '));
+    let d = await dumpS();
+    check(!pageAll.includes(PASS) && !d.includes(PASS) && !(await p.$('#passSheet')), 'after Done the passphrase is nowhere in the page and nowhere in storage, and the sheet is gone');
+    // what another file sees of this mode
+    const lsS = JSON.parse(d).ls;
+    check(/^\s*\{/.test(lsS['tally.v1'] || '') && !lsS['tally.v1.vault'] && made.names.every(n => (lsS['tally.v1'] || '').includes(n)), 'the stated limit of this mode: the browser\'s storage is plain, so another file still reads the names there');
+    const key = await spyS.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('tally-keys'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db || !db.objectStoreNames.contains('k')) return { none: true };
+      const rec = await new Promise(r => { const g = db.transaction('k').objectStore('k').get('ring'); g.onsuccess = () => r(g.result); g.onerror = () => r(null); }); db.close(); const k = rec && rec.keys && rec.keys[0] && rec.keys[0].key; if (!k) return { none: true };
+      const out = { type: Object.prototype.toString.call(k), extractable: k.extractable, alg: k.algorithm && k.algorithm.name, usages: (k.usages || []).join(','), fields: Object.keys(rec).join(','), n: rec.keys.length };
+      for (const f of ['raw', 'jwk']) { try { await crypto.subtle.exportKey(f, k); out[f] = 'EXPORTED'; } catch (e) { out[f] = e.name; } } try { await crypto.subtle.wrapKey('raw', k, k, { name: 'AES-GCM', iv: new Uint8Array(12) }); out.wrap = 'WRAPPED'; } catch (e) { out.wrap = e.name; } return out; });
+    check(!key.none && key.type === '[object CryptoKey]' && key.extractable === false && key.alg === 'AES-GCM' && key.raw !== 'EXPORTED' && key.jwk !== 'EXPORTED' && key.wrap !== 'WRAPPED', 'the key kept on the browser, taken out of its database by another file: a CryptoKey that refuses to be copied out (raw: ' + key.raw + ', jwk: ' + key.jwk + ', wrap: ' + key.wrap + '); the record holds ' + key.fields);
+    await p.reload(); await p.waitForTimeout(1800);
+    check(!(await covered(p)) && shows(await p.evaluate(() => document.body.innerText)) > 0, 'Tally opens again with no lock card and nothing to type');
+    const f1 = await save(p); const t1 = f1 ? fs.readFileSync(f1, 'utf8') : '';
+    check(!!f1 && leaks(t1).length === 0 && JSON.parse(t1).full.locked === true && JSON.parse(t1).full.mode === 'saves', 'a Full save (Ctrl+S) is locked: no name, no key, no state readable in the file');
+    let st = f1 ? await opens(f1, PASS) : { err: 'no file' }; check(!st.err && st.state && whole(st.state) && (await opens(f1, NEAR)).err === 'key', 'Node opens that file with the passphrase, and not with one a letter off');
+    check(/locked/.test(await p.evaluate(() => (document.querySelector('#toast') || {}).textContent || '')), 'and Tally says the save is locked');
+    // the key database deleted by another file: never a plain save by accident
+    await p.close(); await spyS.evaluate(() => new Promise(r => { const q = indexedDB.deleteDatabase('tally-keys'); q.onsuccess = q.onerror = q.onblocked = () => r(); })); await sleep(300);
+    p = await openS(); const n0 = got.length; await p.keyboard.press('Control+s'); await sleep(2500);
+    const asked = await p.evaluate(() => { const v = document.querySelector('#vaultLock'); return !!v && !v.classList.contains('hidden') && !!document.querySelector('#vaultPass'); });
+    check(asked && got.length === n0, 'the key database deleted from outside: Ctrl+S writes no file, plain or otherwise, and asks for the passphrase');
+    await p.fill('#vaultPass', NEAR); await p.click('#vaultGo'); await p.waitForFunction(() => /not the passphrase/.test((document.querySelector('#vaultMsg') || {}).textContent || ''), null, { timeout: 30000 });
+    check(got.length === n0, 'a wrong passphrase there: refused, still no file');
+    await p.fill('#vaultPass', PASS); await p.click('#vaultGo'); await sleep(4000);
+    const f2 = fullOf().length && fullOf()[fullOf().length - 1] !== f1 ? fullOf().pop() : null; const t2 = f2 ? fs.readFileSync(f2, 'utf8') : '';
+    check(!!f2 && leaks(t2).length === 0 && !(await opens(f2, PASS)).err, 'the passphrase typed: the save goes out, locked, and the key is kept again');
+    check(got.every(f => leaks(fs.readFileSync(f, 'utf8')).length === 0), 'no file this browser wrote in this mode holds anything readable (' + got.length + ' files)');
+    // a new passphrase without the old one
+    await toBox(p); await p.click('#vaultNewPass'); await p.waitForTimeout(200); await p.fill('#vp1', PASS2); await p.fill('#vp2', PASS2); await p.click('#vpSave'); await p.waitForSelector('#vpDone', { timeout: 30000 }); await p.click('#vpDone'); await p.waitForTimeout(400);
+    const f3 = await save(p);
+    check(!!f3 && !(await opens(f3, PASS2)).err && (await opens(f3, PASS)).err === 'key' && !(await opens(f2, PASS)).err, 'a new passphrase set without the old one: the next save opens with the new one only, and the save made before still opens with the old one');
+    await p.close(); await cS.close();
+    // a fresh browser, the saves-only file
+    const cF = await b.newContext({ acceptDownloads: true, viewport: { width: 1366, height: 768 } }); const q = await openS(cF);
+    await q.setInputFiles('#file', [f1]); await q.waitForSelector('#vaultPass', { timeout: 15000 }); await q.fill('#vaultPass', PASS); await q.click('#vaultGo'); await q.waitForTimeout(4000);
+    const lsF = await q.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return o; });
+    const dbs = await q.evaluate(async () => (indexedDB.databases ? (await indexedDB.databases()).map(x => x.name) : []));
+    check(shows(await q.evaluate(() => document.body.innerText)) > 0 && !lsF['tally.v1.vault'] && /^\s*\{/.test(lsF['tally.v1'] || '') && dbs.includes('tally-keys'), 'a fresh browser opens that save with the passphrase and is in the same mode: its data back, no locked copy, the key kept');
+    await q.reload(); await q.waitForTimeout(1800); const g0 = got.length; await q.keyboard.press('Control+s'); await sleep(2500); const f4 = got.length > g0 ? got[got.length - 1] : null;
+    check(!(await covered(q)) && !!f4 && leaks(fs.readFileSync(f4, 'utf8')).length === 0 && !(await opens(f4, PASS)).err, 'and there too Tally opens with no lock card and its own Full save is locked with that passphrase');
+    await cF.close(); }
   check(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   await b.close(); done();
 })().catch(e => { console.log('FAIL the suite threw: ' + (e && e.stack || e).toString().slice(0, 500)); process.exit(1); });
