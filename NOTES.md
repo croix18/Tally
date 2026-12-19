@@ -2741,6 +2741,19 @@ Tests), `students.js` (`#pLive`, the Retake card's Ticket, `profileLeave`), `exa
   after each `newContext`) lets them run to the end: 69, 15 and 38 checks, all passing (they stopped at 25, 10 and 32). Nothing in
   the app changed for it.
 
+### Suite runs (18 Dec 2026, night)
+- **Before** (main, b8ddad0, in its own copy): **88 suites · 2,912 passed · 4 failed · 3 crashed · 1 skipped**. None of the seven is this
+  branch's: `conference.js`, `fast-pdf.js` and `round6.js` crashed at `page.pdf` (above); `design-oct23.js` fails its first two checks
+  (it sets Quarter 1's end to Dec 1, 2026 and assumes today is before it); `audit-nov15-quar.js` TIM-04 wants A7's Unit 8 not past
+  in Quarter 3 and gets it past (new since the run of 12 Dec; most likely the Units 8–9 test taken off the list on 15 Dec, not looked
+  into); `weekly-layout.js` wants the HOWL days of Dec 23 and 24 on a report made this week (new since 12 Dec too; tied to the date,
+  not looked into).
+- **After** (`tickets-flow`, 4a36fc2): **89 suites · 3,074 passed · 4 failed · 0 crashed · 1 skipped** (`sit-real.js`, run on request).
+  Compared suite by suite with the run on main: every suite has exactly the status and the counts it has there, but for
+  `sit-e2e.js` 114 → 118, `sit-retakes.js` 84 → 88, `sit-flow.js` (new, 99), and the three that crashed: `conference.js` 25 → 69,
+  `fast-pdf.js` 10 → 15, `round6.js` 32 → 38, all passing. The same four checks fail. `shipped-build.js` 3 of 3 and
+  `python3 build.py --check` clean. (The run crossed midnight: the suites from `plain.js` on ran on 19 Dec.)
+
 ### Not done / unsure
 - **A real print was not tried**: that Chrome on his laptop opens the print box by itself and that the sheet's tab closes after it
   rest on `openPrint`'s auto-print (in use for one-student reports since October) and on `afterprint`; headless Chromium can prove
