@@ -510,7 +510,7 @@ async function vaultSet(pass, mode, k0) {   // mode: 'saves' (Full saves only, t
   try { localStorage.setItem(LS_KEY, VAULT_NOTE); } catch (e) {}
   try { localStorage.removeItem(SAY_KEY); } catch (e) {}   // a note left by an earlier passphrase
   vaultOn = true; vaultK = k; vaultReady = true; vaultBase = text; await vaultLockBroken(k); state.settings.saveLock = null; save();   // save: anything changed while the key was being made
-  await kdbDrop(); savesMeta = null; savesRing = []; savesK = null;   // the strict mode keeps no key on the browser
+  await kdbDrop(); savesMem = null; savesMeta = null; savesRing = []; savesK = null;   // the strict mode keeps no key on the browser
 }
 // the passphrase typed now opens the locked copy in storage (Change and Remove ask for it) → its key
 async function vaultProve(pass) { const t = vaultText(); if (!vaultOn || !vaultK || t == null) throw Object.assign(new Error('off'), { why: 'off' }); return (await VX().openWith(pass, t, 'store')).k; }
@@ -530,7 +530,7 @@ async function vaultRemove(cur, toSaves) {   // toSaves: strict → Full saves o
   let bkPlain = null; try { const bk = localStorage.getItem(VAULT_KEY + '.broken'); if (bk) bkPlain = await VX().unlock(old, VX().read(bk)); } catch (e) {}
   const env = vaultText(); const text = JSON.stringify(stateForSave()); await vaultSay('remove', null, toSaves ? { mode: 'saves' } : null);   // F1: the note the other tabs need before they let go
   localStorage.removeItem(VAULT_KEY);   // first, so another tab that sees the plain copy knows the passphrase went (and doesn't take it for an older Tally's)
-  try { localStorage.setItem(LS_KEY, text); } catch (e) { try { localStorage.removeItem(SAY_KEY); localStorage.setItem(VAULT_KEY, env); } catch (e2) {} if (toSaves) { await kdbDrop(); savesMeta = null; savesRing = []; savesK = null; state.settings.saveLock = null; } throw e; }   // no room: the locked copy goes back, and the note with it (G2)
+  try { localStorage.setItem(LS_KEY, text); } catch (e) { try { localStorage.removeItem(SAY_KEY); localStorage.setItem(VAULT_KEY, env); } catch (e2) {} if (toSaves) { await kdbDrop(); savesMem = null; savesMeta = null; savesRing = []; savesK = null; state.settings.saveLock = null; } throw e; }   // no room: the locked copy goes back, and the note with it (G2)
   try { localStorage.removeItem(VAULT_KEY + '.broken'); if (bkPlain != null) localStorage.setItem(LS_KEY + '.broken', bkPlain); } catch (e) {}
   vaultOn = false; vaultK = null; vaultReady = false; vaultBase = null; vaultQ.next = null; if (!toSaves) await savesOff();
 }
@@ -608,14 +608,15 @@ let savesRing = [];   // every key kept here, newest first (five at most)
 let savesMeta = null;   // the key database's record: { on, cur, iter, check, keys }
 let savesLoaded = false;   // the database has been read once since the page opened
 let savesMarkSaid = false;
-const kdbExists = async () => { try { if (!window.indexedDB) return false; if (!indexedDB.databases) return true; return (await indexedDB.databases()).some(d => d.name === KEYDB); } catch (e) { return false; } };
+const kdbExists = async () => { try { if (storageFragile || !window.indexedDB) return false;   /* where storage is refused (a sandboxed frame) nothing is kept, and asking Chrome for the list there leaves an unhandled rejection */ if (!indexedDB.databases) return true; return (await indexedDB.databases()).some(d => d.name === KEYDB); } catch (e) { return false; } };
 function kdbOpen() { return new Promise(res => { try { const q = indexedDB.open(KEYDB, 1); q.onupgradeneeded = () => { try { q.result.createObjectStore('k'); } catch (e) {} }; q.onsuccess = () => res(q.result); q.onerror = () => res(null); q.onblocked = () => res(null); } catch (e) { res(null); } }); }
 async function kdbGet() { if (!(await kdbExists())) return null; const db = await kdbOpen(); if (!db) return null;
   return new Promise(res => { try { const r = db.transaction('k', 'readonly').objectStore('k').get('ring'); r.onsuccess = () => { db.close(); res(r.result || null); }; r.onerror = () => { db.close(); res(null); }; } catch (e) { db.close(); res(null); } }); }
 async function kdbPut(v) { const db = await kdbOpen(); if (!db) return false;
   return new Promise(res => { try { const tx = db.transaction('k', 'readwrite'); tx.objectStore('k').put(v, 'ring'); tx.oncomplete = () => { db.close(); res(true); }; tx.onerror = tx.onabort = () => { db.close(); res(false); }; } catch (e) { db.close(); res(false); } }); }
 function kdbDrop() { return new Promise(res => { try { const q = indexedDB.deleteDatabase(KEYDB); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch (e) { res(); } }); }
-function savesLoad() { return (async () => { const r = await kdbGet(); savesMeta = r && r.on && typeof r.cur === 'string' ? r : null;
+let savesMem = null;   // where this browser can't keep the database (a sandboxed frame), the record for this page only
+function savesLoad() { return (async () => { const r = (await kdbGet()) || savesMem; savesMeta = r && r.on && typeof r.cur === 'string' ? r : null;
   savesRing = savesMeta && Array.isArray(r.keys) ? r.keys.filter(x => x && x.key && typeof x.salt === 'string' && Number.isInteger(x.iter)) : []; savesK = savesMeta ? savesRing.find(x => x.salt === r.cur) || null : null; savesLoaded = true; return savesMeta; })(); }
 const savesOn = () => !vaultOn && !!state && (!!state.settings.saveLock || !!savesMeta);
 const savesKeyFor = env => { try { const e = VX().read(env); return savesRing.find(x => x.salt === e.kdf.salt && x.iter === e.kdf.iter) || null; } catch (x) { return null; } };
@@ -629,7 +630,7 @@ function savesReconcile() {
 // a key into the ring as the newest (the record and the state's mark follow)
 async function savesKeep(k, check) {
   const r = await kdbGet(); const keys = [{ key: k.key, salt: k.salt, iter: k.iter, at: Date.now() }, ...((r && Array.isArray(r.keys)) ? r.keys : []).filter(x => x && x.salt !== k.salt)].slice(0, 5);
-  if (!(await kdbPut({ on: true, cur: k.salt, iter: k.iter, check, keys }))) throw new Error('This browser would not keep the key.');
+  const rec = { on: true, cur: k.salt, iter: k.iter, check, keys }; savesMem = (await kdbPut(rec)) ? null : rec;   // not kept: Full saves are still locked for as long as this page is open
   await savesLoad(); if (state) { state.settings.saveLock = { salt: k.salt, iter: k.iter, check }; save(); }
 }
 async function savesSet(pass, k0) { const k = k0 || await VX().makeKey(pass); await savesKeep(k, await VX().lock(k, 'check', 'tally')); }
@@ -651,7 +652,7 @@ async function savesFull(cfg, name, how, done) {
 }
 // a Tally with no passphrase opened a save locked in this mode: it keeps the save's key, and opens with no lock card
 async function savesAdopt(k) { try { await savesSet(null, k); } catch (e) { toast(esc(e.message), true, 8000); } }
-async function savesOff() { await kdbDrop(); savesMeta = null; savesRing = []; savesK = null; if (state) { state.settings.saveLock = null; save(); } }
+async function savesOff() { await kdbDrop(); savesMem = null; savesMeta = null; savesRing = []; savesK = null; if (state) { state.settings.saveLock = null; save(); } }
 // a copy kept at a boot that couldn't read everything: locked when the key is at hand, else plain as before
 function savesKeepRaw(name) { savesLoad().then(() => { let st = null; try { st = JSON.parse(bootRaw); } catch (e) {}
   if (savesK && st) { VX().lock(savesK, 'full', JSON.stringify({ tally: 4, full: { saved: new Date().toISOString(), classes: Array.isArray(st.order) ? st.order.length : 0, how: 'repair' }, state: st })).then(env => downloadJson({ tally: 4, full: { saved: new Date().toISOString(), how: 'repair', locked: true, mode: 'saves' }, locked: env }, name)); return; }

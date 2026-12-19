@@ -3222,6 +3222,92 @@ break it, so that the two do not vouch for each other. What that added:
 - The form in Settings and the lock card were looked at in the shipped build (the warning in red on the form; the card with the
   passphrase, Open Tally, and Erase behind its one question).
 
+### Full saves only: the everyday mode (19 Dec 2026, late afternoon)
+
+Croix, shown the build (4:03 pm): *"I have one I guess concern, do I have to remember and type that code every time I use tally?
+Or can I print it out, store it somewhere safe if I need to use it. Or can I auth with my phone ? Remembering passwords is not one
+of my strong suits"*. He was told that writing it down is the intended way to keep it, and that a passkey or a phone prompt can't
+work for a file opened from the disk (Chrome refuses it: "Public-key credentials are only available to HTTPS origins"). He was
+offered, as the default for him, *"Saves only (my pick for you). Tally opens with no typing, as it does today. Every Full save is
+locked, and the passphrase is needed only to open a save, such as on a new laptop. Tally would print a sheet for you to file. If
+you lost the sheet, Tally would still work and you'd set a new passphrase; only the old save files would stay locked."*, with
+the built mode kept as the stricter setting, and the trade said plainly (Full saves only protects the copies in Drive and
+Downloads, not the browser's storage against another file on the laptop). He answered (4:11 pm): *"Yes please do so."*
+
+**The two modes of the one passphrase** (Settings › Files; the form offers both, Full saves only first and chosen):
+- **Full saves only** (`'saves'`). Storage and boot are plain, exactly as with no passphrase: no lock card, no envelope in
+  localStorage, the plain several-tabs merge. Every file Tally downloads that holds the state is locked in the same file format
+  (`{tally, full: {…, locked: true, mode: 'saves'}, locked}`): the Full save, the automatic one, and the copies kept at a boot that
+  couldn't read everything (when the key is at hand; otherwise plain, as before). The Board save and Class lists are unchanged.
+  **What is kept on the browser**: the key made from the passphrase, as a non-extractable AES-GCM `CryptoKey`, in its own IndexedDB
+  database (`tally-keys` / `k` / `'ring'`), with its salt and count, and the keys of up to four earlier passphrases (a ring of
+  five), plus a `check` envelope (the word "tally" locked with the key, `ctx: 'check'`, so a typed passphrase can be proven).
+  Never the passphrase, never key bytes: a `CryptoKey` can't be read out of the database or exported (tested from another file).
+  A locked save whose salt matches a kept key opens with no question; anywhere else it asks for the passphrase.
+- **Full saves and this browser** (`'all'`): the build described above (the lock card, the locked copy, F1/F2/G1–G3), unchanged. It
+  keeps NO key on the browser: going into it deletes the key database (and a strict boot deletes any left over).
+
+**How it works** (`app.js`, the block "Full saves only" under the passphrase's): `savesLoad` reads the ring after the boot (nothing
+waits for it); `savesOn()` = not strict, and either the state's mark (`settings.saveLock`: salt, count, check; no secret) or the
+key database says on. The database is the truth: `savesReconcile` puts a lost mark back (an older build drops a setting it doesn't
+know) and says once *"Full saves are locked on this browser, but Tally's data had lost that mark … The mark is back."*. `saveFull`
+takes its snapshot at once; with no passphrase (and the ring read) everything goes on synchronously as before; otherwise
+`savesFull` locks it with the kept key, or, with the mark but no key (the database deleted), asks for the passphrase (the lock
+card in a mode with Cancel; proven on the check envelope, and the key kept again) and an automatic save waits and says *"Autosave
+is waiting…"*: **never a plain Full save by accident**. The message after a save says *"locked"*. `savesSet` (set, and a new
+passphrase without the old), `savesKeep` (into the ring), `savesOff` (Turn off), `savesAdopt` (a plain Tally that opens a save made
+in this mode), `vaultSet(pass, mode, k)`, `vaultRemove(cur, toSaves)` (strict → Full saves only: the key into the ring and the mark
+into the state first, then the 'remove' say-note with `mode: 'saves'`; another key-holding tab follows on that note and loads the
+ring, F1 kept), `vaultOpenFile` (tries the ring; returns the save's mode), `loadTallyFile` (adopts in the save's mode).
+
+**Switching and the rest**: Full saves only → both: the passphrase in use typed and proven on the check envelope first (he has
+the key but may not have the paper at hand); the same key becomes the strict key (older saves still open with no question). Both →
+Full saves only: the current passphrase, as Remove. **A new passphrase** in Full saves only needs no old one (*"Older Full saves
+still open on this computer; elsewhere they need the passphrase they were made with."*); in the strict mode Change needs the current
+one, as before. **Turn off** (Full saves only) asks nothing more than the press. **A locked save opened in a Tally with no
+passphrase** takes on its passphrase in the mode the save was made in (`full.mode`; a save with no mode is from the strict build).
+**Clear all Tally data and the lock card's Erase** delete the key database too. **Suggest** gives six words (about 48 bits).
+
+**The sheet** (`passSheet`): offered the moment a passphrase is set or changed (or a new one set), while the form still holds it;
+Tally never keeps the passphrase, so it can't print it later. One Letter page printed from a frame of the page (no pop-up, no
+file): the passphrase large in Courier, its words spaced, a line spelling out any of l, I, 1, O, o, 0, |; the date it was set;
+what it opens; *"Nobody can recover it… Keep this page somewhere safe, away from the laptop, and not in Drive."* Nothing else (no
+student, class or key). Beside the button: *"Print it on paper: don't save it as a PDF or a file."* Done (or leaving Settings)
+drops the passphrase and the frame; the frame also goes after printing, or after two minutes.
+
+**Decided here, without asking**
+- Full saves only is the default on the form, as offered to him; the strict mode stays one tap away.
+- The ring keeps five keys. A key that falls off the ring means a save that old asks for its passphrase on this computer too.
+- Turn off in Full saves only needs no passphrase (nothing is unlocked by it: the browser's storage is plain in this mode anyway,
+  and saves made before stay locked); one press of a red button, said in the box.
+- A saves-only Tally that opens a strict save stays in Full saves only (what it loads goes into plain storage, his chosen mode); a
+  strict Tally that opens a saves-only save stays strict; only a Tally with no passphrase takes on the save's mode.
+- The copies kept at a broken boot are locked only when the key is at hand at that moment (the ring is read after the boot);
+  otherwise they go out plain, as before the passphrase. The brief said "when the key is at hand".
+- The sheet's typeface is Courier (Tally embeds only DM Sans, where l and I look alike), with the read-as line for ambiguous
+  characters; suggested passphrases are lowercase words, so the line usually just says so.
+- A Full save made in the old build over a saves-only Tally is not locked: the old build knows nothing of the lock (said below).
+
+**Limits of Full saves only, plainly**: it does not protect the browser's storage: another file opened from the disk reads every
+name in `tally.v1` (tested, on record). It locks the files that leave the computer. Something that can rewrite that storage AND
+delete the key database can switch the lock off unseen (the state's mark and the ring both gone); **the save message saying
+"locked" is the tell**, and a Full save file opened in a text editor shows `"locked"` at its start. An older Tally.html opened over
+it reads the plain state as it always did and its own Full saves are not locked.
+
+**Checks** (`tests/vault-saves.js`, 51 checks, the build of these sources): 1 the default set (no lock card, `tally.v1` plain, no
+envelope); 2 Full and automatic saves locked, here with no question, in a fresh browser with the passphrase (everything back, a
+sealed record opens, that browser in Full saves only, its saves locked); 3 the key database from another file (one CryptoKey,
+not extractable, export refused, no passphrase; and the names in `tally.v1`, the limit); 4 the key database deleted (Ctrl+S asks,
+no plain file; Cancel; wrong passphrase; then locked; the automatic save writes nothing; Settings says so; Type the passphrase
+keeps it again); 5 a new passphrase without the old (old saves here with no question, elsewhere only with the old; new ones with
+the new); 6 both ways, with a second tab (wrong passphrases refused; the key database gone in the strict mode; a planted state
+turns neither tab plain; the other tab follows on the note); 7 a strict save locks a fresh browser, a saves-only save does not;
+8 the sheet (at set and at a new passphrase; its content; nothing of the passphrase left after Done; not offered later); 9 the
+build of 444fbdf over it (opens the plain state; drops the mark; the new build puts it back and says so); Clear all deletes the
+key database. The other vault suites now choose the strict mode where they set a passphrase (and press Done on the sheet).
+
+SUITE_RUNS_SAVES
+
 ### Not done / unsure
 - **What the passphrase does NOT do.** It keeps the data secret; it cannot keep it from being destroyed or rolled back. Another
   local page can still DELETE Tally's storage, or put back an OLDER locked copy it saved earlier, while Tally is closed: the next
