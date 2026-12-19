@@ -29,9 +29,13 @@ let fails = 0, passes = 0; const check = (c, m) => { console.log((c ? 'PASS ' : 
   let r = 0; const fixed = k => { const b = new Uint8Array(k); for (let i = 0; i < k; i++) b[i] = (r++ * 37) & 255; return b; };
   const c1 = E.sitCode(fixed); check(/^[a-z]{3,7}-[a-z]{3,7}-[2-9]{2}$/.test(c1) && E.sitIsCode(c1), 'a code is word-word-dd, each digit 2-9, and reads as a ticket\'s: ' + c1);
   check(!E.sitIsCode('maple-otter-4') && !E.sitIsCode('maple-maple-42') && E.sitIsCode('Maple Otter 42') && !E.sitIsCode('lunar-ferret-00') && !E.sitIsCode('maple-otter-41') && !E.sitIsCode('maple-otter-10'), 'sitIsCode takes only list words and two digits 2-9 (case and separators forgiven); no 0 or 1 (review L5: 0 reads as O, 1 as l)');
-  { const tally = { a: {}, b: {} }; for (let i = 0; i < 40000; i++) { const d = E.sitCode(k => nodeCrypto.randomBytes(k)).slice(-2); tally.a[d[0]] = (tally.a[d[0]] || 0) + 1; tally.b[d[1]] = (tally.b[d[1]] || 0) + 1; }
+  /* 19 Dec 2026: 320,000 codes and a spread under 1.04. It was 40,000 and 1.08, which chance alone crosses about once in 150
+     runs: a whole-suite run that day read 4783–5178, a ratio of 1.083, and the same suite passed alone a minute later. With
+     320,000 each digit is expected 40,000 times, give or take about 200, so by chance the eight span more than 1.04 about twice
+     in a million runs, and a draw that favored some digits by five percent or more still fails. */
+  { const tally = { a: {}, b: {} }; for (let i = 0; i < 320000; i++) { const d = E.sitCode(k => nodeCrypto.randomBytes(k)).slice(-2); tally.a[d[0]] = (tally.a[d[0]] || 0) + 1; tally.b[d[1]] = (tally.b[d[1]] || 0) + 1; }
     const ks = o => Object.keys(o).sort().join(''), sp = o => Math.max(...Object.values(o)) / Math.min(...Object.values(o));
-    check(ks(tally.a) === '23456789' && ks(tally.b) === '23456789' && sp(tally.a) < 1.08 && sp(tally.b) < 1.08, 'in 40,000 codes each digit is 2-9 only and each of the eight comes up evenly (' + Math.min(...Object.values(tally.a)) + '–' + Math.max(...Object.values(tally.a)) + ', ' + Math.min(...Object.values(tally.b)) + '–' + Math.max(...Object.values(tally.b)) + ')'); }
+    check(ks(tally.a) === '23456789' && ks(tally.b) === '23456789' && sp(tally.a) < 1.04 && sp(tally.b) < 1.04, 'in 320,000 codes each digit is 2-9 only and each of the eight comes up evenly (' + Math.min(...Object.values(tally.a)) + '–' + Math.max(...Object.values(tally.a)) + ', ' + Math.min(...Object.values(tally.b)) + '–' + Math.max(...Object.values(tally.b)) + ')'); }
   // evenly: a draw at or past the largest multiple of n is drawn again
   let q = [[255, 255, 255, 255], [0, 0, 0, 205]]; const seq = k => Uint8Array.from(q.shift());
   check(E.evenly(100, seq) === 5 && q.length === 0, 'a 32-bit draw past the last whole multiple of n is thrown away and drawn again');
