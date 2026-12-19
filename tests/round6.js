@@ -2,7 +2,7 @@
 // cards, the notice band as a count in the class bar, the backup line, Working in defaulted from Focus's IXL columns.
 const { act, chromium, fs, path, exe, check, done, tmp, APP, pick, more } = require('./lib');
 (async()=>{
-  const b=await chromium.launch({executablePath:exe}); const ctx=await b.newContext({viewport:{width:1400,height:900},acceptDownloads:true}); const p=await ctx.newPage();
+  const b=await chromium.launch({executablePath:exe}); const ctx=await b.newContext({viewport:{width:1400,height:900},acceptDownloads:true}); await ctx.addInitScript(()=>{ window.print=()=>{}; });   /* headless Chromium cannot show a print box, and a page that has called print() can no longer be saved as a PDF there (the crash this suite had since 4 Dec 2026): the ask is swallowed, the page is measured as before (18 Dec 2026) */ const p=await ctx.newPage();
   const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
   await p.goto('file://'+path.resolve(APP));
   const acc=fs.readdirSync('fixtures').find(f=>f.startsWith('course_acc')), on=fs.readdirSync('fixtures').find(f=>f.startsWith('course_on'));
@@ -88,7 +88,7 @@ const { act, chromium, fs, path, exe, check, done, tmp, APP, pick, more } = requ
   check(await p.locator('#hStore').count()===1 && /storage is \d+% full/.test(await p.textContent('#hStore')) && /other saved pages hold most of it/.test(await p.textContent('#hStore')),'when the browser\'s storage is nearly full the Overview says so, counting other saved pages');
   await p.evaluate(()=>{ localStorage.removeItem('other-tool'); window.__tally.render(); });
   // 4. the student page and its printout (the scrubbed real class)
-  const ctx2=await b.newContext({viewport:{width:1400,height:900}}); const q=await ctx2.newPage(); q.on('pageerror',e=>errs.push(e.message)); q.on('dialog',d=>d.accept());
+  const ctx2=await b.newContext({viewport:{width:1400,height:900}}); await ctx2.addInitScript(()=>{ window.print=()=>{}; });   /* headless Chromium cannot show a print box, and a page that has called print() can no longer be saved as a PDF there (the crash this suite had since 4 Dec 2026): the ask is swallowed, the page is measured as before (18 Dec 2026) */ const q=await ctx2.newPage(); q.on('pageerror',e=>errs.push(e.message)); q.on('dialog',d=>d.accept());
   await q.goto('file://'+path.resolve(APP));
   const ixl=fs.readdirSync('fixtures').find(f=>f.startsWith('ixl_7T1A_scrubbed'));
   await q.setInputFiles('#file',[path.resolve('fixtures',ixl)]); await q.waitForTimeout(500);

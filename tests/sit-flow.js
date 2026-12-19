@@ -111,10 +111,19 @@ const { setup, SHEET_MEASURE } = require('./sit-e2e.js'); const F = require('./e
   await open(); await p.fill('#skFind', 'patel'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(300);
   check(/Has this ticket/.test(await T.text('.skHave')), 'asked again, the waiting ticket is the one they have');
   { const pp = await popup(() => p.click('#skGoP')); await pp.close(); await T.idle(400); X = await T.sit(); check(by(rohan).length === 1 && by(rohan)[0].state === 'sent' && !!by(rohan)[0].printed, 'this time it reaches the site and prints: still one ticket'); }
-  // Enter in the empty name box is the press
+  // Enter in the empty name box is the press. The site is slow here (1.2 s an answer): the sheet's window must open at the press, not after
+  // the wait (a browser blocks a window opened long after a press as a pop-up), say what it waits for, and then become the sheet.
   const free = rule[S4].find(x => x.ok && ![alex, kofi, caleb, rohan].includes(x.n)).n;
   await open(); await p.fill('#skFind', free.split(',')[0]); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(300);
-  { const pp = await popup(() => p.keyboard.press('Enter')); check(await pp.evaluate(() => window.__printed) === 1 && await pp.locator('.tk').count() === 1, 'a name, Enter, Enter: the ticket is made, sent and at the print box without the mouse'); await pp.close(); await T.idle(400); }
+  await A(() => { window.__fetch = window.fetch; window.fetch = (...a) => new Promise(r => setTimeout(r, 1200)).then(() => window.__fetch(...a)); });
+  { const t0 = Date.now(); const [pp] = await Promise.all([T.ctx.waitForEvent('page'), p.keyboard.press('Enter')]); const dt = Date.now() - t0; const first = await pp.evaluate(() => document.body ? document.body.innerText : '').catch(() => '');
+    check(dt < 1000 && /Making the tickets/.test(first), `a name, Enter, Enter, with a slow site: the sheet's window opens at the press (${dt} ms) and says it is making the tickets`);
+    await pp.waitForFunction(() => document.body && document.body.getAttribute('data-fit') === '1', null, { timeout: 15000 }); await pp.waitForTimeout(700);
+    check(await pp.evaluate(() => window.__printed) === 1 && await pp.locator('.tk').count() === 1, 'then it is the sheet, and asks for the print box: made, sent and at the printer without the mouse');
+    // the print box closed (printed or cancelled): on a computer the sheet's window goes with it
+    const gone = pp.waitForEvent('close', { timeout: 3000 }).then(() => true, () => false); await pp.evaluate(() => window.dispatchEvent(new Event('afterprint'))).catch(() => {});
+    check(await gone, 'once the print box has closed, the sheet\'s window closes by itself: he is back in Tally'); await T.idle(300); }
+  await A(() => { window.fetch = window.__fetch; });
   X = await T.sit(); check(by(free).length === 1 && by(free)[0].state === 'sent', '…one ticket, on the site');
   // through the stop by the keyboard: a 5th Period student the rule does not clear
   await open(); await p.fill('#skFind', 'quinlan'); await T.idle(150); await p.keyboard.press('Enter'); await T.idle(300);

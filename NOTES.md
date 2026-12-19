@@ -2682,7 +2682,8 @@ the stop can still be overridden and that Watch shows only what the site's board
   own period. **Retakes** names its class (a list of the classes). Both needed it: the sheet opens from anywhere now and no longer
   leans on the class page it was opened from.
 - **Tests on the rail** (`view.hub`; `sitOpenHub`): the room and the tickets, whatever the class. Two tabs, **Live** and **Tickets**
-  (every class's tickets, the class under each name; **Print N not printed** puts every strip not yet on paper on one sheet). It
+  (every class's tickets, the class under each name; **Print N not printed** puts every strip not yet on paper on one sheet: when
+  connected, only those the site holds). It
   opens on Live while a sitting is open or a test is going, else on Tickets. No Results there: results are a class's (Copy scores
   pastes in one class's Focus order). A class's own Tests tab is unchanged (Results · Tickets · Live).
 - **The quiet look** (`sitQuiet`): while tickets are out (`sitAwaited`, the rule the records already went by) Tally reads the board
@@ -2726,8 +2727,14 @@ Tests), `students.js` (`#pLive`, the Retake card's Ticket, `profileLeave`), `exa
 - The stand-in (`tests/exam/sit.js`) gained `/__ctl/sit/at` (a test moved along: the question, reached, answered, flagged, away,
   last heard), marks a row `away` for a look as the site's `rowOf` does, and sends `points` / `of` on a locked row as the site does.
 - **The print box in the suites**: headless Chromium cannot show one, and a page that has called `print()` can no longer be saved as
-  a PDF there (the three old crashes below). `setup()` in sit-e2e.js therefore replaces `window.print` on every page of the suite
-  with a counter (`window.__printed`): the suites check that the box was asked for, once, and still measure the sheet.
+  a PDF there. `setup()` in sit-e2e.js therefore replaces `window.print` on every page of the suite with a counter
+  (`window.__printed`): the suites check that the box was asked for, once, and still measure the sheet. sit-flow also proves the
+  sheet's window opens at the press with a slow site (1.2 s an answer: open in under a second, "Making the tickets…", then the
+  sheet) and closes on `afterprint`.
+- **The three suites that crashed since 4 Dec run again**: `conference.js`, `fast-pdf.js` and `round6.js` died at `page.pdf` ("Page
+  is already being printed") after a one-student report had asked for the print box. The same stand-in for `window.print` (one line
+  after each `newContext`) lets them run to the end: 69, 15 and 38 checks, all passing (they stopped at 25, 10 and 32). Nothing in
+  the app changed for it.
 
 ### Not done / unsure
 - **A real print was not tried**: that Chrome on his laptop opens the print box by itself and that the sheet's tab closes after it

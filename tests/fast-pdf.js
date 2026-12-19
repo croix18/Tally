@@ -4,7 +4,7 @@
 // fixtures/make_fast_items_pdf.py in the report's shape, with the answers beside them in JSON.
 const { chromium, fs, path, exe, check, done, APP, pick } = require('./lib');
 (async()=>{
-  const b=await chromium.launch({executablePath:exe}); const ctx=await b.newContext({viewport:{width:1300,height:1000}}); const p=await ctx.newPage();
+  const b=await chromium.launch({executablePath:exe}); const ctx=await b.newContext({viewport:{width:1300,height:1000}}); await ctx.addInitScript(()=>{ window.print=()=>{}; });   /* headless Chromium cannot show a print box, and a page that has called print() can no longer be saved as a PDF there (the crash this suite had since 4 Dec 2026): the ask is swallowed, the page is measured as before (18 Dec 2026) */ const p=await ctx.newPage();
   const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
   await p.goto('file://'+path.resolve(APP));
   const ixl=fs.readdirSync('fixtures').find(f=>f.startsWith('ixl_7T1A_scrubbed'));

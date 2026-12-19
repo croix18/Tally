@@ -15,7 +15,7 @@ function fastCsv(rows) {
   return [head, years, wins].concat(rows.map(r => [r.id, r.name, 'TEACHER, SAMPLE (2026) +1', '07', r.race ?? 'X', r.ell ?? '', r.ese ?? '', r.s504 ?? '', r.l30 ?? '', r.pct, '', r.above ? 'Y' : '', r.pm3 ? '06' : '', '', r.l3 ?? '', r.l1 ?? '', '', '', r.s3 ?? '', r.s1 ?? '', r.s3 != null && r.s1 != null ? r.s1 - r.s3 : '', ''].map(q).join(','))).join('\r\n') + '\r\n';
 }
 (async()=>{
-  const b=await chromium.launch({executablePath:exe}); const ctx=await b.newContext({viewport:{width:1536,height:864},acceptDownloads:true}); const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
+  const b=await chromium.launch({executablePath:exe}); const ctx=await b.newContext({viewport:{width:1536,height:864},acceptDownloads:true}); await ctx.addInitScript(()=>{ window.print=()=>{}; });   /* headless Chromium cannot show a print box, and a page that has called print() can no longer be saved as a PDF there (the crash this suite had since 4 Dec 2026): the ask is swallowed, the page is measured as before (18 Dec 2026) */ const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
   await p.goto('file://'+path.resolve(APP));
   const ixl=fs.readdirSync('fixtures').find(f=>f.startsWith('ixl_7T1A_scrubbed'));
   await p.setInputFiles('#file',[path.resolve('fixtures',ixl)]); await p.waitForTimeout(500);
@@ -200,7 +200,7 @@ function fastCsv(rows) {
   await p.click('#mClose').catch(()=>{}); await p.waitForTimeout(200); await open(3); await p.click('#pConf'); await p.waitForTimeout(300); await p.fill('#cfStrengths','Edited for row three.'); await p.click('#mCancel'); await p.waitForTimeout(200);
   const FS=await fullSave(p); const bk=FS.file; const B=FS.json.state; await p.keyboard.press('Escape');
   check(B.tests && B.tests['id:'+ids[0]] && B.settings.teacherName==='Mr. Shaffer' && Object.values(B.settings.courseNames).includes('M/J Grade 7 Math') && Object.keys(B.sections[K].stuNotes).length===1 && Object.keys(B.sections[K].confForms).length===1,'the full save holds FAST, the teacher and course names, the notes and the kept form text');
-  const ctx2=await b.newContext({viewport:{width:1536,height:864}}); const q=await ctx2.newPage(); q.on('pageerror',e=>errs.push('restore: '+e.message)); q.on('dialog',d=>d.accept()); await q.goto('file://'+path.resolve(APP)); await q.waitForTimeout(300);
+  const ctx2=await b.newContext({viewport:{width:1536,height:864}}); await ctx2.addInitScript(()=>{ window.print=()=>{}; });   /* headless Chromium cannot show a print box, and a page that has called print() can no longer be saved as a PDF there (the crash this suite had since 4 Dec 2026): the ask is swallowed, the page is measured as before (18 Dec 2026) */ const q=await ctx2.newPage(); q.on('pageerror',e=>errs.push('restore: '+e.message)); q.on('dialog',d=>d.accept()); await q.goto('file://'+path.resolve(APP)); await q.waitForTimeout(300);
   await q.setInputFiles('#file',[path.resolve('fixtures',ixl)]); await q.waitForTimeout(500); await q.fill('#rpText', fs.readFileSync('fixtures/focus_roster_scrubbed.txt','utf8')); await q.click('#rpSave'); await q.waitForTimeout(300);
   await q.setInputFiles('#file',[path.resolve('fixtures/focus_gradebook_scrubbed.csv')]); await q.waitForTimeout(500); await pick(q); await q.waitForTimeout(600);
   await q.setInputFiles('#file',[bk]); await q.waitForTimeout(800);

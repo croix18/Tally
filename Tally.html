@@ -8284,7 +8284,7 @@ function sitBarWire() { const b = $('#bar'); if (!b) return;
   const on = (id, fn) => { const x = b.querySelector(id); if (x) x.onclick = fn; }; on('#skMake', () => sitMakeSheet(state.sections[state.active], 'class')); on('#skPrintCls', () => { const s = state.sections[state.active]; sitPrint(sitAll().filter(t => sitLive(t) && (sitStudent(t) || t.student).sec === s.key), s.label); });
   on('#skPrintNew', () => sitPrint(sitUnprinted(), 'tickets')); }
 const sitClassTickets = s => sitAll().filter(t => (sitStudent(t) || t.student).sec === s.key);
-const sitUnprinted = () => sitAll().filter(t => sitLive(t) && !t.printed);   // every strip not yet on paper, whatever its class: one sheet for all of them
+const sitUnprinted = () => sitAll().filter(t => sitLive(t) && !t.printed && (t.state === 'sent' || !sitConnected()));   // every strip not yet on paper, whatever its class: one sheet for all of them (connected, only the ones the site holds: a code it lacks would not work)
 function renderTickets(s) {
   const hub = sitHub();   // the rail's Tests: every class's tickets in one list (18 Dec 2026)
   const X = sitS(), wrap = $('#gridwrap'); const mine = hub ? sitAll() : sitClassTickets(s); const live = mine.filter(sitLive), old = mine.filter(t => !sitLive(t));
@@ -8509,7 +8509,7 @@ function sitMakeSheet(s, mode, preset) {
     if (M.mode === 'score' && M.sc.done) return '<button class="pill" id="skPT">Print tickets</button><button class="pill" id="skPR">Print report</button><button class="pill pale" id="mCancel">Done</button>';
     const P = plan(), n = P.cand.reduce((a, c) => a + (c.req.parts || 1), 0), re = P.reuse.length, bl = M.mode === 'student' ? blocked() : [];
     const w = M.mode === 'score' ? 'retake ticket' : 'ticket';
-    return `<button class="pill" id="skGoP" ${(n || re) && !bl.length ? '' : 'disabled'}>${n ? `Make and print ${plural(n + re, w)}` : re ? `Print ${plural(re, 'ticket')}` : `Make and print`}</button><button class="pill pale" id="skGo" ${n && !bl.length ? '' : 'disabled'}>${n ? `Make ${plural(n, w)}` : 'Make'}</button>${M.mode === 'score' && cat && M.sc.unit != null ? '<button class="pill toggle" id="skPR" title="Everyone under the cutoff, as things stand: no codes, no time settings">Print report</button>' : ''}<button class="pill pale" id="mCancel">Cancel</button>${bl.length ? `<span class="skBlocked" role="status">${esc(bl.map(p => full(state.sections[p.sec], p.n)).join(', '))} not cleared</span>` : ''}`;
+    return `<button class="pill" id="skGoP" ${(n || re) && !bl.length ? '' : 'disabled'}>${n ? `Make and print ${plural(n + re, w)}` : re ? `Print ${plural(re, 'ticket')}` : `Make and print`}</button><button class="pill pale" id="skGo" ${n && !bl.length ? '' : 'disabled'}>Make ${plural(n, w)}</button>${M.mode === 'score' && cat && M.sc.unit != null ? '<button class="pill toggle" id="skPR" title="Everyone under the cutoff, as things stand: no codes, no time settings">Print report</button>' : ''}<button class="pill pale" id="mCancel">Cancel</button>${bl.length ? `<span class="skBlocked" role="status">${esc(bl.map(p => full(state.sections[p.sec], p.n)).join(', '))} not cleared</span>` : ''}`;
   }
   function paint(focus) {
     m.innerHTML = `<div class="panel skPanel"><header><h2>Make tickets</h2><button id="mClose" aria-label="Close">×</button></header><div class="body one skBody">
@@ -8543,7 +8543,8 @@ function sitMakeSheet(s, mode, preset) {
       if (print && !held && live.length) { sitPrint(live, M.mode === 'class' && M.cls.size === 1 ? state.sections[[...M.cls][0]].label : 'tickets', w0); w0 = null; }
       if (print && held) toast(`${sent && sent.said ? sent.said + ' ' : ''}<b>Nothing was printed</b>: a code works once the site has it.`, true, 12000);
       else if (!(sent && sent.left)) toast(made.length ? `${plural(made.length, M.mode === 'score' ? 'retake ticket' : 'ticket')} made${sitConnected() ? '' : ': they wait here until they are sent or saved as a file'}.${print || M.mode === 'score' ? '' : ` Print ${made.length === 1 ? 'it' : 'them'} from Tickets.`}` : `Printing ${plural(reuse.length, 'ticket')} again.`, false, print ? 4000 : 6000);
-    } finally { M.busy = false; sitPrintShut(w0); }
+    } catch (e) { console.error('Tally: could not make the tickets', e); toast('The tickets could not be made. Nothing was printed; try again.', true, 8000); M.busy = false; if (!m.classList.contains('hidden') && m.querySelector('.skPanel')) paint(); }
+    finally { M.busy = false; sitPrintShut(w0); }
   }
   function wire() {
     m._cancel = close; $('#mClose').onclick = close; const mc = $('#mCancel'); if (mc) mc.onclick = () => { const was = M.mode === 'score' && M.sc.done; close(); if (was && view.mode === 'tests') { view.xv = 'tickets'; render(); } }; m.onclick = e => { if (e.target === m) close(); };
@@ -8560,7 +8561,7 @@ function sitMakeSheet(s, mode, preset) {
     m.querySelectorAll('#skFound [data-skf]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => take(+b.dataset.skf); });
     const at = b => (b.dataset.skrk || b.dataset.skru || b.dataset.skrs || b.dataset.skrx).split('.').map(Number);
     on('[data-skpx]', 'onclick', b => { M.picks.splice(+b.dataset.skpx, 1); paint(coarse() ? null : '#skFind'); });
-    on('[data-skpadd]', 'onclick', b => { const p = M.picks[+b.dataset.skpadd]; p.rows.push(nextRow(p)); paint(); });
+    on('[data-skpadd]', 'onclick', b => { const p = M.picks[+b.dataset.skpadd]; p.rows.push(nextRow(p)); p.over = false; paint(); });   // a yes was for the tests then on the card
     on('[data-skov]', 'onchange', b => { M.picks[+b.dataset.skov].over = b.checked; paint(b.checked ? '#skGoP' : `[data-skov="${b.dataset.skov}"]`); });
     on('[data-skrk]', 'onchange', b => { const [i, j] = at(b); M.picks[i].rows[j].kind = b.value; M.picks[i].over = false; paint(`[data-skrk="${b.dataset.skrk}"]`); });
     on('[data-skru]', 'onchange', b => { const [i, j] = at(b), r = M.picks[i].rows[j], [c, u] = b.value.split('|'); r.course = c; r.unit = +u; r.scope = ''; M.picks[i].over = false; paint(`[data-skru="${b.dataset.skru}"]`); });
@@ -8722,6 +8723,7 @@ function sitPaintLive() {
   if (view.watch == null && going.length === 1) view.watch = sitWatchOf(going[0]);   // one student testing: that is who he wants to see
   let W = view.watch ? rows.find(r => sitWatched(r, view.watch)) : null; if (W) view.watch = sitWatchOf(W); else if (view.watch) view.watch = null;
   const cnt = k => rows.filter(r => r.status === k).length; const R = B.room;
+  if (rows.length <= 7) sitLiveQ = '';   // the box is gone with the long list: nothing stays filtered out of sight
   const fq = fnorm(sitLiveQ); const hit = r => { if (!fq) return true; const { w } = sitRowWho(r); return fnorm((w && !H ? w.n : '') + ' ' + (r.tag || '')).split(' ').some(x => x.startsWith(fq)) || fnorm((w && !H ? w.n : '') + ' ' + (r.tag || '')).includes(fq); };
   const list = rows.map((r, i) => [r, i]).filter(x => hit(x[0]));
   el.innerHTML = `${sitBoardErr ? `<div class="notice"><span>${ico('warn')}</span><span>The site couldn't be reached just now: this is from ${esc(EX().hm(sitBoardAt))}.</span></div>` : ''}
