@@ -3000,6 +3000,12 @@ merge the website's tally-guard branch into main, which deploys it to mrshaffer.
 ran, with notes after it and no other change. **Until he sets a passphrase in Settings › Files nothing about his Tally changes**
 but that box: the storage, the saves and every screen are as before.
 
+**After the push** (7:38 pm). GitHub's `main` at `7cd0e27`. `Tally.html` at that commit and at `main`, read from
+raw.githubusercontent.com (where the site's Tally link reads it), is the tested build byte for byte: 3,289,779 bytes, sha256
+`3b96d7dd7aeaa475db7648642e0f000424f69df6c76f6dbf62cb709e560a83e7`, the same blob as at `17f0f19`. The download through the
+site's own link sits behind his sign-in and was not pressed. The website's half went out the same evening (8:18 pm, with no test
+open; the site's own notes have what was checked before and after).
+
 ### What it does
 - **Off unless he sets it** (Settings › Files, under the PIN). With no passphrase nothing changes: `tally.v1` is the plain state,
   every save is written at once, the boot runs straight through, every screen is as before.
@@ -3418,7 +3424,7 @@ primary once the end date has passed). Tick the IXL units that were that quarter
   site's repository, which is private (`SECURITY_REVIEW.md`, branch `security-review` of `croix18/mrshaffer-site`), and is kept
   out of this one on purpose: this repository is public. Read it before the next work on the tickets, on either side.
   - Tally's half of the fortifying, the passphrase, was built on branch `vault` (19 Dec 2026; his *"Yes"*) and published to
-    `main` that evening at his word: see "The passphrase" above.
+    `main` that evening at his word: see "The passphrase" above. The website's half went out the same evening.
 - (Dropped 9 Nov 2026: hosting Tally on GitHub Pages. Tally runs only from a downloaded file; see "Where Tally runs".)
 - **Rotate the fine-grained PAT** that was pasted into chat on 26 Sep once pushing is done.
 - First week of history: Race movement, trends, "since last import" and sliding need a second import.
