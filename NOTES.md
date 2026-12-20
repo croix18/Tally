@@ -2980,7 +2980,7 @@ seen doing it through `wrangler dev` (`sit-real.js`, below).
 - The cockpit has no such view: he asked for it in Tally.
 - A graph answer (`cgraph`) prints as its names and degrees, as in the record view; it was not in any test here.
 
-## The passphrase: Tally's storage and Full saves locked (19 Dec 2026; branch `vault`, NOT on main)
+## The passphrase: Tally's storage and Full saves locked (19 Dec 2026; published to main that evening at his word)
 
 Croix, 19 Dec 2026: *"How secure is the whole setup? And what would need to be done to fortify it?"* The review that answered it
 (kept out of this public repository; see Open items) found that Tally keeps everything unencrypted: in Chrome and Edge every
@@ -2988,8 +2988,17 @@ HTML file opened from the disk shares one localStorage, so any local page he ope
 setting and the private key Tests opens records with); every Full save carries the same in plain JSON; the PIN is a screen cover,
 not encryption. He was offered *"A passphrase that truly encrypts Tally's storage and Full saves. You'd type it each time, and a
 forgotten one can't be recovered"*, and asked *"Want me to start building the Tally passphrase and the site changes, each on a
-branch for you to approve before anything is published?"* He answered: *"Yes"*. **This is that branch. Nothing is published:
-`main` (what mrshaffer.org hands him) is untouched until he approves it.**
+branch for you to approve before anything is published?"* He answered: *"Yes"*. That was branch `vault`, and it waited
+there, `main` (what mrshaffer.org hands him) untouched, for his word.
+
+**Published 19 Dec 2026, in the evening, at his word.** Shown the first build in the afternoon, he raised one concern (4:03 pm:
+having to remember and type it every time), and the everyday mode, Full saves only, was added at his *"Yes please do so."*
+("Full saves only" below). With that handed over (screenshots, what it does, its limits, what was and was not checked) he was
+asked: *"Want me to publish both: merge Tally's vault branch into main, so your download link serves the passphrase build, and
+merge the website's tally-guard branch into main, which deploys it to mrshaffer.org once I've confirmed no test is open?"* Croix,
+7:33 pm: *"Yes"*. `vault` was merged to `main` (fast-forward) as it was tested: the build of `17f0f19`, on which the whole suite
+ran, with notes after it and no other change. **Until he sets a passphrase in Settings › Files nothing about his Tally changes**
+but that box: the storage, the saves and every screen are as before.
 
 ### What it does
 - **Off unless he sets it** (Settings › Files, under the PIN). With no passphrase nothing changes: `tally.v1` is the plain state,
@@ -3408,8 +3417,8 @@ primary once the end date has passed). Tick the IXL units that were that quarter
   be done to fortify it?"*). He was answered in chat; nothing was built and he has decided nothing yet. The long form is in the
   site's repository, which is private (`SECURITY_REVIEW.md`, branch `security-review` of `croix18/mrshaffer-site`), and is kept
   out of this one on purpose: this repository is public. Read it before the next work on the tickets, on either side.
-  - Tally's half of the fortifying, the passphrase, is built on branch `vault` (19 Dec 2026, afternoon; his *"Yes"*), waiting for
-    his approval: see "The passphrase" above. Not on `main`.
+  - Tally's half of the fortifying, the passphrase, was built on branch `vault` (19 Dec 2026; his *"Yes"*) and published to
+    `main` that evening at his word: see "The passphrase" above.
 - (Dropped 9 Nov 2026: hosting Tally on GitHub Pages. Tally runs only from a downloaded file; see "Where Tally runs".)
 - **Rotate the fine-grained PAT** that was pasted into chat on 26 Sep once pushing is done.
 - First week of history: Race movement, trends, "since last import" and sliding need a second import.
